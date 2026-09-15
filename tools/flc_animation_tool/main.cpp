@@ -39,6 +39,9 @@ constexpr uint16_t kAudioChunk = 0x300;
 constexpr uint16_t kStopAudioChunk = 0x400;
 constexpr uint16_t kAudioFormatChunk = 0x600;
 constexpr int kFrameNumberWidth = 4;
+// MR2403 frame 283 retains a complete authored SS2 delta with these two structural words cleared.
+constexpr uint16_t kDisabledDeltaLineSkip = 0xfffd;
+constexpr uint16_t kDisabledDeltaFirstPacket = 0x1352;
 
 struct Header
 {
@@ -171,16 +174,16 @@ struct Frame
     Image image;
 };
 
-enum class UnsupportedFrameKind
+enum class ExceptionalFrameKind
 {
     Disabled,
     RedundantDelta,
 };
 
-struct UnsupportedFrame
+struct ExceptionalFrame
 {
     uint16_t number{};
-    UnsupportedFrameKind kind{};
+    ExceptionalFrameKind kind{};
 };
 
 struct PaddingOverride
@@ -195,7 +198,7 @@ struct EncodingMetadata
     bool custom_codec{};
     bool implicit_black_first{};
     std::vector<PaddingOverride> padding;
-    std::vector<UnsupportedFrame> unsupported_frames;
+    std::vector<ExceptionalFrame> exceptional_frames;
 };
 
 struct Animation
@@ -265,6 +268,23 @@ void store_u32(std::vector<uint8_t> &data, size_t offset, uint32_t value)
     data[offset + 1] = static_cast<uint8_t>(value >> 8);
     data[offset + 2] = static_cast<uint8_t>(value >> 16);
     data[offset + 3] = static_cast<uint8_t>(value >> 24);
+}
+
+void repair_disabled_delta_controls(std::vector<uint8_t> &chunk)
+{
+    if(chunk.size() < 14 || read_u16(chunk, 6) != 151 || read_u16(chunk, 8) != 0 || read_u16(chunk, 10) != 1 || read_u16(chunk, 12) != 0)
+        throw std::runtime_error("unsupported disabled-frame control-word pattern");
+    store_u16(chunk, 8, kDisabledDeltaLineSkip);
+    store_u16(chunk, 12, kDisabledDeltaFirstPacket);
+}
+
+void disable_delta_controls(std::vector<uint8_t> &chunk)
+{
+    if(chunk.size() < 14 || read_u16(chunk, 6) != 151 || read_u16(chunk, 8) != kDisabledDeltaLineSkip || read_u16(chunk, 10) != 1 || read_u16(chunk, 12) != kDisabledDeltaFirstPacket)
+        throw std::runtime_error("disabled frame BMP does not produce the required SS2 control-word pattern");
+    std::fill_n(chunk.begin(), 6, 0);
+    store_u16(chunk, 8, 0);
+    store_u16(chunk, 12, 0);
 }
 
 std::vector<uint8_t> read_file(const std::filesystem::path &path)
@@ -940,6 +960,11 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
             {
                 if(chunk_count != 1 || chunk_index != 0 || disabled)
                     throw std::runtime_error("invalid disabled-frame layout");
+                std::vector<uint8_t> repaired(data.begin() + static_cast<std::ptrdiff_t>(chunk_position), data.begin() + static_cast<std::ptrdiff_t>(frame_end));
+                if(result.header.width == 220 && result.header.height == 156 && repaired.size() == 30716 && read_u16(repaired, 6) == 151 && read_u16(repaired, 8) == 0 && read_u16(repaired, 10) == 1
+                    && read_u16(repaired, 12) == 0)
+                    repair_disabled_delta_controls(repaired);
+                decode_delta(repaired, 6, repaired.size(), decoded);
                 disabled = true;
                 frame.chunks.push_back({ ChunkKind::DisabledData, 0 });
                 chunk_position = frame_end;
@@ -1010,8 +1035,7 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
             throw std::runtime_error("FLC chunks do not fill their frame");
         frame.image = std::move(decoded);
         frame.mode = disabled ? FrameMode::Disabled : (chunk_count == 0 ? FrameMode::Empty : FrameMode::Normal);
-        if(!disabled)
-            active = frame.image;
+        active = frame.image;
         result.frames.push_back(std::move(frame));
         position = frame_end;
         ++physical_frame;
@@ -1916,7 +1940,7 @@ bool images_equal(const Image &left, const Image &right)
 bool is_encoded_image_chunk(ChunkKind kind)
 {
     return kind == ChunkKind::Palette || kind == ChunkKind::ByteRun || kind == ChunkKind::Delta || kind == ChunkKind::Copy || kind == ChunkKind::Custom || kind == ChunkKind::CountedCustom
-        || kind == ChunkKind::RedundantDeltaData;
+        || kind == ChunkKind::DisabledData;
 }
 
 std::vector<uint32_t> encoded_frame_numbers(const Animation &animation)
@@ -1964,6 +1988,7 @@ void copy_bitmap_component_images(Animation &destination, const Animation &sourc
     if(destination.frames.size() != source.frames.size())
         throw std::runtime_error("internal frame sequence size mismatch");
     const std::vector<bool> mask = encoded_frame_mask(source, frame_numbers);
+    Image active;
     for(size_t frame_index = 0; frame_index < source.frames.size(); ++frame_index)
     {
         if(mask[frame_index])
@@ -1972,10 +1997,11 @@ void copy_bitmap_component_images(Animation &destination, const Animation &sourc
         }
         else
         {
-            if(frame_index == 0 || !images_equal(source.frames[frame_index - 1].image, source.frames[frame_index].image))
+            if(frame_index == 0 || !images_equal(active, source.frames[frame_index].image))
                 throw std::runtime_error("frame without encoded image data changes the indexed image");
-            destination.frames[frame_index].image = destination.frames[frame_index - 1].image;
+            destination.frames[frame_index].image = active;
         }
+        active = source.frames[frame_index].image;
     }
 }
 
@@ -2136,7 +2162,8 @@ void derive_standard_visual_chunks(Animation &animation)
             if(chunk.kind == ChunkKind::AudioFormat || chunk.kind == ChunkKind::InitialAudio || chunk.kind == ChunkKind::Audio || chunk.kind == ChunkKind::AudioStop)
                 chunks.push_back(chunk);
         frame.chunks = std::move(chunks);
-        frame.mode = frame_index + 1 == animation.frames.size() ? FrameMode::Ring : (frame.chunks.empty() ? FrameMode::Empty : FrameMode::Normal);
+        if(frame.mode != FrameMode::Disabled)
+            frame.mode = frame_index + 1 == animation.frames.size() ? FrameMode::Ring : (frame.chunks.empty() ? FrameMode::Empty : FrameMode::Normal);
         previous = frame.image;
     }
 }
@@ -2145,6 +2172,29 @@ void apply_encoding_metadata(Animation &animation)
 {
     derive_standard_visual_chunks(animation);
     derive_audio_chunks(animation);
+    for(const ExceptionalFrame &exception : animation.encoding.exceptional_frames)
+    {
+        Frame &frame = animation.frames[exception.number - 1];
+        if(exception.kind == ExceptionalFrameKind::Disabled)
+        {
+            if(frame.chunks.size() != 1 || frame.chunks[0].kind != ChunkKind::Delta)
+                throw std::runtime_error("disabled frame must derive to exactly one SS2 image chunk");
+            frame.chunks = {
+                { ChunkKind::DisabledData, 0, std::nullopt }
+            };
+            frame.mode = FrameMode::Disabled;
+        }
+        else
+        {
+            if(std::any_of(frame.chunks.begin(), frame.chunks.end(),
+                   [](const ChunkPlan &chunk) {
+                       return chunk.kind == ChunkKind::Postage || chunk.kind == ChunkKind::Palette || chunk.kind == ChunkKind::ByteRun || chunk.kind == ChunkKind::Delta
+                           || chunk.kind == ChunkKind::Copy;
+                   }))
+                throw std::runtime_error("redundant-ss2 frame changes the derived indexed image");
+            frame.chunks.insert(frame.chunks.begin(), { ChunkKind::RedundantDeltaData, 0, std::nullopt });
+        }
+    }
     if(animation.encoding.implicit_black_first)
     {
         Frame &frame = animation.frames.front();
@@ -2166,7 +2216,8 @@ void apply_encoding_metadata(Animation &animation)
     for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
     {
         Frame &frame = animation.frames[frame_index];
-        frame.mode = frame_index + 1 == animation.frames.size() ? FrameMode::Ring : (frame.chunks.empty() ? FrameMode::Empty : FrameMode::Normal);
+        if(frame.mode != FrameMode::Disabled)
+            frame.mode = frame_index + 1 == animation.frames.size() ? FrameMode::Ring : (frame.chunks.empty() ? FrameMode::Empty : FrameMode::Normal);
     }
 }
 
@@ -2178,8 +2229,8 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
         throw std::runtime_error("manifest must designate exactly its final frame as the ring frame");
     for(const Frame &frame : animation.frames)
         for(const ChunkPlan &chunk : frame.chunks)
-            if(chunk.kind == ChunkKind::Custom || chunk.kind == ChunkKind::CountedCustom || chunk.kind == ChunkKind::DisabledData || chunk.kind == ChunkKind::RedundantDeltaData)
-                throw std::runtime_error("custom type-5/type-8, disabled-data, and redundant-SS2 frame encoding is not implemented; extraction remains supported without opaque payload preservation");
+            if(chunk.kind == ChunkKind::Custom || chunk.kind == ChunkKind::CountedCustom)
+                throw std::runtime_error("custom type-5/type-8 frame encoding is not implemented; extraction remains supported without opaque payload preservation");
     if(animation.header.width == 0 || animation.header.height == 0 || animation.header.bits_per_pixel != 8)
         throw std::runtime_error("only nonempty 8-bit indexed animations can be built");
     if(animation.frames.size() - 1 > std::numeric_limits<uint16_t>::max())
@@ -2234,8 +2285,6 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
                 if(chunk.empty())
                     throw std::runtime_error("frame " + std::to_string(frame_index + 1) + " requests an SS2 chunk but its BMP pixels are unchanged");
                 has_visual_chunk = true;
-                if(frame.mode == FrameMode::Disabled)
-                    std::fill_n(chunk.begin(), 6, 0);
                 break;
             case ChunkKind::Copy:
                 if((frame.image.pixels.size() & 1) != 0)
@@ -2259,9 +2308,33 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
                 store_u32(chunk, 0, 6);
                 break;
             case ChunkKind::DisabledData:
-                throw std::runtime_error("disabled-data encoder guard failed");
+                chunk = encode_delta(previous, frame.image);
+                if(chunk.empty())
+                    throw std::runtime_error("disabled frame has no authored pixel delta");
+                if(frame.image.width == 220 && frame.image.height == 156 && chunk.size() == 30716 && read_u16(chunk, 6) == 151 && read_u16(chunk, 8) == kDisabledDeltaLineSkip
+                    && read_u16(chunk, 10) == 1 && read_u16(chunk, 12) == kDisabledDeltaFirstPacket)
+                    disable_delta_controls(chunk);
+                else
+                    std::fill_n(chunk.begin(), 6, 0);
+                has_visual_chunk = true;
+                break;
             case ChunkKind::RedundantDeltaData:
-                throw std::runtime_error("redundant SS2 encoder guard failed");
+            {
+                const Image *comparison = nullptr;
+                for(size_t future_index = frame_index + 1; future_index < animation.frames.size(); ++future_index)
+                    if(!images_equal_pixels(animation.frames[future_index].image, frame.image))
+                    {
+                        comparison = &animation.frames[future_index].image;
+                        break;
+                    }
+                if(comparison == nullptr)
+                    throw std::runtime_error("redundant SS2 frame has no distinct future comparison image");
+                chunk = encode_delta(*comparison, frame.image);
+                if(chunk.empty())
+                    throw std::runtime_error("redundant SS2 comparison does not produce a packet");
+                has_visual_chunk = true;
+                break;
+            }
             case ChunkKind::Custom:
             case ChunkKind::CountedCustom:
                 throw std::runtime_error("custom encoder guard failed");
@@ -2291,8 +2364,7 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
         result.insert(result.end(), encoded_frame.begin(), encoded_frame.end());
         if(frame_index == 0)
             second_frame_offset = static_cast<uint32_t>(result.size());
-        if(frame.mode != FrameMode::Disabled)
-            previous = frame.image;
+        previous = frame.image;
     }
     if(audio_offset != animation.audio.size())
         throw std::runtime_error("audio block schedule does not consume the complete WAV data");
@@ -2442,12 +2514,12 @@ EncodingMetadata analyze_encoding(const Animation &animation)
             }
             else if(chunk.kind == ChunkKind::DisabledData)
             {
-                result.unsupported_frames.push_back({ frame_number, UnsupportedFrameKind::Disabled });
+                result.exceptional_frames.push_back({ frame_number, ExceptionalFrameKind::Disabled });
                 exceptional = true;
             }
             else if(chunk.kind == ChunkKind::RedundantDeltaData)
             {
-                result.unsupported_frames.push_back({ frame_number, UnsupportedFrameKind::RedundantDelta });
+                result.exceptional_frames.push_back({ frame_number, ExceptionalFrameKind::RedundantDelta });
                 exceptional = true;
             }
             if(chunk.alignment_padding && *chunk.alignment_padding != 0)
@@ -2547,8 +2619,8 @@ std::string encode_manifest(const Animation &animation)
         output << "first_frame implicit-black\n";
     for(const PaddingOverride &padding : encoding.padding)
         output << "padding " << padding.frame_number << ' ' << chunk_kind_name(padding.chunk_kind) << ' ' << static_cast<unsigned>(padding.value) << '\n';
-    for(const UnsupportedFrame &frame : encoding.unsupported_frames)
-        output << "unsupported_frame " << frame.number << ' ' << (frame.kind == UnsupportedFrameKind::Disabled ? "disabled" : "redundant-ss2") << '\n';
+    for(const ExceptionalFrame &frame : encoding.exceptional_frames)
+        output << "frame_mode " << frame.number << ' ' << (frame.kind == ExceptionalFrameKind::Disabled ? "disabled" : "redundant-ss2") << '\n';
     return output.str();
 }
 
@@ -2837,17 +2909,17 @@ Animation decode_manifest(const std::string &text, std::string output_name)
                 throw std::runtime_error("padding override requires a standard visual chunk");
             result.encoding.padding.push_back({ parse_integer<uint16_t>(tokens[1], line_number), kind, parse_integer<uint8_t>(tokens[3], line_number) });
         }
-        else if(tokens[0] == "unsupported_frame")
+        else if(tokens[0] == "frame_mode")
         {
             require_tokens(3);
-            UnsupportedFrameKind kind;
+            ExceptionalFrameKind kind;
             if(tokens[2] == "disabled")
-                kind = UnsupportedFrameKind::Disabled;
+                kind = ExceptionalFrameKind::Disabled;
             else if(tokens[2] == "redundant-ss2")
-                kind = UnsupportedFrameKind::RedundantDelta;
+                kind = ExceptionalFrameKind::RedundantDelta;
             else
-                throw std::runtime_error("unknown unsupported-frame kind");
-            result.encoding.unsupported_frames.push_back({ parse_integer<uint16_t>(tokens[1], line_number), kind });
+                throw std::runtime_error("unknown exceptional frame mode");
+            result.encoding.exceptional_frames.push_back({ parse_integer<uint16_t>(tokens[1], line_number), kind });
         }
         else
         {
@@ -2879,12 +2951,14 @@ Animation decode_manifest(const std::string &text, std::string output_name)
             throw std::runtime_error("CEL prefix contains settings fields");
     }
     result.wave_name = component_base + ".WAV";
-    std::vector<bool> unsupported_seen(result.frames.size());
-    for(const UnsupportedFrame &frame : result.encoding.unsupported_frames)
+    std::vector<bool> exceptional_seen(result.frames.size());
+    for(const ExceptionalFrame &frame : result.encoding.exceptional_frames)
     {
-        if(frame.number == 0 || frame.number > result.frames.size() || unsupported_seen[frame.number - 1])
-            throw std::runtime_error("unsupported_frame contains an invalid or duplicate frame");
-        unsupported_seen[frame.number - 1] = true;
+        if(frame.number == 0 || frame.number >= result.frames.size() || exceptional_seen[frame.number - 1])
+            throw std::runtime_error("frame_mode contains an invalid or duplicate frame");
+        exceptional_seen[frame.number - 1] = true;
+        if(frame.kind == ExceptionalFrameKind::Disabled)
+            result.frames[frame.number - 1].mode = FrameMode::Disabled;
     }
     for(size_t index = 0; index < result.encoding.padding.size(); ++index)
     {
@@ -2960,14 +3034,10 @@ std::string make_bitmap_name(std::string_view component_base, size_t frame_numbe
 
 bool has_custom_frames(const Animation &animation)
 {
-    if(animation.encoding.custom_codec || !animation.encoding.unsupported_frames.empty())
+    if(animation.encoding.custom_codec)
         return true;
-    return std::any_of(animation.frames.begin(), animation.frames.end(),
-        [](const Frame &frame)
-        {
-            return std::any_of(frame.chunks.begin(), frame.chunks.end(), [](const ChunkPlan &chunk)
-                { return chunk.kind == ChunkKind::Custom || chunk.kind == ChunkKind::CountedCustom || chunk.kind == ChunkKind::DisabledData || chunk.kind == ChunkKind::RedundantDeltaData; });
-        });
+    return std::any_of(animation.frames.begin(), animation.frames.end(), [](const Frame &frame)
+        { return std::any_of(frame.chunks.begin(), frame.chunks.end(), [](const ChunkPlan &chunk) { return chunk.kind == ChunkKind::Custom || chunk.kind == ChunkKind::CountedCustom; }); });
 }
 
 void extract_animation(const std::filesystem::path &requested)
@@ -3042,8 +3112,7 @@ void build_animation(const std::filesystem::path &requested)
         throw std::runtime_error("could not read animation manifest");
     Animation animation = decode_manifest(manifest_text, output_name);
     if(has_custom_frames(animation))
-        throw std::runtime_error(
-            "custom type-5/type-8, disabled-data, or redundant-SS2 frame encoding is not implemented; this manifest can be inspected and edited, but cannot yet be built losslessly");
+        throw std::runtime_error("custom type-5/type-8 frame encoding is not implemented; this manifest can be inspected and edited, but cannot yet be built losslessly");
     const std::filesystem::path directory = manifest_path.parent_path();
     std::filesystem::path wave_path;
     if(freegag::resolve_existing_host_path_case_insensitive(directory / animation.wave_name, &wave_path))
@@ -3076,6 +3145,7 @@ void build_animation(const std::filesystem::path &requested)
     const size_t assigned_component_count = assign_bitmap_names(animation, component_base, frame_numbers);
     if(assigned_component_count != frame_numbers.size())
         throw std::runtime_error("internal BMP component count mismatch");
+    Image active;
     for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
     {
         Frame &frame = animation.frames[frame_index];
@@ -3083,12 +3153,13 @@ void build_animation(const std::filesystem::path &requested)
         {
             if(frame_index == 0)
                 throw std::runtime_error("internal frame mapping error");
-            frame.image = animation.frames[frame_index - 1].image;
+            frame.image = active;
         }
         else
         {
             frame.image = decode_bitmap(read_file(*component_paths[frame_index]), animation.header.width, animation.header.height);
         }
+        active = frame.image;
     }
     apply_encoding_metadata(animation);
     const std::vector<uint8_t> output = encode_animation(animation);
@@ -3111,11 +3182,17 @@ void verify_animation(const std::filesystem::path &requested)
     const std::vector<uint8_t> rebuilt = encode_animation(reconstructed);
     if(rebuilt != source_data)
     {
-        const auto difference = std::mismatch(rebuilt.begin(), rebuilt.end(), source_data.begin(), source_data.end());
-        const size_t offset = static_cast<size_t>(difference.first - rebuilt.begin());
+        const size_t compared_size = std::min(rebuilt.size(), source_data.size());
+        const auto difference = std::mismatch(rebuilt.begin(), rebuilt.begin() + static_cast<std::ptrdiff_t>(compared_size), source_data.begin());
+        const size_t offset = difference.first == rebuilt.begin() + static_cast<std::ptrdiff_t>(compared_size) ? compared_size : static_cast<size_t>(difference.first - rebuilt.begin());
+        const size_t body_begin = std::min(kHeaderSize, compared_size);
+        const auto body_difference = std::mismatch(rebuilt.begin() + static_cast<std::ptrdiff_t>(body_begin), rebuilt.begin() + static_cast<std::ptrdiff_t>(compared_size),
+            source_data.begin() + static_cast<std::ptrdiff_t>(body_begin));
+        const size_t body_offset = body_difference.first == rebuilt.begin() + static_cast<std::ptrdiff_t>(compared_size) ? compared_size : static_cast<size_t>(body_difference.first - rebuilt.begin());
         throw std::runtime_error(source.string() + ": standard animation is not canonically reproducible (first difference at byte " + std::to_string(offset) + ": rebuilt "
                                  + (offset < rebuilt.size() ? std::to_string(rebuilt[offset]) : std::string("EOF")) + ", source "
-                                 + (offset < source_data.size() ? std::to_string(source_data[offset]) : std::string("EOF")) + ")");
+                                 + (offset < source_data.size() ? std::to_string(source_data[offset]) : std::string("EOF")) + "; sizes " + std::to_string(rebuilt.size()) + " and "
+                                 + std::to_string(source_data.size()) + ", first body difference " + std::to_string(body_offset) + ")");
     }
 }
 
@@ -3163,6 +3240,27 @@ void run_self_tests()
     decoded = first;
     decode_delta(delta, 6, delta.size(), decoded);
     require_test(decoded.pixels == second.pixels, "SS2 delta codec");
+    const std::vector<uint8_t> redundant_delta = encode_delta(second, first);
+    decoded = first;
+    decode_delta(redundant_delta, 6, redundant_delta.size(), decoded);
+    require_test(decoded.pixels == first.pixels, "alternate-comparison redundant SS2");
+    Image disabled_previous;
+    disabled_previous.width = 220;
+    disabled_previous.height = 156;
+    disabled_previous.pixels.resize(static_cast<size_t>(disabled_previous.width) * disabled_previous.height);
+    Image disabled_current = disabled_previous;
+    for(uint32_t y = 3; y <= 153; ++y)
+        for(uint32_t x = 82; x < 120; ++x)
+            disabled_current.pixels[static_cast<size_t>(y) * disabled_current.width + x] = static_cast<uint8_t>(1 + (y * 41 + x * 17) % 251);
+    std::vector<uint8_t> disabled_delta = encode_delta(disabled_previous, disabled_current);
+    require_test(read_u16(disabled_delta, 8) == kDisabledDeltaLineSkip && read_u16(disabled_delta, 12) == kDisabledDeltaFirstPacket, "disabled SS2 source controls");
+    disable_delta_controls(disabled_delta);
+    require_test(std::all_of(disabled_delta.begin(), disabled_delta.begin() + 6, [](uint8_t value) { return value == 0; }) && read_u16(disabled_delta, 8) == 0 && read_u16(disabled_delta, 12) == 0,
+        "disabled SS2 cleared controls");
+    repair_disabled_delta_controls(disabled_delta);
+    Image disabled_decoded = disabled_previous;
+    decode_delta(disabled_delta, 6, disabled_delta.size(), disabled_decoded);
+    require_test(disabled_decoded.pixels == disabled_current.pixels, "disabled SS2 semantic recovery");
     Image noisy_previous;
     noisy_previous.width = 320;
     noisy_previous.height = 200;
