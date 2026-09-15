@@ -4,6 +4,8 @@ set(FREEGAG_PROJECT_NAME "freegag" CACHE STRING "Project name")
 set(FREEGAG_VERSION "0.8.4" CACHE STRING "Project version")
 project(${FREEGAG_PROJECT_NAME} VERSION ${FREEGAG_VERSION} LANGUAGES C CXX)
 
+include(CTest)
+
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Debug" CACHE STRING "Choose the build type" FORCE)
     set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS "Debug" "Release" "RelWithDebInfo" "MinSizeRel")
