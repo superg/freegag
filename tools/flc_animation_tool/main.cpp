@@ -879,6 +879,7 @@ std::optional<uint8_t> validate_postage_stamp(const std::vector<uint8_t> &data, 
 }
 
 bool pcm_formats_equal(const PcmFormat &left, const PcmFormat &right);
+std::string make_bitmap_name(std::string_view component_base, size_t frame_number);
 
 PcmFormat decode_audio_format(const std::vector<uint8_t> &data, size_t begin, size_t end)
 {
@@ -1907,6 +1908,77 @@ bool images_equal_palette(const Image &left, const Image &right)
     return left.palette == right.palette;
 }
 
+bool images_equal(const Image &left, const Image &right)
+{
+    return images_equal_pixels(left, right) && images_equal_palette(left, right);
+}
+
+bool is_encoded_image_chunk(ChunkKind kind)
+{
+    return kind == ChunkKind::Palette || kind == ChunkKind::ByteRun || kind == ChunkKind::Delta || kind == ChunkKind::Copy || kind == ChunkKind::Custom || kind == ChunkKind::CountedCustom
+        || kind == ChunkKind::RedundantDeltaData;
+}
+
+std::vector<uint32_t> encoded_frame_numbers(const Animation &animation)
+{
+    std::vector<uint32_t> result;
+    for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
+        if(std::any_of(animation.frames[frame_index].chunks.begin(), animation.frames[frame_index].chunks.end(), [](const ChunkPlan &chunk) { return is_encoded_image_chunk(chunk.kind); }))
+            result.push_back(static_cast<uint32_t>(frame_index + 1));
+    return result;
+}
+
+std::vector<bool> encoded_frame_mask(const Animation &animation, const std::vector<uint32_t> &frame_numbers)
+{
+    std::vector<bool> result(animation.frames.size());
+    for(uint32_t frame_number : frame_numbers)
+    {
+        if(frame_number == 0 || frame_number > result.size() || result[frame_number - 1])
+            throw std::runtime_error("encoded frame list contains an invalid or duplicate frame");
+        result[frame_number - 1] = true;
+    }
+    if(result.empty() || !result.front())
+        throw std::runtime_error("the first physical frame must contain encoded image data");
+    return result;
+}
+
+size_t assign_bitmap_names(Animation &animation, std::string_view component_base, const std::vector<uint32_t> &frame_numbers)
+{
+    const std::vector<bool> mask = encoded_frame_mask(animation, frame_numbers);
+    size_t component_count = 0;
+    for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
+    {
+        Frame &frame = animation.frames[frame_index];
+        frame.bitmap_name.clear();
+        if(mask[frame_index])
+        {
+            frame.bitmap_name = make_bitmap_name(component_base, frame_index + 1);
+            ++component_count;
+        }
+    }
+    return component_count;
+}
+
+void copy_bitmap_component_images(Animation &destination, const Animation &source, const std::vector<uint32_t> &frame_numbers)
+{
+    if(destination.frames.size() != source.frames.size())
+        throw std::runtime_error("internal frame sequence size mismatch");
+    const std::vector<bool> mask = encoded_frame_mask(source, frame_numbers);
+    for(size_t frame_index = 0; frame_index < source.frames.size(); ++frame_index)
+    {
+        if(mask[frame_index])
+        {
+            destination.frames[frame_index].image = source.frames[frame_index].image;
+        }
+        else
+        {
+            if(frame_index == 0 || !images_equal(source.frames[frame_index - 1].image, source.frames[frame_index].image))
+                throw std::runtime_error("frame without encoded image data changes the indexed image");
+            destination.frames[frame_index].image = destination.frames[frame_index - 1].image;
+        }
+    }
+}
+
 uint32_t default_audio_block_size(const PcmFormat &format)
 {
     uint64_t block_size = static_cast<uint64_t>(format.channels) * (format.bits_per_sample / 8) * 32000;
@@ -2335,7 +2407,6 @@ void write_quoted(std::ostream &stream, std::string_view value)
     stream << std::quoted(std::string(value));
 }
 
-std::string make_bitmap_name(std::string_view component_base, size_t frame_number);
 void derive_standard_visual_chunks(Animation &animation);
 
 std::optional<ChunkKind> standard_video_kind(const Frame &frame)
@@ -2790,8 +2861,6 @@ Animation decode_manifest(const std::string &text, std::string output_name)
     const std::string component_base = std::filesystem::path(result.output_name).stem().string();
     validate_flat_name(component_base, "component basename");
     result.frames.resize(static_cast<size_t>(result.header.frame_count) + 1);
-    for(size_t index = 0; index < result.frames.size(); ++index)
-        result.frames[index].bitmap_name = make_bitmap_name(component_base, index + 1);
     result.frames.back().mode = FrameMode::Ring;
     if(result.prefix.settings_kind)
     {
@@ -2910,8 +2979,8 @@ void extract_animation(const std::filesystem::path &requested)
     Animation animation = decode_animation(source_data, source.filename().string());
     const std::string component_base = source.stem().string();
     validate_flat_name(component_base, "component basename");
-    for(size_t index = 0; index < animation.frames.size(); ++index)
-        animation.frames[index].bitmap_name = make_bitmap_name(component_base, index + 1);
+    const std::vector<uint32_t> frame_numbers = encoded_frame_numbers(animation);
+    assign_bitmap_names(animation, component_base, frame_numbers);
     animation.wave_name = component_base + ".WAV";
 
     const std::string manifest_text = encode_manifest(animation);
@@ -2919,8 +2988,7 @@ void extract_animation(const std::filesystem::path &requested)
     if(!has_custom_frames(animation))
     {
         Animation reconstructed = decode_manifest(manifest_text, animation.output_name);
-        for(size_t index = 0; index < animation.frames.size(); ++index)
-            reconstructed.frames[index].image = animation.frames[index].image;
+        copy_bitmap_component_images(reconstructed, animation, frame_numbers);
         reconstructed.audio_format = animation.audio_format;
         reconstructed.audio = animation.audio;
         apply_encoding_metadata(reconstructed);
@@ -2936,15 +3004,16 @@ void extract_animation(const std::filesystem::path &requested)
     std::vector<std::filesystem::path> destinations;
     destinations.reserve(animation.frames.size() + 2);
     destinations.emplace_back(animation.output_name + ".manifest");
-    for(const Frame &frame : animation.frames)
-        destinations.emplace_back(frame.bitmap_name);
+    for(size_t index = 0; index < animation.frames.size(); ++index)
+        destinations.emplace_back(make_bitmap_name(component_base, index + 1));
     destinations.emplace_back(animation.wave_name);
     for(const std::filesystem::path &destination : destinations)
         if(exists_case_insensitive(destination))
             throw std::runtime_error("destination already exists: " + destination.string());
 
     for(const Frame &frame : animation.frames)
-        write_new_file(frame.bitmap_name, encode_bitmap(frame.image));
+        if(!frame.bitmap_name.empty())
+            write_new_file(frame.bitmap_name, encode_bitmap(frame.image));
     if(animation.audio_format)
         write_new_file(animation.wave_name, encode_wave(*animation.audio_format, animation.audio));
     write_new_file(animation.output_name + ".manifest", manifest_text);
@@ -2976,8 +3045,6 @@ void build_animation(const std::filesystem::path &requested)
         throw std::runtime_error(
             "custom type-5/type-8, disabled-data, or redundant-SS2 frame encoding is not implemented; this manifest can be inspected and edited, but cannot yet be built losslessly");
     const std::filesystem::path directory = manifest_path.parent_path();
-    for(Frame &frame : animation.frames)
-        frame.image = decode_bitmap(read_file(resolve_input_path(directory / frame.bitmap_name, "BMP component")), animation.header.width, animation.header.height);
     std::filesystem::path wave_path;
     if(freegag::resolve_existing_host_path_case_insensitive(directory / animation.wave_name, &wave_path))
     {
@@ -2991,6 +3058,38 @@ void build_animation(const std::filesystem::path &requested)
     {
         throw std::runtime_error("audio block-size override requires a same-basename WAV component");
     }
+    const std::string component_base = std::filesystem::path(animation.output_name).stem().string();
+    std::vector<std::optional<std::filesystem::path>> component_paths(animation.frames.size());
+    std::vector<uint32_t> frame_numbers;
+    for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
+    {
+        std::filesystem::path resolved;
+        if(!freegag::resolve_existing_host_path_case_insensitive(directory / make_bitmap_name(component_base, frame_index + 1), &resolved))
+            continue;
+        if(!std::filesystem::is_regular_file(resolved))
+            throw std::runtime_error("BMP component is not a regular file: " + resolved.string());
+        component_paths[frame_index] = std::move(resolved);
+        frame_numbers.push_back(static_cast<uint32_t>(frame_index + 1));
+    }
+    if(frame_numbers.empty() || frame_numbers.front() != 1)
+        throw std::runtime_error("missing first-frame BMP component: " + make_bitmap_name(component_base, 1));
+    const size_t assigned_component_count = assign_bitmap_names(animation, component_base, frame_numbers);
+    if(assigned_component_count != frame_numbers.size())
+        throw std::runtime_error("internal BMP component count mismatch");
+    for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
+    {
+        Frame &frame = animation.frames[frame_index];
+        if(frame.bitmap_name.empty())
+        {
+            if(frame_index == 0)
+                throw std::runtime_error("internal frame mapping error");
+            frame.image = animation.frames[frame_index - 1].image;
+        }
+        else
+        {
+            frame.image = decode_bitmap(read_file(*component_paths[frame_index]), animation.header.width, animation.header.height);
+        }
+    }
     apply_encoding_metadata(animation);
     const std::vector<uint8_t> output = encode_animation(animation);
     write_new_file(animation.output_name, output);
@@ -3003,9 +3102,9 @@ void verify_animation(const std::filesystem::path &requested)
     Animation animation = decode_animation(source_data, source.filename().string());
     if(has_custom_frames(animation))
         return;
+    const std::vector<uint32_t> frame_numbers = encoded_frame_numbers(animation);
     Animation reconstructed = decode_manifest(encode_manifest(animation), animation.output_name);
-    for(size_t index = 0; index < animation.frames.size(); ++index)
-        reconstructed.frames[index].image = animation.frames[index].image;
+    copy_bitmap_component_images(reconstructed, animation, frame_numbers);
     reconstructed.audio_format = animation.audio_format;
     reconstructed.audio = animation.audio;
     apply_encoding_metadata(reconstructed);
@@ -3186,12 +3285,38 @@ void run_self_tests()
     require_test(manifest.find("flc_animation_manifest") == std::string::npos && manifest.find("\noutput ") == std::string::npos, "compact manifest derives its output name");
     require_test(manifest.find("present ") == std::string::npos, "compact manifest derives audio presence");
     require_test(manifest.find("codec standard") != std::string::npos, "compact manifest preserves the codec discriminator");
+    require_test(manifest.find("image_frames") == std::string::npos, "compact manifest derives encoded image placement from BMP suffixes");
     Animation manifest_animation = decode_manifest(manifest, animation.output_name);
-    manifest_animation.frames[0].image = first;
-    manifest_animation.frames[1].image = first;
+    copy_bitmap_component_images(manifest_animation, animation, encoded_frame_numbers(animation));
     apply_encoding_metadata(manifest_animation);
     require_test(encode_animation(manifest_animation) == encoded_animation, "compact manifest roundtrip");
     require_test(make_bitmap_name("ASDF", 123) == "ASDF.0123.BMP", "fixed-width frame BMP naming");
+
+    Animation interleaved_animation;
+    interleaved_animation.header.frame_count = 4;
+    interleaved_animation.audio_format = PcmFormat{ 1, 2, 11025, 44100, 4, 16, 18 };
+    interleaved_animation.frames.resize(5);
+    interleaved_animation.frames[0].image = first;
+    interleaved_animation.frames[0].chunks = { { ChunkKind::ByteRun }, { ChunkKind::AudioFormat } };
+    interleaved_animation.frames[1].image = first;
+    interleaved_animation.frames[1].chunks = { { ChunkKind::InitialAudio } };
+    interleaved_animation.frames[2].image = second;
+    interleaved_animation.frames[2].chunks = { { ChunkKind::Delta } };
+    interleaved_animation.frames[3].image = second;
+    interleaved_animation.frames[3].chunks = { { ChunkKind::Audio } };
+    interleaved_animation.frames[4].image = first;
+    interleaved_animation.frames[4].chunks = { { ChunkKind::Delta } };
+    interleaved_animation.frames[3].chunks = { { ChunkKind::Delta }, { ChunkKind::Audio } };
+    const std::vector<uint32_t> interleaved_frame_numbers = encoded_frame_numbers(interleaved_animation);
+    require_test(interleaved_frame_numbers == std::vector<uint32_t>({ 1, 3, 4, 5 }), "encoded image-frame detection");
+    require_test(assign_bitmap_names(interleaved_animation, "TEST", interleaved_frame_numbers) == 4, "encoded-image BMP count");
+    require_test(interleaved_animation.frames[0].bitmap_name == "TEST.0001.BMP" && interleaved_animation.frames[1].bitmap_name.empty() && interleaved_animation.frames[2].bitmap_name == "TEST.0003.BMP"
+                     && interleaved_animation.frames[3].bitmap_name == "TEST.0004.BMP" && interleaved_animation.frames[4].bitmap_name == "TEST.0005.BMP",
+        "physical encoded-image BMP numbering");
+    Animation expanded_interleaved;
+    expanded_interleaved.frames.resize(interleaved_animation.frames.size());
+    copy_bitmap_component_images(expanded_interleaved, interleaved_animation, interleaved_frame_numbers);
+    require_test(images_equal(expanded_interleaved.frames[1].image, first) && images_equal(expanded_interleaved.frames[3].image, second), "non-image container-frame expansion");
 
     std::string missing_codec_manifest = manifest;
     const size_t encoding_position = missing_codec_manifest.find("\n[encoding]\ncodec standard\n");
