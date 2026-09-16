@@ -1,5 +1,6 @@
 add_executable(flc_animation_tool
   main.cpp
+  custom_codec.h
 )
 target_include_directories(flc_animation_tool PRIVATE ${PROJECT_SOURCE_DIR}/src)
 

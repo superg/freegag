@@ -3,6 +3,7 @@
 #include <cctype>
 #include <charconv>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -18,6 +19,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "custom_codec.h"
 #include "portable_path.h"
 
 namespace flc_animation_tool
@@ -193,12 +195,26 @@ struct PaddingOverride
     uint8_t value{};
 };
 
+struct CustomAreaOverride
+{
+    uint16_t frame_number{};
+    std::array<uint16_t, 4> area{};
+};
+
+struct VideoOverride
+{
+    uint16_t frame_number{};
+    ChunkKind kind{};
+};
+
 struct EncodingMetadata
 {
     bool custom_codec{};
     bool implicit_black_first{};
     std::vector<PaddingOverride> padding;
     std::vector<ExceptionalFrame> exceptional_frames;
+    std::vector<CustomAreaOverride> custom_areas;
+    std::vector<VideoOverride> video_overrides;
 };
 
 struct Animation
@@ -1932,6 +1948,149 @@ bool images_equal_palette(const Image &left, const Image &right)
     return left.palette == right.palette;
 }
 
+std::array<uint8_t, 256> canonical_palette_indices(const Image &image)
+{
+    std::array<uint8_t, 256> indices{};
+    for(size_t index = 0; index < indices.size(); ++index)
+    {
+        indices[index] = static_cast<uint8_t>(index);
+        for(size_t earlier = 0; earlier < index; ++earlier)
+            if(image.palette[index] == image.palette[earlier])
+            {
+                indices[index] = static_cast<uint8_t>(earlier);
+                break;
+            }
+    }
+    return indices;
+}
+
+void restore_authoring_palette_indices(Animation &animation, const std::vector<uint8_t> &source)
+{
+    const bool custom = std::any_of(animation.frames.begin(), animation.frames.end(), [](const Frame &frame)
+        { return std::any_of(frame.chunks.begin(), frame.chunks.end(), [](const ChunkPlan &chunk) { return chunk.kind == ChunkKind::Custom || chunk.kind == ChunkKind::CountedCustom; }); });
+    if(!custom)
+        return;
+    std::array<uint64_t, 256> frequency{};
+    struct AliasChange
+    {
+        size_t frame;
+        size_t pixel;
+        uint8_t value;
+    };
+    std::vector<AliasChange> changes;
+    for(size_t index = 0; index < animation.frames.size(); ++index)
+    {
+        const Frame &frame = animation.frames[index];
+        const bool standard = std::any_of(frame.chunks.begin(), frame.chunks.end(),
+            [](const ChunkPlan &chunk) { return chunk.kind == ChunkKind::ByteRun || chunk.kind == ChunkKind::Delta || chunk.kind == ChunkKind::Copy || chunk.kind == ChunkKind::RedundantDeltaData; });
+        if(!standard)
+            continue;
+        for(uint8_t pixel : frame.image.pixels)
+            ++frequency[pixel];
+        if(index == 0)
+            continue;
+        const Image &previous = animation.frames[index - 1].image;
+        for(size_t pixel = 0; pixel < previous.pixels.size(); ++pixel)
+        {
+            const uint8_t old_value = previous.pixels[pixel], new_value = frame.image.pixels[pixel];
+            if(old_value != new_value && previous.palette[old_value] == frame.image.palette[new_value])
+                changes.push_back({ index - 1, pixel, old_value });
+        }
+    }
+    // Custom compression merges identical palette colors. Retained Animator
+    // chunks still use the author's indices; restore those aliases in the BMPs
+    // so the standard compressor sees the same indexed comparison images.
+    for(Frame &frame : animation.frames)
+    {
+        const auto canonical = canonical_palette_indices(frame.image);
+        std::array<uint8_t, 256> restored{};
+        for(size_t index = 0; index < restored.size(); ++index)
+        {
+            restored[index] = static_cast<uint8_t>(index);
+            if(canonical[index] != index)
+                continue;
+            uint64_t best = 0;
+            for(size_t alias = index + 1; alias < restored.size(); ++alias)
+                if(canonical[alias] == index && frequency[alias] > best)
+                {
+                    best = frequency[alias];
+                    restored[index] = static_cast<uint8_t>(alias);
+                }
+        }
+        for(uint8_t &pixel : frame.image.pixels)
+            pixel = restored[pixel];
+    }
+    size_t frame_offset = read_u32(source, 80);
+    for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
+    {
+        size_t chunk_offset = frame_offset + 16;
+        for(const ChunkPlan &plan : animation.frames[frame_index].chunks)
+        {
+            const size_t chunk_size = read_u16(source, chunk_offset + 4) == kCopyChunk ? animation.frames[frame_index].image.pixels.size() + 6 : read_u32(source, chunk_offset);
+            if(frame_index != 0 && plan.kind == ChunkKind::Delta)
+            {
+                const auto matches_source = [&](const Image &previous)
+                {
+                    bool overflow = false;
+                    auto encoded = encode_delta(previous, animation.frames[frame_index].image, &overflow);
+                    if(plan.alignment_padding && !encoded.empty())
+                        encoded.back() = *plan.alignment_padding;
+                    return encoded.size() == chunk_size && std::equal(encoded.begin(), encoded.end(), source.begin() + static_cast<std::ptrdiff_t>(chunk_offset));
+                };
+                if(!matches_source(animation.frames[frame_index - 1].image))
+                {
+                    Image candidate = animation.frames[frame_index - 1].image;
+                    for(const AliasChange &change : changes)
+                        if(change.frame == frame_index - 1)
+                            candidate.pixels[change.pixel] = change.value;
+                    if(!matches_source(candidate))
+                    {
+                        // A retained delta can erase an invisible rectangle of
+                        // an aliased background color (LOGO1's ring does this).
+                        // Its write coverage constrains the lost source indices.
+                        Image zero = candidate, ones = candidate;
+                        std::fill(zero.pixels.begin(), zero.pixels.end(), 0);
+                        std::fill(ones.pixels.begin(), ones.pixels.end(), 255);
+                        decode_delta(source, chunk_offset + 6, chunk_offset + chunk_size, zero);
+                        decode_delta(source, chunk_offset + 6, chunk_offset + chunk_size, ones);
+                        for(size_t pixel = 0; pixel < candidate.pixels.size(); ++pixel)
+                        {
+                            const uint8_t value = animation.frames[frame_index].image.pixels[pixel];
+                            if(zero.pixels[pixel] != ones.pixels[pixel] || candidate.pixels[pixel] != value)
+                                continue;
+                            for(size_t alias = 0; alias < candidate.palette.size(); ++alias)
+                                if(alias != value && candidate.palette[alias] == candidate.palette[value])
+                                {
+                                    candidate.pixels[pixel] = static_cast<uint8_t>(alias);
+                                    break;
+                                }
+                        }
+                    }
+                    if(matches_source(candidate))
+                        for(size_t pixel = 0; pixel < candidate.pixels.size(); ++pixel)
+                            if(candidate.pixels[pixel] != animation.frames[frame_index - 1].image.pixels[pixel])
+                            {
+                                const uint8_t value = candidate.pixels[pixel];
+                                for(size_t index = frame_index - 1;; --index)
+                                {
+                                    Frame &frame = animation.frames[index];
+                                    const bool standard = std::any_of(frame.chunks.begin(), frame.chunks.end(),
+                                        [](const ChunkPlan &chunk) { return chunk.kind == ChunkKind::ByteRun || chunk.kind == ChunkKind::Delta || chunk.kind == ChunkKind::Copy; });
+                                    if(standard || frame.image.palette[frame.image.pixels[pixel]] != candidate.palette[value])
+                                        break;
+                                    frame.image.pixels[pixel] = value;
+                                    if(index == 0)
+                                        break;
+                                }
+                            }
+                }
+            }
+            chunk_offset += chunk_size;
+        }
+        frame_offset += read_u32(source, frame_offset);
+    }
+}
+
 bool images_equal(const Image &left, const Image &right)
 {
     return images_equal_pixels(left, right) && images_equal_palette(left, right);
@@ -2168,9 +2327,167 @@ void derive_standard_visual_chunks(Animation &animation)
     }
 }
 
+std::array<uint16_t, 8> custom_compression_area(const Image &image, const std::vector<uint8_t> &standard)
+{
+    std::array<uint16_t, 8> area{ image.width, image.height, 0, 0, image.width, image.height, 0, 0 };
+    if(standard.empty() || read_u16(standard, 4) != kDeltaChunk)
+        return area;
+    uint32_t left = image.width, right = 0, top = image.height, bottom = 0;
+    size_t position = 8;
+    uint32_t y = 0, lines = read_u16(standard, 6);
+    while(lines != 0)
+    {
+        const int16_t control = read_i16(standard, position);
+        position += 2;
+        if(control < 0)
+        {
+            if((static_cast<uint16_t>(control) & 0x4000) != 0)
+                y += static_cast<uint32_t>(-static_cast<int32_t>(control));
+            else
+            {
+                left = std::min(left, static_cast<uint32_t>(image.width - 1));
+                right = image.width;
+                top = std::min(top, y);
+                bottom = y + 1;
+            }
+            continue;
+        }
+        uint32_t x = 0;
+        for(int packet = 0; packet < control; ++packet)
+        {
+            x += standard[position++];
+            const int count = static_cast<int8_t>(standard[position++]);
+            const uint32_t bytes = static_cast<uint32_t>(std::abs(count) * 2);
+            if(bytes != 0)
+            {
+                left = std::min(left, x);
+                right = std::max(right, x + bytes);
+                top = std::min(top, y);
+                bottom = y + 1;
+            }
+            x += bytes;
+            position += count < 0 ? 2 : bytes;
+        }
+        ++y;
+        --lines;
+    }
+    if(right > left && bottom > top)
+    {
+        area[0] = static_cast<uint16_t>(right - left);
+        area[1] = static_cast<uint16_t>(bottom - top);
+        area[2] = static_cast<uint16_t>(left);
+        area[3] = static_cast<uint16_t>(top);
+    }
+    return area;
+}
+
+std::vector<uint8_t> encode_custom(const Image &previous, const Frame &frame, bool counted)
+{
+    const auto &area = frame.custom_area;
+    const uint32_t width = area[0], height = area[1], left = area[2], top = area[3];
+    if(width == 0 || height == 0 || width > 1024 || left + width > frame.image.width || top + height > frame.image.height)
+        throw std::runtime_error("invalid custom compression rectangle");
+    const auto palette = canonical_palette_indices(frame.image);
+    const auto old_palette = canonical_palette_indices(previous);
+    std::vector<uint8_t> pixels, old_pixels;
+    pixels.reserve(static_cast<size_t>(width) * height);
+    if(counted)
+        old_pixels.reserve(static_cast<size_t>(width) * height);
+    for(uint32_t y = 0; y < height; ++y)
+        for(uint32_t x = 0; x < width; ++x)
+        {
+            const size_t index = static_cast<size_t>(top + y) * frame.image.width + left + x;
+            pixels.push_back(palette[frame.image.pixels[index]]);
+            if(counted)
+                old_pixels.push_back(old_palette[previous.pixels[index]]);
+        }
+    const auto lines = custom_codec::encode_lines(pixels, width, old_pixels);
+    std::vector<uint8_t> result;
+    append_chunk_header(result, counted ? kCountedCustomChunk : kCustomChunk);
+    for(size_t index = 0; index < 4; ++index)
+        append_u16(result, area[index]);
+    append_u16(result, frame.image.width);
+    append_u16(result, frame.image.height);
+    append_u16(result, 0);
+    append_u16(result, counted ? 1 : 0);
+    result.insert(result.end(), lines.begin(), lines.end());
+    store_u32(result, 0, static_cast<uint32_t>(result.size()));
+    return result;
+}
+
+void derive_custom_visual_chunks(Animation &animation)
+{
+    Image previous;
+    previous.width = animation.header.width;
+    previous.height = animation.header.height;
+    previous.pixels.resize(static_cast<size_t>(previous.width) * previous.height);
+    std::vector<bool> area_used(animation.encoding.custom_areas.size()), video_used(animation.encoding.video_overrides.size());
+    for(size_t index = 0; index < animation.frames.size(); ++index)
+    {
+        Frame &frame = animation.frames[index];
+        for(ChunkPlan &chunk : frame.chunks)
+        {
+            if(chunk.kind != ChunkKind::ByteRun && chunk.kind != ChunkKind::Delta && chunk.kind != ChunkKind::Copy)
+                continue;
+            auto standard = chunk.kind == ChunkKind::ByteRun ? encode_byte_run(frame.image) : chunk.kind == ChunkKind::Copy ? encode_copy(frame.image) : encode_delta(previous, frame.image);
+            frame.custom_area = custom_compression_area(frame.image, standard);
+            for(size_t area_index = 0; area_index < animation.encoding.custom_areas.size(); ++area_index)
+            {
+                const CustomAreaOverride &override = animation.encoding.custom_areas[area_index];
+                if(override.frame_number == index + 1)
+                {
+                    std::copy(override.area.begin(), override.area.end(), frame.custom_area.begin());
+                    area_used[area_index] = true;
+                    // Keep authored bounds for unchanged components, and grow
+                    // them when an edited BMP changes pixels outside the crop.
+                    uint32_t left = frame.custom_area[2], top = frame.custom_area[3];
+                    uint32_t right = left + frame.custom_area[0], bottom = top + frame.custom_area[1];
+                    for(uint32_t y = 0; y < frame.image.height; ++y)
+                        for(uint32_t x = 0; x < frame.image.width; ++x)
+                        {
+                            const size_t pixel = static_cast<size_t>(y) * frame.image.width + x;
+                            if(frame.image.palette[frame.image.pixels[pixel]] != previous.palette[previous.pixels[pixel]])
+                            {
+                                left = std::min(left, x & ~1u);
+                                right = std::max(right, std::min(static_cast<uint32_t>(frame.image.width), (x + 2) & ~1u));
+                                top = std::min(top, y);
+                                bottom = std::max(bottom, y + 1);
+                            }
+                        }
+                    frame.custom_area[0] = static_cast<uint16_t>(right - left);
+                    frame.custom_area[1] = static_cast<uint16_t>(bottom - top);
+                    frame.custom_area[2] = static_cast<uint16_t>(left);
+                    frame.custom_area[3] = static_cast<uint16_t>(top);
+                }
+            }
+            if(frame.custom_area[0] <= 1024)
+            {
+                const bool counted = index != 0 && standard.size() * 3 <= static_cast<size_t>(frame.custom_area[0]) * frame.custom_area[1] * 2;
+                const auto compressed = encode_custom(previous, frame, counted);
+                if(compressed.size() < standard.size())
+                    chunk.kind = counted ? ChunkKind::CountedCustom : ChunkKind::Custom;
+            }
+            for(size_t video_index = 0; video_index < animation.encoding.video_overrides.size(); ++video_index)
+            {
+                const VideoOverride &override = animation.encoding.video_overrides[video_index];
+                if(override.frame_number == index + 1)
+                {
+                    chunk.kind = override.kind;
+                    video_used[video_index] = true;
+                }
+            }
+        }
+        previous = frame.image;
+    }
+    if(std::find(area_used.begin(), area_used.end(), false) != area_used.end() || std::find(video_used.begin(), video_used.end(), false) != video_used.end())
+        throw std::runtime_error("custom encoding override refers to a frame without a pixel update");
+}
+
 void apply_encoding_metadata(Animation &animation)
 {
     derive_standard_visual_chunks(animation);
+    if(animation.encoding.custom_codec)
+        derive_custom_visual_chunks(animation);
     derive_audio_chunks(animation);
     for(const ExceptionalFrame &exception : animation.encoding.exceptional_frames)
     {
@@ -2227,10 +2544,6 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
         throw std::runtime_error("manifest must contain at least one frame and one final ring frame");
     if(animation.frames.back().mode != FrameMode::Ring || std::count_if(animation.frames.begin(), animation.frames.end(), [](const Frame &frame) { return frame.mode == FrameMode::Ring; }) != 1)
         throw std::runtime_error("manifest must designate exactly its final frame as the ring frame");
-    for(const Frame &frame : animation.frames)
-        for(const ChunkPlan &chunk : frame.chunks)
-            if(chunk.kind == ChunkKind::Custom || chunk.kind == ChunkKind::CountedCustom)
-                throw std::runtime_error("custom type-5/type-8 frame encoding is not implemented; extraction remains supported without opaque payload preservation");
     if(animation.header.width == 0 || animation.header.height == 0 || animation.header.bits_per_pixel != 8)
         throw std::runtime_error("only nonempty 8-bit indexed animations can be built");
     if(animation.frames.size() - 1 > std::numeric_limits<uint16_t>::max())
@@ -2337,7 +2650,9 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
             }
             case ChunkKind::Custom:
             case ChunkKind::CountedCustom:
-                throw std::runtime_error("custom encoder guard failed");
+                chunk = encode_custom(previous, frame, plan.kind == ChunkKind::CountedCustom);
+                has_visual_chunk = true;
+                break;
             }
             const std::optional<uint8_t> generated_padding = inspect_generated_padding(plan.kind, chunk, previous, frame.image);
             if(plan.alignment_padding && generated_padding)
@@ -2479,17 +2794,15 @@ void write_quoted(std::ostream &stream, std::string_view value)
     stream << std::quoted(std::string(value));
 }
 
-void derive_standard_visual_chunks(Animation &animation);
-
-std::optional<ChunkKind> standard_video_kind(const Frame &frame)
+std::optional<ChunkKind> video_kind(const Frame &frame)
 {
     std::optional<ChunkKind> result;
     for(const ChunkPlan &chunk : frame.chunks)
     {
-        if(chunk.kind != ChunkKind::ByteRun && chunk.kind != ChunkKind::Delta && chunk.kind != ChunkKind::Copy)
+        if(chunk.kind != ChunkKind::ByteRun && chunk.kind != ChunkKind::Delta && chunk.kind != ChunkKind::Copy && chunk.kind != ChunkKind::Custom && chunk.kind != ChunkKind::CountedCustom)
             continue;
         if(result)
-            throw std::runtime_error("frame contains multiple standard video chunks");
+            throw std::runtime_error("frame contains multiple video chunks");
         result = chunk.kind;
     }
     return result;
@@ -2498,8 +2811,40 @@ std::optional<ChunkKind> standard_video_kind(const Frame &frame)
 EncodingMetadata analyze_encoding(const Animation &animation)
 {
     EncodingMetadata result;
+    result.custom_codec = std::any_of(animation.frames.begin(), animation.frames.end(), [](const Frame &frame)
+        { return std::any_of(frame.chunks.begin(), frame.chunks.end(), [](const ChunkPlan &chunk) { return chunk.kind == ChunkKind::Custom || chunk.kind == ChunkKind::CountedCustom; }); });
     Animation derived = animation;
     derive_standard_visual_chunks(derived);
+    if(result.custom_codec)
+    {
+        Image previous;
+        previous.width = animation.header.width;
+        previous.height = animation.header.height;
+        previous.pixels.resize(static_cast<size_t>(previous.width) * previous.height);
+        for(size_t index = 0; index < animation.frames.size(); ++index)
+        {
+            const Frame &frame = animation.frames[index];
+            const auto kind = video_kind(frame);
+            if(kind == ChunkKind::Custom || kind == ChunkKind::CountedCustom)
+            {
+                bool overflow = false;
+                auto standard = index == 0 ? encode_byte_run(frame.image, &overflow) : encode_delta(previous, frame.image, &overflow);
+                if(overflow)
+                    standard = encode_copy(frame.image);
+                const auto area = custom_compression_area(frame.image, standard);
+                if(!std::equal(area.begin(), area.begin() + 4, frame.custom_area.begin()))
+                {
+                    CustomAreaOverride override;
+                    override.frame_number = static_cast<uint16_t>(index + 1);
+                    std::copy_n(frame.custom_area.begin(), 4, override.area.begin());
+                    result.custom_areas.push_back(override);
+                }
+            }
+            previous = frame.image;
+        }
+        derived.encoding = result;
+        derive_custom_visual_chunks(derived);
+    }
     for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
     {
         const Frame &frame = animation.frames[frame_index];
@@ -2510,7 +2855,6 @@ EncodingMetadata analyze_encoding(const Animation &animation)
             if(chunk.kind == ChunkKind::Custom || chunk.kind == ChunkKind::CountedCustom)
             {
                 result.custom_codec = true;
-                exceptional = true;
             }
             else if(chunk.kind == ChunkKind::DisabledData)
             {
@@ -2527,12 +2871,14 @@ EncodingMetadata analyze_encoding(const Animation &animation)
         }
         if(exceptional)
             continue;
-        const std::optional<ChunkKind> actual_video = standard_video_kind(frame);
-        const std::optional<ChunkKind> derived_video = standard_video_kind(derived.frames[frame_index]);
+        const std::optional<ChunkKind> actual_video = video_kind(frame);
+        const std::optional<ChunkKind> derived_video = video_kind(derived.frames[frame_index]);
         if(actual_video == derived_video)
             continue;
         if(frame_index == 0 && !actual_video && derived_video && std::all_of(frame.image.pixels.begin(), frame.image.pixels.end(), [](uint8_t pixel) { return pixel == 0; }))
             result.implicit_black_first = true;
+        else if(result.custom_codec && actual_video && derived_video)
+            result.video_overrides.push_back({ frame_number, *actual_video });
         else
             throw std::runtime_error("frame " + std::to_string(frame_number) + " has a video-codec decision that cannot be represented compactly (actual "
                                      + (actual_video ? std::string(chunk_kind_name(*actual_video)) : std::string("none")) + ", derived "
@@ -2621,6 +2967,10 @@ std::string encode_manifest(const Animation &animation)
         output << "padding " << padding.frame_number << ' ' << chunk_kind_name(padding.chunk_kind) << ' ' << static_cast<unsigned>(padding.value) << '\n';
     for(const ExceptionalFrame &frame : encoding.exceptional_frames)
         output << "frame_mode " << frame.number << ' ' << (frame.kind == ExceptionalFrameKind::Disabled ? "disabled" : "redundant-ss2") << '\n';
+    for(const CustomAreaOverride &override : encoding.custom_areas)
+        output << "custom_area " << override.frame_number << ' ' << override.area[0] << ' ' << override.area[1] << ' ' << override.area[2] << ' ' << override.area[3] << '\n';
+    for(const VideoOverride &override : encoding.video_overrides)
+        output << "video_codec " << override.frame_number << ' ' << chunk_kind_name(override.kind) << '\n';
     return output.str();
 }
 
@@ -2921,6 +3271,23 @@ Animation decode_manifest(const std::string &text, std::string output_name)
                 throw std::runtime_error("unknown exceptional frame mode");
             result.encoding.exceptional_frames.push_back({ parse_integer<uint16_t>(tokens[1], line_number), kind });
         }
+        else if(tokens[0] == "custom_area")
+        {
+            require_tokens(6);
+            CustomAreaOverride override;
+            override.frame_number = parse_integer<uint16_t>(tokens[1], line_number);
+            for(size_t index = 0; index < override.area.size(); ++index)
+                override.area[index] = parse_integer<uint16_t>(tokens[index + 2], line_number);
+            result.encoding.custom_areas.push_back(override);
+        }
+        else if(tokens[0] == "video_codec")
+        {
+            require_tokens(3);
+            const ChunkKind kind = parse_chunk_kind(tokens[2]);
+            if(kind != ChunkKind::ByteRun && kind != ChunkKind::Delta && kind != ChunkKind::Copy && kind != ChunkKind::Custom && kind != ChunkKind::CountedCustom)
+                throw std::runtime_error("video codec override requires an image compression method");
+            result.encoding.video_overrides.push_back({ parse_integer<uint16_t>(tokens[1], line_number), kind });
+        }
         else
         {
             throw std::runtime_error("unknown encoding field on line " + std::to_string(line_number));
@@ -2971,6 +3338,27 @@ Animation decode_manifest(const std::string &text, std::string output_name)
     }
     if(result.encoding.custom_codec && result.encoding.implicit_black_first)
         throw std::runtime_error("custom codec manifest cannot use implicit-black first-frame mode");
+    if(!result.encoding.custom_codec && (!result.encoding.custom_areas.empty() || !result.encoding.video_overrides.empty()))
+        throw std::runtime_error("custom encoding overrides require the custom codec");
+    std::vector<bool> area_seen(result.frames.size()), video_seen(result.frames.size());
+    for(const CustomAreaOverride &override : result.encoding.custom_areas)
+    {
+        const auto &area = override.area;
+        if(override.frame_number == 0 || override.frame_number > result.frames.size() || area[0] == 0 || area[0] > 1024 || area[1] == 0
+            || static_cast<uint32_t>(area[2]) + area[0] > result.header.width || static_cast<uint32_t>(area[3]) + area[1] > result.header.height)
+            throw std::runtime_error("invalid custom area override");
+        if(area_seen[override.frame_number - 1])
+            throw std::runtime_error("duplicate custom area override");
+        area_seen[override.frame_number - 1] = true;
+    }
+    for(const VideoOverride &override : result.encoding.video_overrides)
+    {
+        if(override.frame_number == 0 || override.frame_number > result.frames.size())
+            throw std::runtime_error("video codec override refers to an invalid frame");
+        if(video_seen[override.frame_number - 1])
+            throw std::runtime_error("duplicate video codec override");
+        video_seen[override.frame_number - 1] = true;
+    }
     return result;
 }
 
@@ -3032,13 +3420,6 @@ std::string make_bitmap_name(std::string_view component_base, size_t frame_numbe
     return output.str();
 }
 
-bool has_custom_frames(const Animation &animation)
-{
-    if(animation.encoding.custom_codec)
-        return true;
-    return std::any_of(animation.frames.begin(), animation.frames.end(), [](const Frame &frame)
-        { return std::any_of(frame.chunks.begin(), frame.chunks.end(), [](const ChunkPlan &chunk) { return chunk.kind == ChunkKind::Custom || chunk.kind == ChunkKind::CountedCustom; }); });
-}
 
 void extract_animation(const std::filesystem::path &requested)
 {
@@ -3047,6 +3428,7 @@ void extract_animation(const std::filesystem::path &requested)
         throw std::runtime_error("supported animation extensions are .FLC, .FLZ, .MOV, .MVZ, and .RMV");
     const std::vector<uint8_t> source_data = read_file(source);
     Animation animation = decode_animation(source_data, source.filename().string());
+    restore_authoring_palette_indices(animation, source_data);
     const std::string component_base = source.stem().string();
     validate_flat_name(component_base, "component basename");
     const std::vector<uint32_t> frame_numbers = encoded_frame_numbers(animation);
@@ -3055,7 +3437,6 @@ void extract_animation(const std::filesystem::path &requested)
 
     const std::string manifest_text = encode_manifest(animation);
 
-    if(!has_custom_frames(animation))
     {
         Animation reconstructed = decode_manifest(manifest_text, animation.output_name);
         copy_bitmap_component_images(reconstructed, animation, frame_numbers);
@@ -3067,7 +3448,7 @@ void extract_animation(const std::filesystem::path &requested)
         {
             const auto difference = std::mismatch(rebuilt.begin(), rebuilt.end(), source_data.begin(), source_data.end());
             const size_t offset = static_cast<size_t>(difference.first - rebuilt.begin());
-            throw std::runtime_error("standard animation is not canonically reproducible (first difference at byte " + std::to_string(offset) + ")");
+            throw std::runtime_error("animation is not canonically reproducible (first difference at byte " + std::to_string(offset) + ")");
         }
     }
 
@@ -3111,8 +3492,6 @@ void build_animation(const std::filesystem::path &requested)
     if(manifest_stream.bad())
         throw std::runtime_error("could not read animation manifest");
     Animation animation = decode_manifest(manifest_text, output_name);
-    if(has_custom_frames(animation))
-        throw std::runtime_error("custom type-5/type-8 frame encoding is not implemented; this manifest can be inspected and edited, but cannot yet be built losslessly");
     const std::filesystem::path directory = manifest_path.parent_path();
     std::filesystem::path wave_path;
     if(freegag::resolve_existing_host_path_case_insensitive(directory / animation.wave_name, &wave_path))
@@ -3171,8 +3550,7 @@ void verify_animation(const std::filesystem::path &requested)
     const std::filesystem::path source = resolve_input_path(requested, "animation");
     const std::vector<uint8_t> source_data = read_file(source);
     Animation animation = decode_animation(source_data, source.filename().string());
-    if(has_custom_frames(animation))
-        return;
+    restore_authoring_palette_indices(animation, source_data);
     const std::vector<uint32_t> frame_numbers = encoded_frame_numbers(animation);
     Animation reconstructed = decode_manifest(encode_manifest(animation), animation.output_name);
     copy_bitmap_component_images(reconstructed, animation, frame_numbers);
@@ -3189,7 +3567,7 @@ void verify_animation(const std::filesystem::path &requested)
         const auto body_difference = std::mismatch(rebuilt.begin() + static_cast<std::ptrdiff_t>(body_begin), rebuilt.begin() + static_cast<std::ptrdiff_t>(compared_size),
             source_data.begin() + static_cast<std::ptrdiff_t>(body_begin));
         const size_t body_offset = body_difference.first == rebuilt.begin() + static_cast<std::ptrdiff_t>(compared_size) ? compared_size : static_cast<size_t>(body_difference.first - rebuilt.begin());
-        throw std::runtime_error(source.string() + ": standard animation is not canonically reproducible (first difference at byte " + std::to_string(offset) + ": rebuilt "
+        throw std::runtime_error(source.string() + ": animation is not canonically reproducible (first difference at byte " + std::to_string(offset) + ": rebuilt "
                                  + (offset < rebuilt.size() ? std::to_string(rebuilt[offset]) : std::string("EOF")) + ", source "
                                  + (offset < source_data.size() ? std::to_string(source_data[offset]) : std::string("EOF")) + "; sizes " + std::to_string(rebuilt.size()) + " and "
                                  + std::to_string(source_data.size()) + ", first body difference " + std::to_string(body_offset) + ")");
@@ -3204,6 +3582,35 @@ void require_test(bool condition, std::string_view description)
 
 void run_self_tests()
 {
+    require_test(custom_codec::encode_lines(std::vector<uint8_t>(130, 8), 130) == std::vector<uint8_t>({ 63, 8, 63, 8, 4, 8 }), "custom run splitting");
+    const std::vector<uint8_t> short_run{ 1, 1, 2, 3 };
+    require_test(custom_codec::encode_lines(short_run, 4) == std::vector<uint8_t>({ 2, 1, 0x42, 2, 3 }), "custom implicit run and literal");
+    require_test(custom_codec::encode_lines(short_run, 4, std::vector<uint8_t>(4)) == std::vector<uint8_t>({ 1, 0, 0, 0x44, 1, 1, 2, 3 }), "custom delta short-run folding");
+    require_test(custom_codec::encode_lines(std::vector<uint8_t>{ 1, 2, 3, 1, 2, 3 }, 6, std::vector<uint8_t>{ 1, 2, 3, 1, 9, 3 }) == std::vector<uint8_t>({ 1, 0, 3, 0x80, 0 }),
+        "custom fixed three-pixel reference retains unchanged edges");
+    require_test(custom_codec::encode_lines(std::vector<uint8_t>{ 1, 2, 3, 4, 1, 2, 3, 4 }, 8, std::vector<uint8_t>{ 1, 2, 3, 4, 1, 9, 3, 4 }) == std::vector<uint8_t>({ 1, 0, 5, 0xc0, 0, 0x21 }),
+        "custom trimmed long reference keeps its opcode and advances its source");
+    std::vector<uint8_t> distant_change(400, 7);
+    distant_change.back() = 9;
+    require_test(custom_codec::encode_lines(distant_change, 400, std::vector<uint8_t>(400, 7)) == std::vector<uint8_t>({ 2, 0, 255, 0x40, 144, 0x41, 9 }), "custom extended skip");
+    std::vector<uint8_t> tree_fixture;
+    for(uint8_t second : { 100, 50, 150, 50, 150 })
+    {
+        tree_fixture.push_back(1);
+        tree_fixture.push_back(second);
+        for(uint8_t value = 3; value <= 31; ++value)
+            tree_fixture.push_back(value);
+        tree_fixture.push_back(0);
+    }
+    const auto tree_matches = custom_codec::find_matches(tree_fixture, 160);
+    require_test(tree_matches[96].source == 32 && tree_matches[96].count == 31 && tree_matches[128].source == 96 && tree_matches[128].count == 1,
+        "custom historical right-child replacement on a left-child full match");
+    std::vector<uint8_t> blocks(8 * 129);
+    for(size_t index = 0; index < blocks.size(); ++index)
+        blocks[index] = static_cast<uint8_t>(index % 8);
+    const auto block_matches = custom_codec::find_matches(blocks, 8);
+    require_test(block_matches[127 * 8].count == 8 && block_matches[128 * 8].count == 0, "custom dictionary resets every 128 crop rows");
+
     Image first;
     first.width = 8;
     first.height = 5;
@@ -3389,6 +3796,38 @@ void run_self_tests()
     apply_encoding_metadata(manifest_animation);
     require_test(encode_animation(manifest_animation) == encoded_animation, "compact manifest roundtrip");
     require_test(make_bitmap_name("ASDF", 123) == "ASDF.0123.BMP", "fixed-width frame BMP naming");
+
+    Animation custom_animation = animation;
+    custom_animation.encoding.custom_codec = true;
+    custom_animation.frames.back().image = second;
+    custom_animation.encoding.video_overrides = {
+        { 1, ChunkKind::Custom        },
+        { 2, ChunkKind::CountedCustom }
+    };
+    custom_animation.encoding.custom_areas = {
+        { 2, { 2, 1, 0, 0 } }
+    };
+    apply_encoding_metadata(custom_animation);
+    const auto custom_bytes = encode_animation(custom_animation);
+    const auto custom_decoded = decode_animation(custom_bytes, "TEST.FLZ");
+    require_test(images_equal(custom_decoded.frames.front().image, first) && images_equal(custom_decoded.frames.back().image, second), "custom frame encoding and edited crop expansion");
+    auto custom_manifest = decode_manifest(encode_manifest(custom_decoded), "TEST.FLZ");
+    copy_bitmap_component_images(custom_manifest, custom_decoded, encoded_frame_numbers(custom_decoded));
+    apply_encoding_metadata(custom_manifest);
+    require_test(encode_animation(custom_manifest) == custom_bytes, "custom codecs and area metadata roundtrip");
+    for(const std::string &invalid : { "custom_area 0 2 1 0 0\n", "custom_area 1 1025 1 0 0\n", "custom_area 1 2 1 65535 0\n", "video_codec 1 palette\n" })
+    {
+        bool rejected = false;
+        try
+        {
+            decode_manifest(encode_manifest(custom_decoded) + invalid, "TEST.FLZ");
+        }
+        catch(const std::exception &)
+        {
+            rejected = true;
+        }
+        require_test(rejected, "malformed custom encoding metadata rejection");
+    }
 
     Animation interleaved_animation;
     interleaved_animation.header.frame_count = 4;
