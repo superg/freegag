@@ -464,9 +464,15 @@ void write_new_file(const std::filesystem::path &destination, const std::vector<
     output.publish();
 }
 
-std::string extract_resource(const std::filesystem::path &directory, std::string_view name, const std::vector<uint8_t> &content)
+bool is_bitmap_content(const std::vector<uint8_t> &content)
 {
-    const std::filesystem::path destination = directory / name;
+    return content.size() >= 2 && content[0] == 'B' && content[1] == 'M';
+}
+
+std::string extract_resource(const std::filesystem::path &directory, std::string_view name, std::string_view added_extension, const std::vector<uint8_t> &content)
+{
+    const std::string extraction_name = std::string(name) + std::string(added_extension);
+    const std::filesystem::path destination = directory / extraction_name;
     std::filesystem::path existing;
     if(!exists_case_insensitive(destination, &existing))
     {
@@ -476,9 +482,10 @@ std::string extract_resource(const std::filesystem::path &directory, std::string
     if(std::filesystem::is_regular_file(existing) && file_matches(existing, content))
         return {};
 
+    const std::filesystem::path logical_path(name);
     for(uint64_t suffix = 1;; ++suffix)
     {
-        const std::string physical_name = std::string(name) + "." + std::to_string(suffix);
+        const std::string physical_name = logical_path.stem().string() + "." + std::to_string(suffix) + logical_path.extension().string() + std::string(added_extension);
         validate_physical_name(physical_name);
         const std::filesystem::path candidate = directory / physical_name;
         if(exists_case_insensitive(candidate, &existing))
@@ -529,9 +536,13 @@ void extract_archive(const std::filesystem::path &requested_archive)
     {
         const std::string name = entry_name(entry);
         const std::vector<uint8_t> content = archive.read_entry(entry);
-        const std::string physical_name = extract_resource(std::filesystem::current_path(), name, content);
+        const std::string added_extension = is_bitmap_content(content) && !ends_with_ascii_case_insensitive(name, ".BMP") ? ".BMP" : "";
+        std::string physical_name = name + added_extension;
+        const std::string collision_name = extract_resource(std::filesystem::current_path(), name, added_extension, content);
+        if(!collision_name.empty())
+            physical_name = collision_name;
         manifest += manifest_name(entry) + " " + std::to_string(entry.flags);
-        if(!physical_name.empty())
+        if(physical_name != name)
             manifest += " " + encode_physical_name(physical_name);
         manifest += '\n';
     }
