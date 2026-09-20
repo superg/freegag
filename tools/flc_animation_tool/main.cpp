@@ -224,7 +224,8 @@ struct Animation
     Prefix prefix;
     std::optional<PcmFormat> audio_format;
     std::optional<uint32_t> audio_block_size_override;
-    std::string wave_name;
+    std::string video_path;
+    std::optional<std::string> audio_path;
     std::vector<uint8_t> audio;
     std::vector<Frame> frames;
     EncodingMetadata encoding;
@@ -348,6 +349,16 @@ void validate_flat_name(std::string_view name, std::string_view description)
     for(unsigned char character : name)
         if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find(static_cast<char>(character)) != std::string_view::npos)
             throw std::runtime_error("unsafe " + std::string(description) + ": " + std::string(name));
+}
+
+void validate_component_path(std::string_view text, std::string_view description)
+{
+    if(text.empty() || text.find('\0') != std::string_view::npos)
+        throw std::runtime_error("invalid " + std::string(description) + ": " + std::string(text));
+    const std::filesystem::path path = freegag::normalize_host_path(std::filesystem::path(text));
+    const std::filesystem::path filename = path.filename();
+    if(filename.empty() || filename == "." || filename == "..")
+        throw std::runtime_error("invalid " + std::string(description) + ": " + std::string(text));
 }
 
 std::vector<FieldSpec> settings_fields()
@@ -941,6 +952,9 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
 {
     Animation result;
     result.output_name = std::move(output_name);
+    const std::string component_base = std::filesystem::path(result.output_name).stem().string();
+    validate_flat_name(component_base, "component basename");
+    result.video_path = component_base;
     result.header = decode_header(data);
     size_t position = 0;
     result.prefix = decode_prefix(data, &position);
@@ -1061,6 +1075,8 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
     result.frames.back().mode = FrameMode::Ring;
     if(result.audio_format.has_value() != !result.audio.empty())
         throw std::runtime_error("animation PCM format/data chunks are incomplete");
+    if(result.audio_format)
+        result.audio_path = component_base + ".WAV";
     return result;
 }
 
@@ -2890,6 +2906,9 @@ EncodingMetadata analyze_encoding(const Animation &animation)
 
 std::string encode_manifest(const Animation &animation)
 {
+    validate_component_path(animation.video_path, "video component basename path");
+    if(animation.audio_path)
+        validate_component_path(*animation.audio_path, "audio component path");
     std::ostringstream output;
     output << "[header]\n";
     output << "width " << animation.header.width << '\n';
@@ -2954,10 +2973,18 @@ std::string encode_manifest(const Animation &animation)
         output << "next_frame_offset " << cel.next_frame_offset << '\n';
         output << "transparent_color " << cel.transparent_color << '\n';
     }
+    output << "\n[video]\npath ";
+    write_quoted(output, animation.video_path);
+    output << '\n';
     if(animation.audio_format)
     {
+        if(!animation.audio_path)
+            throw std::runtime_error("animation audio is missing its component path");
+        output << "\n[audio]\npath ";
+        write_quoted(output, *animation.audio_path);
+        output << '\n';
         if(const std::optional<uint32_t> block_size = analyze_audio_block_size(animation))
-            output << "\n[audio]\nblock_size " << *block_size << '\n';
+            output << "block_size " << *block_size << '\n';
     }
     const EncodingMetadata encoding = analyze_encoding(animation);
     output << "\n[encoding]\ncodec " << (encoding.custom_codec ? "custom" : "standard") << '\n';
@@ -3019,6 +3046,7 @@ Animation decode_manifest(const std::string &text, std::string output_name)
         Root,
         Header,
         Prefix,
+        Video,
         Audio,
         Encoding,
     };
@@ -3039,6 +3067,10 @@ Animation decode_manifest(const std::string &text, std::string output_name)
     std::map<std::string, bool> cel_seen;
     for(std::string name : { "center", "stretch", "rotation", "current_frame", "next_frame_offset", "transparent_color" })
         cel_seen.emplace(std::move(name), false);
+    bool video_section_seen = false;
+    bool video_path_seen = false;
+    bool audio_section_seen = false;
+    bool audio_path_seen = false;
     bool audio_block_size_seen = false;
     bool encoding_codec_seen = false;
     bool first_frame_seen = false;
@@ -3059,8 +3091,20 @@ Animation decode_manifest(const std::string &text, std::string output_name)
                 section = Section::Header;
             else if(line == "[prefix]")
                 section = Section::Prefix;
+            else if(line == "[video]")
+            {
+                if(video_section_seen)
+                    throw std::runtime_error("duplicate video section on manifest line " + std::to_string(line_number));
+                video_section_seen = true;
+                section = Section::Video;
+            }
             else if(line == "[audio]")
+            {
+                if(audio_section_seen)
+                    throw std::runtime_error("duplicate audio section on manifest line " + std::to_string(line_number));
+                audio_section_seen = true;
                 section = Section::Audio;
+            }
             else if(line == "[encoding]")
                 section = Section::Encoding;
             else
@@ -3220,9 +3264,27 @@ Animation decode_manifest(const std::string &text, std::string output_name)
                 }
             }
         }
+        else if(section == Section::Video)
+        {
+            require_tokens(2);
+            if(tokens[0] != "path" || video_path_seen || tokens[1].empty())
+                throw std::runtime_error("invalid or duplicate video path on manifest line " + std::to_string(line_number));
+            validate_component_path(tokens[1], "video component basename path");
+            result.video_path = tokens[1];
+            video_path_seen = true;
+        }
         else if(section == Section::Audio)
         {
-            if(tokens[0] == "block_size")
+            if(tokens[0] == "path")
+            {
+                require_tokens(2);
+                if(audio_path_seen || tokens[1].empty())
+                    throw std::runtime_error("invalid or duplicate audio path on manifest line " + std::to_string(line_number));
+                validate_component_path(tokens[1], "audio component path");
+                result.audio_path = tokens[1];
+                audio_path_seen = true;
+            }
+            else if(tokens[0] == "block_size")
             {
                 require_tokens(2);
                 if(audio_block_size_seen)
@@ -3293,12 +3355,12 @@ Animation decode_manifest(const std::string &text, std::string output_name)
             throw std::runtime_error("unknown encoding field on line " + std::to_string(line_number));
         }
     }
-    if(std::any_of(header_seen.begin(), header_seen.end(), [](const auto &field) { return !field.second; }) || !prefix_kind_seen || !encoding_codec_seen)
+    if(std::any_of(header_seen.begin(), header_seen.end(), [](const auto &field) { return !field.second; }) || !prefix_kind_seen || !video_path_seen || !encoding_codec_seen)
         throw std::runtime_error("manifest is missing required top-level fields");
+    if(audio_section_seen && !audio_path_seen)
+        throw std::runtime_error("audio section is missing its path");
     if(result.header.frame_count == 0)
         throw std::runtime_error("manifest must declare at least one playback frame");
-    const std::string component_base = std::filesystem::path(result.output_name).stem().string();
-    validate_flat_name(component_base, "component basename");
     result.frames.resize(static_cast<size_t>(result.header.frame_count) + 1);
     result.frames.back().mode = FrameMode::Ring;
     if(result.prefix.settings_kind)
@@ -3317,7 +3379,6 @@ Animation decode_manifest(const std::string &text, std::string output_name)
             || strengths_seen)
             throw std::runtime_error("CEL prefix contains settings fields");
     }
-    result.wave_name = component_base + ".WAV";
     std::vector<bool> exceptional_seen(result.frames.size());
     for(const ExceptionalFrame &frame : result.encoding.exceptional_frames)
     {
@@ -3420,6 +3481,12 @@ std::string make_bitmap_name(std::string_view component_base, size_t frame_numbe
     return output.str();
 }
 
+std::filesystem::path resolve_manifest_component_path(const std::filesystem::path &manifest_directory, std::string_view configured_path)
+{
+    const std::filesystem::path normalized = freegag::normalize_host_path(std::filesystem::path(configured_path));
+    return normalized.is_absolute() ? normalized : manifest_directory / normalized;
+}
+
 
 void extract_animation(const std::filesystem::path &requested)
 {
@@ -3433,7 +3500,6 @@ void extract_animation(const std::filesystem::path &requested)
     validate_flat_name(component_base, "component basename");
     const std::vector<uint32_t> frame_numbers = encoded_frame_numbers(animation);
     assign_bitmap_names(animation, component_base, frame_numbers);
-    animation.wave_name = component_base + ".WAV";
 
     const std::string manifest_text = encode_manifest(animation);
 
@@ -3457,7 +3523,8 @@ void extract_animation(const std::filesystem::path &requested)
     destinations.emplace_back(animation.output_name + ".manifest");
     for(size_t index = 0; index < animation.frames.size(); ++index)
         destinations.emplace_back(make_bitmap_name(component_base, index + 1));
-    destinations.emplace_back(animation.wave_name);
+    if(animation.audio_path)
+        destinations.emplace_back(*animation.audio_path);
     for(const std::filesystem::path &destination : destinations)
         if(exists_case_insensitive(destination))
             throw std::runtime_error("destination already exists: " + destination.string());
@@ -3466,7 +3533,7 @@ void extract_animation(const std::filesystem::path &requested)
         if(!frame.bitmap_name.empty())
             write_new_file(frame.bitmap_name, encode_bitmap(frame.image));
     if(animation.audio_format)
-        write_new_file(animation.wave_name, encode_wave(*animation.audio_format, animation.audio));
+        write_new_file(*animation.audio_path, encode_wave(*animation.audio_format, animation.audio));
     write_new_file(animation.output_name + ".manifest", manifest_text);
 }
 
@@ -3493,26 +3560,26 @@ void build_animation(const std::filesystem::path &requested)
         throw std::runtime_error("could not read animation manifest");
     Animation animation = decode_manifest(manifest_text, output_name);
     const std::filesystem::path directory = manifest_path.parent_path();
-    std::filesystem::path wave_path;
-    if(freegag::resolve_existing_host_path_case_insensitive(directory / animation.wave_name, &wave_path))
+    if(animation.audio_path)
     {
+        const std::filesystem::path requested_wave_path = resolve_manifest_component_path(directory, *animation.audio_path);
+        std::filesystem::path wave_path;
+        if(!freegag::resolve_existing_host_path_case_insensitive(requested_wave_path, &wave_path))
+            throw std::runtime_error("could not open WAV component: " + requested_wave_path.string());
         if(!std::filesystem::is_regular_file(wave_path))
             throw std::runtime_error("WAV component is not a regular file: " + wave_path.string());
         auto [wave_format, pcm] = decode_wave(read_file(wave_path));
         animation.audio_format = wave_format;
         animation.audio = std::move(pcm);
     }
-    else if(animation.audio_block_size_override)
-    {
-        throw std::runtime_error("audio block-size override requires a same-basename WAV component");
-    }
-    const std::string component_base = std::filesystem::path(animation.output_name).stem().string();
     std::vector<std::optional<std::filesystem::path>> component_paths(animation.frames.size());
     std::vector<uint32_t> frame_numbers;
     for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
     {
+        const std::string configured_bitmap = make_bitmap_name(animation.video_path, frame_index + 1);
+        const std::filesystem::path requested_bitmap_path = resolve_manifest_component_path(directory, configured_bitmap);
         std::filesystem::path resolved;
-        if(!freegag::resolve_existing_host_path_case_insensitive(directory / make_bitmap_name(component_base, frame_index + 1), &resolved))
+        if(!freegag::resolve_existing_host_path_case_insensitive(requested_bitmap_path, &resolved))
             continue;
         if(!std::filesystem::is_regular_file(resolved))
             throw std::runtime_error("BMP component is not a regular file: " + resolved.string());
@@ -3520,8 +3587,8 @@ void build_animation(const std::filesystem::path &requested)
         frame_numbers.push_back(static_cast<uint32_t>(frame_index + 1));
     }
     if(frame_numbers.empty() || frame_numbers.front() != 1)
-        throw std::runtime_error("missing first-frame BMP component: " + make_bitmap_name(component_base, 1));
-    const size_t assigned_component_count = assign_bitmap_names(animation, component_base, frame_numbers);
+        throw std::runtime_error("missing first-frame BMP component: " + resolve_manifest_component_path(directory, make_bitmap_name(animation.video_path, 1)).string());
+    const size_t assigned_component_count = assign_bitmap_names(animation, animation.video_path, frame_numbers);
     if(assigned_component_count != frame_numbers.size())
         throw std::runtime_error("internal BMP component count mismatch");
     Image active;
@@ -3758,6 +3825,7 @@ void run_self_tests()
 
     Animation animation;
     animation.output_name = "TEST.FLC";
+    animation.video_path = "TEST";
     animation.header.frame_count = 1;
     animation.header.width = first.width;
     animation.header.height = first.height;
@@ -3789,9 +3857,20 @@ void run_self_tests()
     require_test(manifest.rfind("[header]\n", 0) == 0, "compact manifest begins with its first section");
     require_test(manifest.find("flc_animation_manifest") == std::string::npos && manifest.find("\noutput ") == std::string::npos, "compact manifest derives its output name");
     require_test(manifest.find("present ") == std::string::npos, "compact manifest derives audio presence");
+    require_test(manifest.find("[video]\npath \"TEST\"\n") != std::string::npos, "manifest records its video component basename path");
     require_test(manifest.find("codec standard") != std::string::npos, "compact manifest preserves the codec discriminator");
     require_test(manifest.find("image_frames") == std::string::npos, "compact manifest derives encoded image placement from BMP suffixes");
     Animation manifest_animation = decode_manifest(manifest, animation.output_name);
+    require_test(manifest_animation.video_path == "TEST" && !manifest_animation.audio_path, "manifest video path and absent audio path");
+    std::string configured_paths_manifest = manifest;
+    const size_t local_video_path = configured_paths_manifest.find("path \"TEST\"");
+    require_test(local_video_path != std::string::npos, "local video path field location");
+    configured_paths_manifest.replace(local_video_path, std::string_view("path \"TEST\"").size(), "path \"../frames/ZAR1234\"");
+    const size_t configured_encoding = configured_paths_manifest.find("\n[encoding]\n");
+    require_test(configured_encoding != std::string::npos, "configured path encoding section location");
+    configured_paths_manifest.insert(configured_encoding, "\n[audio]\npath \"/audio/ASDF.WAV\"\n");
+    const Animation configured_paths = decode_manifest(configured_paths_manifest, animation.output_name);
+    require_test(configured_paths.video_path == "../frames/ZAR1234" && configured_paths.audio_path == "/audio/ASDF.WAV", "relative video and absolute audio component paths");
     copy_bitmap_component_images(manifest_animation, animation, encoded_frame_numbers(animation));
     apply_encoding_metadata(manifest_animation);
     require_test(encode_animation(manifest_animation) == encoded_animation, "compact manifest roundtrip");

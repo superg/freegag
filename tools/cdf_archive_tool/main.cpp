@@ -8,10 +8,12 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
+#include "archive_content_index.h"
 #include "cdf_format.h"
 #include "portable_path.h"
 
@@ -436,27 +438,6 @@ std::string encode_physical_name(std::string_view name)
     return '"' + std::string(name) + '"';
 }
 
-bool file_matches(const std::filesystem::path &path, const std::vector<uint8_t> &expected)
-{
-    std::error_code error;
-    if(std::filesystem::file_size(path, error) != expected.size() || error)
-        return false;
-    std::ifstream stream(path, std::ios::binary);
-    if(!stream)
-        return false;
-    std::array<uint8_t, 0x10000> buffer{};
-    size_t position = 0;
-    while(position < expected.size())
-    {
-        const size_t count = std::min(buffer.size(), expected.size() - position);
-        stream.read(reinterpret_cast<char *>(buffer.data()), static_cast<std::streamsize>(count));
-        if(!stream || !std::equal(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(count), expected.begin() + static_cast<std::ptrdiff_t>(position)))
-            return false;
-        position += count;
-    }
-    return true;
-}
-
 void write_new_file(const std::filesystem::path &destination, const std::vector<uint8_t> &data)
 {
     TemporaryOutput output(destination);
@@ -464,43 +445,30 @@ void write_new_file(const std::filesystem::path &destination, const std::vector<
     output.publish();
 }
 
-bool is_bitmap_content(const std::vector<uint8_t> &content)
+std::string extract_resource(const std::filesystem::path &directory, freegag::ArchiveContentIndex &content_index, std::string_view name, std::string_view collision_suffix,
+    std::string_view added_extension, const std::vector<uint8_t> &content)
 {
-    return content.size() >= 2 && content[0] == 'B' && content[1] == 'M';
-}
+    if(const std::optional<std::string> existing_content = content_index.find(content))
+        return *existing_content;
 
-std::string extract_resource(const std::filesystem::path &directory, std::string_view name, std::string_view added_extension, const std::vector<uint8_t> &content)
-{
     const std::string extraction_name = std::string(name) + std::string(added_extension);
     const std::filesystem::path destination = directory / extraction_name;
     std::filesystem::path existing;
     if(!exists_case_insensitive(destination, &existing))
     {
         write_new_file(destination, content);
-        return {};
+        content_index.add(destination, content);
+        return extraction_name;
     }
-    if(std::filesystem::is_regular_file(existing) && file_matches(existing, content))
-        return {};
 
-    const std::filesystem::path logical_path(name);
-    for(uint64_t suffix = 1;; ++suffix)
-    {
-        const std::string physical_name = logical_path.stem().string() + "." + std::to_string(suffix) + logical_path.extension().string() + std::string(added_extension);
-        validate_physical_name(physical_name);
-        const std::filesystem::path candidate = directory / physical_name;
-        if(exists_case_insensitive(candidate, &existing))
-        {
-            if(std::filesystem::is_regular_file(existing) && file_matches(existing, content))
-                return existing.filename().string();
-        }
-        else
-        {
-            write_new_file(candidate, content);
-            return physical_name;
-        }
-        if(suffix == std::numeric_limits<uint64_t>::max())
-            throw std::runtime_error("could not allocate a physical filename for resource: " + std::string(name));
-    }
+    const std::string physical_name = freegag::make_archive_collision_name(name, collision_suffix, added_extension);
+    validate_physical_name(physical_name);
+    const std::filesystem::path candidate = directory / physical_name;
+    if(exists_case_insensitive(candidate, &existing))
+        throw std::runtime_error("resource destination contains different content: " + existing.string());
+    write_new_file(candidate, content);
+    content_index.add(candidate, content);
+    return physical_name;
 }
 
 std::vector<uint8_t> read_file(const std::filesystem::path &path)
@@ -519,10 +487,15 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path)
     return result;
 }
 
-void extract_archive(const std::filesystem::path &requested_archive)
+void extract_archive(const std::filesystem::path &requested_archive, const std::optional<std::string_view> &requested_suffix)
 {
     const std::filesystem::path archive_path = resolve_input_path(requested_archive, "CDF archive");
-    const std::filesystem::path manifest_path = std::filesystem::current_path() / (archive_path.filename().string() + ".manifest");
+    const std::string collision_suffix(requested_suffix.value_or("1"));
+    validate_physical_name(collision_suffix);
+    const std::string manifest_stem = requested_suffix ? collision_suffix : archive_path.stem().string();
+    const std::filesystem::path output_directory = std::filesystem::current_path();
+    const std::filesystem::path manifest_path = output_directory / (manifest_stem + ".manifest");
+    validate_physical_name(manifest_path.filename().string());
     if(exists_case_insensitive(manifest_path))
         throw std::runtime_error("manifest destination already exists: " + manifest_path.string());
 
@@ -531,16 +504,18 @@ void extract_archive(const std::filesystem::path &requested_archive)
         if(names_equal(entry_name(entry), manifest_path.filename().string()))
             throw std::runtime_error("resource filename collides with the manifest: " + entry_name(entry));
 
+    freegag::ArchiveContentIndex content_index(output_directory);
     std::string manifest;
     for(const CdfEntry &entry : archive.entries())
     {
         const std::string name = entry_name(entry);
         const std::vector<uint8_t> content = archive.read_entry(entry);
-        const std::string added_extension = is_bitmap_content(content) && !ends_with_ascii_case_insensitive(name, ".BMP") ? ".BMP" : "";
-        std::string physical_name = name + added_extension;
-        const std::string collision_name = extract_resource(std::filesystem::current_path(), name, added_extension, content);
-        if(!collision_name.empty())
-            physical_name = collision_name;
+        std::string added_extension;
+        if(freegag::archive_bitmap_content(content) && !ends_with_ascii_case_insensitive(name, ".BMP"))
+            added_extension = ".BMP";
+        else if(freegag::archive_wave_content(content) && !ends_with_ascii_case_insensitive(name, ".WAV"))
+            added_extension = ".WAV";
+        const std::string physical_name = extract_resource(output_directory, content_index, name, collision_suffix, added_extension, content);
         manifest += manifest_name(entry) + " " + std::to_string(entry.flags);
         if(physical_name != name)
             manifest += " " + encode_physical_name(physical_name);
@@ -621,8 +596,9 @@ void build_archive(const std::filesystem::path &requested_manifest)
     constexpr std::string_view suffix = ".manifest";
     if(!ends_with_ascii_case_insensitive(manifest_name, suffix) || manifest_name.size() == suffix.size())
         throw std::runtime_error("manifest filename must end in .manifest");
-    const std::string archive_name = manifest_name.substr(0, manifest_name.size() - suffix.size());
-    validate_resource_name(archive_name);
+    const std::string archive_stem = manifest_name.substr(0, manifest_name.size() - suffix.size());
+    const std::string archive_name = archive_stem + ".CDF";
+    validate_physical_name(archive_name);
 
     const std::filesystem::path destination = std::filesystem::current_path() / archive_name;
     if(exists_case_insensitive(destination))
@@ -673,15 +649,15 @@ void build_archive(const std::filesystem::path &requested_manifest)
 void print_usage()
 {
     std::cerr << "Usage:\n"
-              << "  cdf_archive_tool extract <path-to-archive.cdf>\n"
-              << "  cdf_archive_tool build <path-to-archive.cdf.manifest>\n";
+              << "  cdf_archive_tool extract <path-to-archive.cdf> [collision-suffix]\n"
+              << "  cdf_archive_tool build <path-to-manifest>\n";
 }
 
 }
 
 int main(int argc, char **argv)
 {
-    if(argc != 3)
+    if(argc < 3 || argc > 4)
     {
         cdf_archive_tool::print_usage();
         return 1;
@@ -689,9 +665,9 @@ int main(int argc, char **argv)
     try
     {
         const std::string_view command = argv[1];
-        if(command == "extract")
-            cdf_archive_tool::extract_archive(argv[2]);
-        else if(command == "build")
+        if(command == "extract" && argc <= 4)
+            cdf_archive_tool::extract_archive(argv[2], argc == 4 ? std::optional<std::string_view>(argv[3]) : std::nullopt);
+        else if(command == "build" && argc == 3)
             cdf_archive_tool::build_archive(argv[2]);
         else
         {

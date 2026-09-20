@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <charconv>
 #include <cstdint>
@@ -7,10 +6,12 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
+#include "archive_content_index.h"
 #include "portable_path.h"
 #include "sfs_archive.h"
 
@@ -177,27 +178,6 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path, std::string_vi
     return result;
 }
 
-bool file_matches(const std::filesystem::path &path, const std::vector<uint8_t> &expected)
-{
-    std::error_code error;
-    if(std::filesystem::file_size(path, error) != expected.size() || error)
-        return false;
-    std::ifstream stream(path, std::ios::binary);
-    if(!stream)
-        return false;
-    std::array<uint8_t, 0x10000> buffer{};
-    size_t position = 0;
-    while(position < expected.size())
-    {
-        const size_t count = std::min(buffer.size(), expected.size() - position);
-        stream.read(reinterpret_cast<char *>(buffer.data()), static_cast<std::streamsize>(count));
-        if(!stream || !std::equal(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(count), expected.begin() + static_cast<std::ptrdiff_t>(position)))
-            return false;
-        position += count;
-    }
-    return true;
-}
-
 void write_new_file(const std::filesystem::path &destination, const std::vector<uint8_t> &data)
 {
     TemporaryOutput output(destination);
@@ -275,8 +255,29 @@ std::string take_name(std::string_view &fields, uint32_t line_number)
         throw std::runtime_error("malformed filename on manifest line " + std::to_string(line_number));
     std::string result(fields.substr(1, closing_quote - 1));
     fields.remove_prefix(closing_quote + 2);
-    if(fields.empty() || fields.front() == ' ' || fields.find('"') != std::string_view::npos)
+    if(fields.empty() || fields.front() == ' ')
         throw std::runtime_error("malformed filename on manifest line " + std::to_string(line_number));
+    return result;
+}
+
+std::string take_final_name(std::string_view fields, uint32_t line_number)
+{
+    if(fields.empty())
+        throw std::runtime_error("malformed manifest line " + std::to_string(line_number));
+    std::string result;
+    if(fields.front() == '"')
+    {
+        if(fields.size() < 3 || fields.back() != '"' || fields.substr(1, fields.size() - 2).find('"') != std::string_view::npos)
+            throw std::runtime_error("malformed physical filename on manifest line " + std::to_string(line_number));
+        result = fields.substr(1, fields.size() - 2);
+    }
+    else
+    {
+        if(fields.find_first_of(" \"") != std::string_view::npos)
+            throw std::runtime_error("malformed physical filename on manifest line " + std::to_string(line_number));
+        result = fields;
+    }
+    validate_output_name(result);
     return result;
 }
 
@@ -312,14 +313,15 @@ ArchiveManifest read_manifest(const std::filesystem::path &path)
         entry.creation_time = parse_filetime(take_field(fields, line_number), line_number);
         entry.access_time = parse_filetime(take_field(fields, line_number), line_number);
         entry.write_time = parse_filetime(take_field(fields, line_number), line_number);
-        if(!fields.empty())
-            throw std::runtime_error("extra fields on manifest line " + std::to_string(line_number));
+        const std::string physical_name = fields.empty() ? entry.name : take_final_name(fields, line_number);
         if(entry.name != "." && entry.name != "...")
         {
             validate_resource_name(entry.name);
-            const std::filesystem::path resource_path = resolve_input_path(path.parent_path() / entry.name, "resource");
+            const std::filesystem::path resource_path = resolve_input_path(path.parent_path() / physical_name, "resource");
             entry.content = read_file(resource_path, "resource");
         }
+        else if(physical_name != entry.name)
+            throw std::runtime_error("catalog markers cannot have physical filenames on manifest line " + std::to_string(line_number));
         manifest.catalog.push_back(std::move(entry));
     }
     if(!stream.eof())
@@ -329,8 +331,10 @@ ArchiveManifest read_manifest(const std::filesystem::path &path)
     return manifest;
 }
 
-std::string create_manifest(const std::vector<xtet::SfsCatalogEntry> &catalog, const xtet::SfsArchiveMetadata &metadata)
+std::string create_manifest(const std::vector<xtet::SfsCatalogEntry> &catalog, const xtet::SfsArchiveMetadata &metadata, const std::vector<std::string> &physical_names)
 {
+    if(catalog.size() != physical_names.size())
+        throw std::runtime_error("internal manifest filename mismatch");
     std::string manifest;
     if(!metadata.header_comment.empty())
     {
@@ -338,8 +342,9 @@ std::string create_manifest(const std::vector<xtet::SfsCatalogEntry> &catalog, c
         manifest += metadata.header_comment;
         manifest += "\"\n";
     }
-    for(const xtet::SfsCatalogEntry &entry : catalog)
+    for(size_t index = 0; index < catalog.size(); ++index)
     {
+        const xtet::SfsCatalogEntry &entry = catalog[index];
         manifest += encode_name(entry.name);
         manifest += ' ';
         manifest += encode_filetime(entry.creation_time);
@@ -347,15 +352,51 @@ std::string create_manifest(const std::vector<xtet::SfsCatalogEntry> &catalog, c
         manifest += encode_filetime(entry.access_time);
         manifest += ' ';
         manifest += encode_filetime(entry.write_time);
+        if(!physical_names[index].empty() && physical_names[index] != entry.name)
+        {
+            manifest += ' ';
+            manifest += encode_name(physical_names[index]);
+        }
         manifest += '\n';
     }
     return manifest;
 }
 
-void extract_archive(const std::filesystem::path &requested_archive)
+std::string extract_resource(const std::filesystem::path &directory, freegag::ArchiveContentIndex &content_index, std::string_view name, std::string_view collision_suffix,
+    std::string_view added_extension, const std::vector<uint8_t> &content)
+{
+    if(const std::optional<std::string> existing_content = content_index.find(content))
+        return *existing_content;
+
+    const std::string extraction_name = std::string(name) + std::string(added_extension);
+    const std::filesystem::path destination = directory / extraction_name;
+    std::filesystem::path existing;
+    if(!exists_case_insensitive(destination, &existing))
+    {
+        write_new_file(destination, content);
+        content_index.add(destination, content);
+        return extraction_name;
+    }
+
+    const std::string physical_name = freegag::make_archive_collision_name(name, collision_suffix, added_extension);
+    validate_output_name(physical_name);
+    const std::filesystem::path candidate = directory / physical_name;
+    if(exists_case_insensitive(candidate, &existing))
+        throw std::runtime_error("resource destination contains different content: " + existing.string());
+    write_new_file(candidate, content);
+    content_index.add(candidate, content);
+    return physical_name;
+}
+
+void extract_archive(const std::filesystem::path &requested_archive, const std::optional<std::string_view> &requested_suffix)
 {
     const std::filesystem::path archive_path = resolve_input_path(requested_archive, "SFS archive");
-    const std::filesystem::path manifest_path = std::filesystem::current_path() / (archive_path.filename().string() + ".manifest");
+    const std::string collision_suffix(requested_suffix.value_or("1"));
+    validate_output_name(collision_suffix);
+    const std::string manifest_stem = requested_suffix ? collision_suffix : archive_path.stem().string();
+    const std::filesystem::path output_directory = std::filesystem::current_path();
+    const std::filesystem::path manifest_path = output_directory / (manifest_stem + ".manifest");
+    validate_output_name(manifest_path.filename().string());
     if(exists_case_insensitive(manifest_path))
         throw std::runtime_error("manifest destination already exists: " + manifest_path.string());
 
@@ -374,7 +415,8 @@ void extract_archive(const std::filesystem::path &requested_archive)
     if(!xtet::build_sfs_archive(catalog, metadata, canonical_bytes) || canonical_bytes != archive_bytes)
         throw std::runtime_error("SFS archive does not use canonical XTET compression");
 
-    std::vector<bool> existing_files(catalog.size());
+    freegag::ArchiveContentIndex content_index(output_directory);
+    std::vector<std::string> physical_names(catalog.size());
     for(size_t index = 0; index < catalog.size(); ++index)
     {
         const xtet::SfsCatalogEntry &entry = catalog[index];
@@ -383,21 +425,11 @@ void extract_archive(const std::filesystem::path &requested_archive)
         validate_resource_name(entry.name);
         if(names_equal(entry.name, manifest_path.filename().string()))
             throw std::runtime_error("resource filename collides with the manifest: " + entry.name);
-        const std::filesystem::path destination = std::filesystem::current_path() / entry.name;
-        std::filesystem::path existing;
-        if(exists_case_insensitive(destination, &existing))
-        {
-            if(!std::filesystem::is_regular_file(existing) || !file_matches(existing, entry.content))
-                throw std::runtime_error("resource destination contains different content: " + existing.string());
-            existing_files[index] = true;
-        }
+        const std::string added_extension = freegag::archive_bitmap_content(entry.content) && !ends_with_ascii_case_insensitive(entry.name, ".BMP") ? ".BMP" : "";
+        physical_names[index] = extract_resource(output_directory, content_index, entry.name, collision_suffix, added_extension, entry.content);
     }
 
-    for(size_t index = 0; index < catalog.size(); ++index)
-        if(catalog[index].name != "." && catalog[index].name != "..." && !existing_files[index])
-            write_new_file(std::filesystem::current_path() / catalog[index].name, catalog[index].content);
-
-    const std::string manifest = create_manifest(catalog, metadata);
+    const std::string manifest = create_manifest(catalog, metadata, physical_names);
     TemporaryOutput output(manifest_path);
     write_bytes(output.stream(), manifest.data(), manifest.size());
     output.publish();
@@ -410,7 +442,8 @@ void build_archive(const std::filesystem::path &requested_manifest)
     constexpr std::string_view suffix = ".manifest";
     if(!ends_with_ascii_case_insensitive(manifest_name, suffix) || manifest_name.size() == suffix.size())
         throw std::runtime_error("manifest filename must end in .manifest");
-    const std::string archive_name = manifest_name.substr(0, manifest_name.size() - suffix.size());
+    const std::string archive_stem = manifest_name.substr(0, manifest_name.size() - suffix.size());
+    const std::string archive_name = archive_stem + ".SFS";
     validate_output_name(archive_name);
 
     const std::filesystem::path destination = std::filesystem::current_path() / archive_name;
@@ -429,15 +462,15 @@ void build_archive(const std::filesystem::path &requested_manifest)
 void print_usage()
 {
     std::cerr << "Usage:\n"
-              << "  sfs_archive_tool extract <path-to-archive.sfs>\n"
-              << "  sfs_archive_tool build <path-to-archive.sfs.manifest>\n";
+              << "  sfs_archive_tool extract <path-to-archive.sfs> [collision-suffix]\n"
+              << "  sfs_archive_tool build <path-to-manifest>\n";
 }
 
 } // namespace sfs_archive_tool
 
 int main(int argc, char **argv)
 {
-    if(argc != 3)
+    if(argc < 3 || argc > 4)
     {
         sfs_archive_tool::print_usage();
         return 1;
@@ -446,8 +479,8 @@ int main(int argc, char **argv)
     {
         const std::string_view command = argv[1];
         if(command == "extract")
-            sfs_archive_tool::extract_archive(argv[2]);
-        else if(command == "build")
+            sfs_archive_tool::extract_archive(argv[2], argc == 4 ? std::optional<std::string_view>(argv[3]) : std::nullopt);
+        else if(command == "build" && argc == 3)
             sfs_archive_tool::build_archive(argv[2]);
         else
         {

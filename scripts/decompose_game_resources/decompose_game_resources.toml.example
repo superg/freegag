@@ -1,5 +1,4 @@
 # Copy this file to the repository root as decompose_game_resources.toml.
-# Other supported game directories are data/rus, data/ger, and data/gary.
 
 [tools]
 cdf_archive_tool = "build/tools/cdf_archive_tool/cdf_archive_tool"
@@ -7,5 +6,7 @@ sfs_archive_tool = "build/tools/sfs_archive_tool/sfs_archive_tool"
 flc_animation_tool = "build/tools/flc_animation_tool/flc_animation_tool"
 
 [resources]
-input = "data/eng"
-output = "data/decomposed-eng"
+input = "data/ORIGINAL"
+# CDF resources are written here; SFS resources are written to output/xtet.
+output = "data/CONTENT"
+builds = ["RU", "EN", "DE", "GARY"]
