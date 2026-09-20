@@ -14,6 +14,7 @@ struct ApplicationFileRootSelection
     bool gary;
 };
 
-bool select_application_file_root(const std::filesystem::path &executable_directory, const std::filesystem::path &working_directory, ApplicationFileRootSelection *selection);
+bool select_application_file_root(const std::filesystem::path &executable_directory, const std::filesystem::path &working_directory, const std::filesystem::path &requested_archive,
+    ApplicationFileRootSelection *selection);
 
 }

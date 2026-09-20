@@ -24,8 +24,8 @@ This repository is a decompiled videogame "GAG: The Impotent Mystery" (ГЭГ: �
 
 ## Execution rules
 
-- A project README is intentionally not needed at this stage. Do not create,
-  expand, or maintain README documentation unless the user requests it later.
+- Keep `README.md` accurate whenever user-facing setup, configuration, or
+  command-line behavior changes.
 - Preserve the repository `.gitattributes` line-ending policy: all project text
   uses LF on every platform.
 

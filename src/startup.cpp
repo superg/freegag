@@ -11,6 +11,53 @@
 
 namespace freegag
 {
+struct StartupOptions
+{
+    const char *cdf_path{};
+    bool autorun{};
+    bool gagboy{};
+};
+
+bool parse_startup_options(int argc, char *argv[], StartupOptions *options)
+{
+    if(options == nullptr)
+        return false;
+    *options = {};
+    if(argv == nullptr)
+        return true;
+
+    for(int index = 1; index < argc; ++index)
+    {
+        if(argv[index] == nullptr)
+            continue;
+        if(std::strcmp(argv[index], "--cdf") == 0)
+        {
+            if(options->cdf_path != nullptr)
+            {
+                std::fputs("GAG: --cdf may only be specified once.\n", stderr);
+                return false;
+            }
+            if(index + 1 >= argc || argv[index + 1] == nullptr || argv[index + 1][0] == '\0' || std::strcmp(argv[index + 1], "--autorun") == 0 || std::strcmp(argv[index + 1], "--gagboy") == 0
+                || std::strcmp(argv[index + 1], "--cdf") == 0)
+            {
+                std::fputs("GAG: --cdf requires a path.\n", stderr);
+                return false;
+            }
+            options->cdf_path = argv[++index];
+        }
+        else if(std::strcmp(argv[index], "--autorun") == 0)
+            options->autorun = true;
+        else if(std::strcmp(argv[index], "--gagboy") == 0)
+            options->gagboy = true;
+    }
+    if(options->autorun && options->gagboy)
+    {
+        std::fputs("GAG: --autorun and --gagboy cannot be used together.\n", stderr);
+        return false;
+    }
+    return true;
+}
+
 uint32_t translate_sdl_keycode(SDL_Keycode key)
 {
     if(key >= SDLK_A && key <= SDLK_Z)
@@ -141,17 +188,21 @@ SDL_AppResult startup_result(ApplicationState *state)
 
 SDL_AppResult SDLCALL initialize_startup_callbacks(void **appstate, int argc, char *argv[])
 {
-    ApplicationState *state = initialize_gag_application(640, 480);
+    StartupOptions options;
+    if(!parse_startup_options(argc, argv, &options))
+        return SDL_APP_FAILURE;
+
+    ApplicationState *state = initialize_gag_application(640, 480, options.cdf_path);
     if(state == nullptr)
         return SDL_APP_FAILURE;
 
-    if(argv != nullptr)
-        for(int index = 1; index < argc; ++index)
-            if(argv[index] != nullptr && std::strcmp(argv[index], "--gagboy") == 0)
-            {
-                copy_string(state->startup_config, "GAGBOY.CFG");
-                break;
-            }
+    if(options.autorun)
+    {
+        state->autorun_mode = true;
+        copy_string(state->startup_config, "AUTORUN.CFG");
+    }
+    else if(options.gagboy)
+        copy_string(state->startup_config, "GAGBOY.CFG");
 
     graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
     use_portable_runtime_input(true);

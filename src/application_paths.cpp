@@ -35,11 +35,37 @@ static bool select_application_file_root(const std::filesystem::path &directory,
     return true;
 }
 
-bool select_application_file_root(const std::filesystem::path &executable_directory, const std::filesystem::path &working_directory, ApplicationFileRootSelection *selection)
+static bool select_requested_application_file_root(const std::filesystem::path &working_directory, const std::filesystem::path &requested_archive, ApplicationFileRootSelection *selection)
+{
+    std::filesystem::path requested_path = normalize_host_path(requested_archive);
+    if(requested_path.is_relative())
+        requested_path = (working_directory.empty() ? std::filesystem::path(".") : working_directory) / requested_path;
+
+    std::filesystem::path resolved_archive;
+    std::error_code error;
+    if(!resolve_existing_host_path_case_insensitive(requested_path, &resolved_archive) || !std::filesystem::is_regular_file(resolved_archive, error))
+        return false;
+    const std::string extension = resolved_archive.extension().string();
+    if(compare_ascii_case_insensitive(extension.c_str(), ".cdf") != 0)
+        return false;
+
+    selection->archive = std::filesystem::absolute(resolved_archive, error).lexically_normal();
+    if(error)
+        return false;
+    selection->directory = selection->archive.parent_path();
+    const std::string file_name = selection->archive.filename().string();
+    selection->gary = compare_ascii_case_insensitive(file_name.c_str(), "GARY.CDF") == 0;
+    return true;
+}
+
+bool select_application_file_root(const std::filesystem::path &executable_directory, const std::filesystem::path &working_directory, const std::filesystem::path &requested_archive,
+    ApplicationFileRootSelection *selection)
 {
     if(selection == nullptr)
         return false;
     *selection = {};
+    if(!requested_archive.empty())
+        return select_requested_application_file_root(working_directory, requested_archive, selection);
     return select_application_file_root(executable_directory, selection) || select_application_file_root(working_directory, selection);
 }
 

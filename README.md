@@ -80,9 +80,33 @@ Run the `freegag` executable.
 
 FreeGAG detects the game from its primary archive: `GAG01.CDF` starts GAG: The Impotent Mystery, while `GARY.CDF` starts GAG+: Harry on Vacation. If both are present in the same directory, `GARY.CDF` takes precedence.
 
+### Startup options
+
+The complete command-line form is:
+
+```text
+freegag [--cdf <path>] [--autorun | --gagboy]
+```
+
+Use `--cdf <path>` to start from a particular CDF archive instead of using automatic `GAG01.CDF`/`GARY.CDF` detection. The path may be absolute or relative to the current working directory. FreeGAG uses the selected CDF's directory for preferences, saved games, `XTETDLL.SFS`, and any sibling CDF archives requested by game scripts, so keep those files together.
+
+Use `--autorun` to display the original autorun frontend stored in the selected archive. The obsolete Install control is inactive and performs no installation work. Play starts that archive's normal `START.CFG` in the same FreeGAG process, while Exit closes FreeGAG normally.
+
+Examples:
+
+```text
+freegag
+freegag --autorun
+freegag --cdf /path/to/GAG02.CDF
+freegag --cdf /path/to/GAG02.CDF --autorun
+freegag --cdf /path/to/GAG01.CDF --gagboy
+```
+
+`--autorun` and `--gagboy` are mutually exclusive. An explicitly selected file named `GARY.CDF` uses Gary-specific window and save-file behavior; other CDF filenames use GAG behavior.
+
 ## Configuration
 
-FreeGAG creates `freegag.ini` beside the executable and updates it when settings change. Close the game before editing the file so your changes are not overwritten on exit.
+FreeGAG creates `freegag.ini` in the selected game-data directory and updates it when settings change. With automatic archive detection, this is the directory containing the detected `GAG01.CDF` or `GARY.CDF`; with `--cdf`, it is the selected CDF's directory. Close the game before editing the file so your changes are not overwritten on exit.
 
 Section and setting names are case-sensitive. Boolean values may be written as `true` or `false` in any capitalization.
 
@@ -107,7 +131,7 @@ The optional `[Window]` section contains the last window position as `Left`, `To
 
 ## GAGBoy
 
-GAGBoy is a handheld minigame included as part of the main game. For convenience, it can also be launched directly by passing `--gagboy` to the FreeGAG executable.
+GAGBoy is a handheld minigame included as part of the main game. For convenience, it can also be launched directly by passing `--gagboy` to the FreeGAG executable. Combine it with `--cdf <path>` to choose which archive supplies its game resources.
 
 ## Acknowledgments
 

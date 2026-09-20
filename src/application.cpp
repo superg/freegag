@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include "application_paths.h"
+#include "cdf_archive.h"
 #include "host_events.h"
 #include "portable_path.h"
 #include "portable_string.h"
@@ -61,6 +62,28 @@ HostEventResult handle_application_host_event(const HostApplicationEvent &event,
     {
     case HostApplicationCommand::INITIALIZE_RUNTIME_FLAGS:
         state->flags |= APPLICATION_CURSOR_OUTSIDE | APPLICATION_RUNTIME_ACTIVE | APPLICATION_INACTIVE;
+        break;
+    case HostApplicationCommand::AUTORUN_QUERY_INSTALL_AVAILABLE:
+    case HostApplicationCommand::AUTORUN_QUERY_PLAY_AVAILABLE:
+        if(state->autorun_mode && query != nullptr)
+        {
+            script_boolean_value = command == HostApplicationCommand::AUTORUN_QUERY_PLAY_AVAILABLE ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
+            resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
+        }
+        break;
+    case HostApplicationCommand::AUTORUN_PLAY:
+        if(state->autorun_mode)
+        {
+            acknowledge_host_event(completion, uint32_t{ 1 });
+            state->autorun_mode = false;
+            copy_string(state->startup_config, "START.CFG");
+            state->flags |= APPLICATION_LOCKED;
+            clear_runtime_active_flag(state);
+            while(!validate_and_select_application_archive(state, state->executable_directory, true))
+            {
+            }
+            graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
+        }
         break;
     case HostApplicationCommand::QUERY_LOAD_DISABLED:
         if(query != nullptr)
@@ -561,16 +584,31 @@ bool validate_and_select_application_archive(ApplicationState *state, const char
     return true;
 }
 
-bool initialize_application_file_root(ApplicationState *state)
+bool initialize_application_file_root(ApplicationState *state, const char *requested_archive)
 {
     const char *base_path = SDL_GetBasePath();
     std::error_code error;
     const std::filesystem::path working_directory = std::filesystem::current_path(error);
     ApplicationFileRootSelection selection;
-    if(!select_application_file_root(base_path == nullptr ? std::filesystem::path{} : std::filesystem::path(base_path), error ? std::filesystem::path{} : working_directory, &selection))
+    if(!select_application_file_root(base_path == nullptr ? std::filesystem::path{} : std::filesystem::path(base_path), error ? std::filesystem::path{} : working_directory,
+           requested_archive == nullptr ? std::filesystem::path{} : std::filesystem::path(requested_archive), &selection))
     {
-        std::fputs("GAG: Unable to open data file...\n\nMake sure you insert one of the CD's\ninto your CD drive!\n", stderr);
+        if(requested_archive == nullptr)
+            std::fputs("GAG: Unable to open data file...\n\nMake sure you insert one of the CD's\ninto your CD drive!\n", stderr);
+        else
+            std::fprintf(stderr, "GAG: Unable to open selected CDF: %s\n", requested_archive);
         return false;
+    }
+    if(requested_archive != nullptr)
+    {
+        const std::string selected_path = selection.archive.string();
+        CdfArchive *archive = open_cdf_archive(selected_path.c_str(), 0);
+        if(archive == nullptr)
+        {
+            std::fprintf(stderr, "GAG: Invalid selected CDF: %s\n", requested_archive);
+            return false;
+        }
+        close_cdf_archive(archive);
     }
 
     std::string directory = selection.directory.string();
@@ -590,7 +628,7 @@ bool initialize_application_file_root(ApplicationState *state)
 }
 
 
-ApplicationState *initialize_gag_application(int width, int height)
+ApplicationState *initialize_gag_application(int width, int height, const char *requested_archive)
 {
     std::unique_ptr<ApplicationState> owned_state(new (std::nothrow) ApplicationState{});
     ApplicationState *state = owned_state.get();
@@ -602,7 +640,7 @@ ApplicationState *initialize_gag_application(int width, int height)
     state->width = width;
     state->height = height;
     state->flags |= APPLICATION_CURSOR_OUTSIDE;
-    if(!initialize_application_file_root(state))
+    if(!initialize_application_file_root(state, requested_archive))
         return nullptr;
     load_local_preferences(state);
     disable_unavailable_saved_game_actions(state);

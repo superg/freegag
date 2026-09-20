@@ -21,6 +21,9 @@ using HostApplicationPayload = std::variant<std::monostate, RuntimeTreeNode *, H
 enum class HostApplicationCommand : uint32_t
 {
     INITIALIZE_RUNTIME_FLAGS = 1,
+    AUTORUN_PLAY = 11,
+    AUTORUN_QUERY_INSTALL_AVAILABLE = 110,
+    AUTORUN_QUERY_PLAY_AVAILABLE = 111,
     QUERY_LOAD_DISABLED = 0x3ea,
     QUERY_SAVE_DISABLED = 0x3eb,
     QUERY_RESUME_DISABLED = 0x3ec,
