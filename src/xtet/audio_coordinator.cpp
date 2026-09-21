@@ -2,9 +2,10 @@
 #include <array>
 #include <limits>
 
+
+
 namespace xtet
 {
-
 
 constexpr std::array<const char *, 6> kSoundLinks{ "loop", "act", "stop", "level", "over", "win" };
 
@@ -57,6 +58,7 @@ bool AudioCoordinator::initialize(const SceneDescription &scene, const std::map<
     return true;
 }
 
+
 bool AudioCoordinator::initializeLoopQueue()
 {
     const auto found = groups_.find("loop");
@@ -73,6 +75,7 @@ bool AudioCoordinator::initializeLoopQueue()
     return true;
 }
 
+
 bool AudioCoordinator::queueRandom(const std::string &link, uint32_t random_value)
 {
     const auto found = groups_.find(link);
@@ -82,6 +85,7 @@ bool AudioCoordinator::queueRandom(const std::string &link, uint32_t random_valu
     return callbacks_.queue(found->second.handle, wave.samples.data(), (uint32_t)wave.samples.size(), true);
 }
 
+
 bool AudioCoordinator::setLoopPlaying(bool playing)
 {
     const auto found = groups_.find("loop");
@@ -89,6 +93,7 @@ bool AudioCoordinator::setLoopPlaying(bool playing)
         return false;
     return playing ? callbacks_.resume(found->second.handle, false) : callbacks_.pause(found->second.handle, false);
 }
+
 
 void AudioCoordinator::destroy()
 {
@@ -100,9 +105,10 @@ void AudioCoordinator::destroy()
     callbacks_ = {};
 }
 
+
 bool AudioCoordinator::valid() const
 {
     return groups_.size() == kSoundLinks.size();
 }
 
-} // namespace xtet
+}

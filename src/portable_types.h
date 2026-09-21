@@ -3,8 +3,11 @@
 #include <cstdint>
 #include <cstring>
 
+
+
 namespace freegag
 {
+
 struct PaletteEntry
 {
     uint8_t peRed{};
@@ -73,16 +76,19 @@ inline uint16_t read_little_endian_u16(const uint8_t *bytes)
     return static_cast<uint16_t>(bytes[0] | static_cast<uint16_t>(bytes[1]) << 8);
 }
 
+
 inline uint32_t read_little_endian_u32(const uint8_t *bytes)
 {
     return static_cast<uint32_t>(bytes[0]) | static_cast<uint32_t>(bytes[1]) << 8 | static_cast<uint32_t>(bytes[2]) << 16 | static_cast<uint32_t>(bytes[3]) << 24;
 }
+
 
 inline void write_little_endian_u16(uint8_t *bytes, uint16_t value)
 {
     bytes[0] = static_cast<uint8_t>(value);
     bytes[1] = static_cast<uint8_t>(value >> 8);
 }
+
 
 inline void write_little_endian_u32(uint8_t *bytes, uint32_t value)
 {
@@ -92,10 +98,12 @@ inline void write_little_endian_u32(uint8_t *bytes, uint32_t value)
     bytes[3] = static_cast<uint8_t>(value >> 24);
 }
 
+
 inline BitmapFileHeader decode_bitmap_file_header(const uint8_t *bytes)
 {
     return { read_little_endian_u16(bytes), read_little_endian_u32(bytes + 2), read_little_endian_u16(bytes + 6), read_little_endian_u16(bytes + 8), read_little_endian_u32(bytes + 10) };
 }
+
 
 inline BitmapInfoHeader decode_bitmap_info_header(const uint8_t *bytes)
 {
@@ -103,6 +111,7 @@ inline BitmapInfoHeader decode_bitmap_info_header(const uint8_t *bytes)
         read_little_endian_u16(bytes + 14), read_little_endian_u32(bytes + 16), read_little_endian_u32(bytes + 20), static_cast<int32_t>(read_little_endian_u32(bytes + 24)),
         static_cast<int32_t>(read_little_endian_u32(bytes + 28)), read_little_endian_u32(bytes + 32), read_little_endian_u32(bytes + 36) };
 }
+
 
 inline void encode_bitmap_file_header(uint8_t *bytes, const BitmapFileHeader &header)
 {
@@ -112,6 +121,7 @@ inline void encode_bitmap_file_header(uint8_t *bytes, const BitmapFileHeader &he
     write_little_endian_u16(bytes + 8, header.bfReserved2);
     write_little_endian_u32(bytes + 10, header.bfOffBits);
 }
+
 
 inline void encode_bitmap_info_header(uint8_t *bytes, const BitmapInfoHeader &header)
 {
@@ -127,4 +137,5 @@ inline void encode_bitmap_info_header(uint8_t *bytes, const BitmapInfoHeader &he
     write_little_endian_u32(bytes + 32, header.biClrUsed);
     write_little_endian_u32(bytes + 36, header.biClrImportant);
 }
-} // namespace freegag
+
+}

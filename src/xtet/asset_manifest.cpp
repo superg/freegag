@@ -3,6 +3,8 @@
 #include <cctype>
 #include <stdint.h>
 
+
+
 namespace xtet
 {
 
@@ -40,10 +42,12 @@ bool tokenize_asset_manifest(const std::vector<uint8_t> &bytes, std::vector<std:
     return true;
 }
 
+
 bool contains(const std::vector<std::string> &values, const std::string &value)
 {
     return std::find(values.begin(), values.end(), value) != values.end();
 }
+
 
 bool load_script(const SfsArchive &archive, const std::string &path, AssetManifest &manifest, std::vector<std::string> &active_scripts)
 {
@@ -116,4 +120,4 @@ bool load_asset_manifest(const SfsArchive &archive, const std::vector<std::strin
     return true;
 }
 
-} // namespace xtet
+}

@@ -15,8 +15,11 @@
 #include "runtime.h"
 #include "runtime_internal.h"
 
+
+
 namespace freegag
 {
+
 constexpr size_t presentation_queue_capacity = 3;
 
 struct PresenterState
@@ -52,6 +55,7 @@ DisplayRectangle clipped_rectangle(int32_t left, int32_t top, int32_t right, int
     return { std::clamp(left, 0, presenter.width), std::clamp(top, 0, presenter.height), std::clamp(right, 0, presenter.width), std::clamp(bottom, 0, presenter.height) };
 }
 
+
 void update_front_buffer(const DisplayRectangle &requested, uint32_t mode)
 {
     const DisplayRectangle rectangle = clipped_rectangle(requested.left, requested.top, requested.right, requested.bottom);
@@ -69,6 +73,7 @@ void update_front_buffer(const DisplayRectangle &requested, uint32_t mode)
     }
 }
 
+
 bool create_presenter_texture()
 {
     if(presenter.texture != nullptr)
@@ -82,6 +87,7 @@ bool create_presenter_texture()
         SDL_SetTextureScaleMode(presenter.texture, SDL_SCALEMODE_NEAREST);
     return presenter.texture != nullptr;
 }
+
 
 bool upload_and_present(const std::vector<uint32_t> &snapshot)
 {
@@ -107,6 +113,7 @@ bool upload_and_present(const std::vector<uint32_t> &snapshot)
     return create_presenter_texture() && attempt();
 }
 
+
 bool present_cached_texture()
 {
     if(presenter.renderer == nullptr || presenter.texture == nullptr || !presenter.texture_has_frame)
@@ -114,6 +121,7 @@ bool present_cached_texture()
     return SDL_SetRenderDrawColor(presenter.renderer, 0, 0, 0, 0xff) && SDL_RenderClear(presenter.renderer) && SDL_RenderTexture(presenter.renderer, presenter.texture, nullptr, nullptr)
         && SDL_RenderPresent(presenter.renderer);
 }
+
 
 void fail_runtime_presentation()
 {
@@ -124,11 +132,13 @@ void fail_runtime_presentation()
     post_application_event(HostApplicationCommand::CLOSE_REQUESTED);
 }
 
+
 void present_snapshot(const std::vector<uint32_t> &snapshot)
 {
     if(!snapshot.empty() && !upload_and_present(snapshot))
         fail_runtime_presentation();
 }
+
 
 bool present_next_queued_snapshot()
 {
@@ -148,6 +158,7 @@ bool present_next_queued_snapshot()
     presenter.queue_changed.notify_one();
     return true;
 }
+
 
 void queue_presentation(const DisplayRectangle &rectangle, uint32_t mode)
 {
@@ -187,6 +198,7 @@ void queue_presentation(const DisplayRectangle &rectangle, uint32_t mode)
     if(wake_presenter)
         post_host_event(HostPresentPendingFramesEvent{});
 }
+
 
 bool initialize_runtime_graphics()
 {
@@ -235,6 +247,7 @@ bool initialize_runtime_graphics()
     return true;
 }
 
+
 void invalidate_game_framebuffer_rect(int32_t x, int32_t y, int32_t width, int32_t height)
 {
     DisplayRectangle rectangle{ x, y, x + width, y + height };
@@ -244,6 +257,7 @@ void invalidate_game_framebuffer_rect(int32_t x, int32_t y, int32_t width, int32
         release_display_lock();
     }
 }
+
 
 uint32_t initialize_sdl_presenter(int32_t width, int32_t height, const char *window_title)
 {
@@ -284,15 +298,18 @@ uint32_t initialize_sdl_presenter(int32_t width, int32_t height, const char *win
     return 0;
 }
 
+
 void set_sdl_presenter_integer_scaling(bool enabled)
 {
     presenter.integer_scaling = enabled;
 }
 
+
 bool show_sdl_presenter()
 {
     return presenter.window != nullptr && SDL_ShowWindow(presenter.window);
 }
+
 
 void shutdown_sdl_presenter()
 {
@@ -313,6 +330,7 @@ void shutdown_sdl_presenter()
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
+
 void begin_sdl_presenter_shutdown()
 {
     {
@@ -328,10 +346,12 @@ void begin_sdl_presenter_shutdown()
     presenter.queue_changed.notify_all();
 }
 
+
 bool convert_sdl_presenter_event(SDL_Event *event)
 {
     return presenter.renderer != nullptr && event != nullptr && SDL_ConvertEventToRenderCoordinates(presenter.renderer, event);
 }
+
 
 bool set_sdl_presenter_fullscreen(bool fullscreen)
 {
@@ -349,12 +369,14 @@ bool set_sdl_presenter_fullscreen(bool fullscreen)
     return true;
 }
 
+
 void complete_sdl_presenter_fullscreen_transition(bool fullscreen)
 {
     if(!presenter.fullscreen_transition_pending || presenter.pending_fullscreen != fullscreen)
         return;
     presenter.fullscreen_transition_pending = false;
 }
+
 
 bool get_sdl_presenter_window_rectangle(DisplayRectangle *rectangle)
 {
@@ -370,6 +392,7 @@ bool get_sdl_presenter_window_rectangle(DisplayRectangle *rectangle)
     return true;
 }
 
+
 bool set_sdl_presenter_window_rectangle(const DisplayRectangle &rectangle)
 {
     if(presenter.window == nullptr || rectangle.right <= rectangle.left || rectangle.bottom <= rectangle.top)
@@ -377,10 +400,12 @@ bool set_sdl_presenter_window_rectangle(const DisplayRectangle &rectangle)
     return SDL_SetWindowPosition(presenter.window, rectangle.left, rectangle.top) && SDL_SetWindowSize(presenter.window, rectangle.right - rectangle.left, rectangle.bottom - rectangle.top);
 }
 
+
 bool center_sdl_presenter_window()
 {
     return presenter.window != nullptr && SDL_SetWindowPosition(presenter.window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 }
+
 
 bool is_sdl_presenter_rectangle_visible(const DisplayRectangle &rectangle)
 {
@@ -389,6 +414,7 @@ bool is_sdl_presenter_rectangle_visible(const DisplayRectangle &rectangle)
     const SDL_Rect candidate{ rectangle.left, rectangle.top, rectangle.right - rectangle.left, rectangle.bottom - rectangle.top };
     return SDL_GetDisplayForRect(&candidate) != 0;
 }
+
 
 bool get_sdl_presenter_mouse_position(int32_t *x, int32_t *y)
 {
@@ -419,16 +445,19 @@ bool get_sdl_presenter_mouse_position(int32_t *x, int32_t *y)
     return true;
 }
 
+
 void operate_display_surface(int32_t x, int32_t y, int32_t width, int32_t height, int32_t mode)
 {
     queue_presentation({ x, y, x + width, y + height }, static_cast<uint32_t>(mode));
 }
+
 
 void synchronize_display_region(DisplayRectangle *rectangle, uint32_t mode)
 {
     if(rectangle != nullptr)
         queue_presentation(*rectangle, mode);
 }
+
 
 uint32_t begin_display_target(void **pixels, DisplayRectangle *rectangle, uint32_t *pitch)
 {
@@ -461,6 +490,7 @@ uint32_t begin_display_target(void **pixels, DisplayRectangle *rectangle, uint32
     return DISPLAY_TARGET_UNAVAILABLE;
 }
 
+
 uint32_t end_display_target()
 {
     if((display_palette_flags & DISPLAY_TARGET_LOCKED) == 0)
@@ -471,6 +501,7 @@ uint32_t end_display_target()
     }
     return DISPLAY_TARGET_SUCCESS;
 }
+
 
 void *create_display_surface(int32_t width, int32_t height)
 {
@@ -499,6 +530,7 @@ void *create_display_surface(int32_t width, int32_t height)
     return display_palette_pixels;
 }
 
+
 void teardown_display_palette_surface()
 {
     if(presenter.texture != nullptr)
@@ -525,10 +557,12 @@ void teardown_display_palette_surface()
     display_palette_pixels = nullptr;
 }
 
+
 PaletteEntry *get_display_palette_entries()
 {
     return display_palette_entries;
 }
+
 
 uint32_t apply_display_palette(const PaletteEntry *palette_entries, uint32_t)
 {
@@ -538,6 +572,7 @@ uint32_t apply_display_palette(const PaletteEntry *palette_entries, uint32_t)
     return palette_entries != nullptr ? 0xec : 0;
 }
 
+
 void drain_sdl_presenter_frames()
 {
     std::lock_guard lock(presenter.mutex);
@@ -545,11 +580,13 @@ void drain_sdl_presenter_frames()
     presenter.presenter_service_pending = true;
 }
 
+
 void request_sdl_presenter_repaint()
 {
     std::lock_guard lock(presenter.mutex);
     presenter.repaint_pending = true;
 }
+
 
 void service_sdl_presenter()
 {
@@ -571,4 +608,4 @@ void service_sdl_presenter()
         fail_runtime_presentation();
 }
 
-} // namespace freegag
+}

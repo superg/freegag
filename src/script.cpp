@@ -1,8 +1,11 @@
 #include "script.h"
 #include "runtime_internal.h"
 
+
+
 namespace freegag
 {
+
 int32_t select_bounded_random_value(int32_t minimum, int32_t maximum)
 {
     if(!script_random_seeded)
@@ -32,6 +35,7 @@ int copy_string(char *destination, const char *source)
     return length;
 }
 
+
 ScriptTextBuffer *create_script_text_buffer()
 {
     constexpr uint32_t allocation_size = 64000;
@@ -44,11 +48,13 @@ ScriptTextBuffer *create_script_text_buffer()
     return buffer;
 }
 
+
 void clear_script_text_buffer(ScriptTextBuffer *buffer)
 {
     if(buffer != nullptr)
         buffer->length = 0;
 }
+
 
 void begin_script_text_document(ScriptTextBuffer *buffer)
 {
@@ -62,6 +68,7 @@ void begin_script_text_document(ScriptTextBuffer *buffer)
     }
 }
 
+
 void end_script_text_document(ScriptTextBuffer *buffer)
 {
     if(buffer != nullptr)
@@ -71,6 +78,7 @@ void end_script_text_document(ScriptTextBuffer *buffer)
         buffer->length += copy_string(buffer->data + buffer->length, "[END]");
     }
 }
+
 
 void append_script_text_property(ScriptTextBuffer *buffer, uint32_t property, const char *value)
 {
@@ -151,6 +159,7 @@ void append_script_text_property(ScriptTextBuffer *buffer, uint32_t property, co
     }
 }
 
+
 void end_script_text_statement(ScriptTextBuffer *buffer)
 {
     if(buffer != nullptr)
@@ -170,6 +179,7 @@ static void append_script_text_scope_name(ScriptTextBuffer *buffer, const char *
     buffer->length += copy_string(buffer->data + buffer->length, name);
     buffer->data[buffer->length++] = ':';
 }
+
 
 void append_script_text_scope(ScriptTextBuffer *buffer, uint32_t scope)
 {
@@ -206,11 +216,13 @@ void append_script_text_scope(ScriptTextBuffer *buffer, uint32_t scope)
     }
 }
 
+
 void append_script_text_preload_directive(ScriptTextBuffer *buffer, uint32_t scope)
 {
     if(buffer != nullptr && scope == SCRIPT_SCOPE_PRELOAD)
         append_script_text_scope_name(buffer, "PRELOAD");
 }
+
 
 void append_script_text_scoped_tokens(ScriptTextBuffer *buffer, uint32_t scope, const char *text)
 {
@@ -261,6 +273,7 @@ void append_script_text_scoped_tokens(ScriptTextBuffer *buffer, uint32_t scope, 
     } while(text[offset] != '\0');
 }
 
+
 void append_script_text_delimiter(ScriptTextBuffer *buffer, const char *text, char delimiter)
 {
     if(buffer != nullptr)
@@ -270,6 +283,7 @@ void append_script_text_delimiter(ScriptTextBuffer *buffer, const char *text, ch
         buffer->data[buffer->length++] = delimiter;
     }
 }
+
 
 void append_script_text_integer(ScriptTextBuffer *buffer, uint32_t value, char delimiter)
 {
@@ -296,6 +310,7 @@ void append_script_text_integer(ScriptTextBuffer *buffer, uint32_t value, char d
         buffer->data[buffer->length++] = delimiter;
     }
 }
+
 
 int find_script_property_value(char *value, const char *property_name, const char *text, uint32_t text_length, uint32_t start_offset)
 {
@@ -361,6 +376,7 @@ int find_script_property_value(char *value, const char *property_name, const cha
     }
 }
 
+
 int find_script_section(const char *section_name, const char *text, int text_length)
 {
     int remaining = text_length;
@@ -402,6 +418,7 @@ int find_script_section(const char *section_name, const char *text, int text_len
     }
 }
 
+
 int32_t parse_path_numeric_identifier(const char *path)
 {
     uint32_t offset = 0;
@@ -430,6 +447,7 @@ int32_t parse_path_numeric_identifier(const char *path)
     } while(path[offset] != '\0');
     return result;
 }
+
 
 uint32_t extract_script_property_name(ScriptParserState *parser, char *name)
 {
@@ -473,6 +491,7 @@ uint32_t extract_script_property_name(ScriptParserState *parser, char *name)
     }
     return SCRIPT_PARSE_END;
 }
+
 
 uint32_t extract_script_scope_name(ScriptParserState *parser, char *name)
 {
@@ -522,6 +541,7 @@ uint32_t extract_script_scope_name(ScriptParserState *parser, char *name)
     return name_length;
 }
 
+
 uint32_t extract_script_parenthesized_text(ScriptParserState *parser, char *text, uint32_t text_capacity)
 {
     text[0] = '\0';
@@ -543,6 +563,7 @@ uint32_t extract_script_parenthesized_text(ScriptParserState *parser, char *text
     parser->cursor = offset + 2;
     return text_length;
 }
+
 
 int find_whitespace_token_index(const char *text, const char *token)
 {
@@ -580,6 +601,7 @@ int find_whitespace_token_index(const char *text, const char *token)
     }
     return -1;
 }
+
 
 uint32_t extract_script_token(ScriptParserState *parser, char *token, uint32_t token_capacity)
 {
@@ -660,6 +682,7 @@ uint32_t extract_script_token(ScriptParserState *parser, char *token, uint32_t t
     }
 }
 
+
 void parse_script_typed_value(ScriptParserState *parser, void *value, uint32_t *value_type)
 {
     const uint32_t saved_cursor = parser->cursor;
@@ -688,6 +711,7 @@ void parse_script_typed_value(ScriptParserState *parser, void *value, uint32_t *
     }
     *value_type = SCRIPT_VALUE_TYPE_INVALID;
 }
+
 
 uint32_t evaluate_runtime_boolean_expression(ScriptParserState *parser, bool allow_initial_group)
 {
@@ -809,6 +833,7 @@ apply_value:
     return SCRIPT_INTEGER_INVALID;
 }
 
+
 bool evaluate_runtime_condition_by_identity(void *identity)
 {
     if(script_runtime_root == nullptr)
@@ -821,6 +846,7 @@ bool evaluate_runtime_condition_by_identity(void *identity)
     const uint32_t result = evaluate_runtime_boolean_expression(&link->parser, true);
     return result != SCRIPT_INTEGER_INVALID && result != 0;
 }
+
 
 void append_natural_mouse_image_flag(ScriptTextBuffer *buffer, uint32_t flags)
 {
@@ -841,6 +867,7 @@ void append_natural_mouse_image_flag(ScriptTextBuffer *buffer, uint32_t flags)
             break;
     }
 }
+
 
 void serialize_image_flag_overrides(ScriptTextBuffer *buffer, uint32_t flags)
 {
@@ -876,6 +903,7 @@ void serialize_image_flag_overrides(ScriptTextBuffer *buffer, uint32_t flags)
             return;
     }
 }
+
 
 uint32_t parse_script_parameter_token(const char *text, int32_t token_index, void *value, uint32_t *value_type)
 {
@@ -920,11 +948,13 @@ uint32_t parse_script_parameter_token(const char *text, int32_t token_index, voi
     return *value_type != SCRIPT_VALUE_TYPE_INVALID && (expected_type == SCRIPT_VALUE_TYPE_NONE || expected_type == *value_type) ? 1 : 0;
 }
 
+
 uint32_t evaluate_script_parameter(ScriptParserState *parser, const char *name, void *value, uint32_t *value_type)
 {
     const int32_t token_index = find_whitespace_token_index(parser->scratch_text, name);
     return parse_script_parameter_token(parser->creation_text, token_index, value, value_type);
 }
+
 
 int32_t parse_script_integer_expression(ScriptParserState *parser)
 {
@@ -1047,6 +1077,7 @@ int32_t parse_script_integer_expression(ScriptParserState *parser)
     return SCRIPT_INTEGER_INVALID;
 }
 
+
 uint32_t parse_script_value_token(ScriptParserState *parser, char *value, uint32_t value_capacity)
 {
     uint32_t result = extract_script_token(parser, value, value_capacity);
@@ -1070,6 +1101,7 @@ uint32_t parse_script_value_token(ScriptParserState *parser, char *value, uint32
     }
     return result;
 }
+
 
 uint32_t parse_image_flag(ScriptParserState *parser)
 {
@@ -1149,6 +1181,7 @@ uint32_t parse_image_flag(ScriptParserState *parser)
     return 0;
 }
 
+
 uint32_t parse_runtime_tree_command_target(ScriptParserState *parser, char *resource_name, char *tree_name, uint32_t *flags)
 {
     uint32_t saved_cursor = parser->cursor;
@@ -1208,6 +1241,7 @@ uint32_t apply_runtime_tree_image_flags(ScriptParserState *parser)
     }
     return 1;
 }
+
 
 RuntimeTreeNode *update_conditional_runtime_tree(ScriptParserState *parser)
 {
@@ -1290,6 +1324,7 @@ RuntimeTreeNode *update_conditional_runtime_tree(ScriptParserState *parser)
     }
 }
 
+
 RuntimeTreeNode *create_conditional_runtime_tree(ScriptParserState *parser)
 {
     RuntimeTreeNode *owner = parser->owner;
@@ -1349,6 +1384,7 @@ RuntimeTreeNode *create_conditional_runtime_tree(ScriptParserState *parser)
         }
     }
 }
+
 
 int32_t parse_script_integer_literal(ScriptParserState *parser)
 {
@@ -1419,6 +1455,7 @@ int32_t parse_script_integer_literal(ScriptParserState *parser)
     return negative ? -value : value;
 }
 
+
 uint32_t parse_script_property_code(ScriptParserState *parser)
 {
     if(parser == nullptr)
@@ -1469,6 +1506,7 @@ uint32_t parse_script_property_code(ScriptParserState *parser)
             return mapping.code;
     return 0;
 }
+
 
 uint32_t parse_script_scope_code(ScriptParserState *parser)
 {
@@ -1524,6 +1562,7 @@ uint32_t parse_script_scope_code(ScriptParserState *parser)
             return mapping.code;
     return 0;
 }
+
 
 uint32_t parse_script_opcode(ScriptParserState *parser)
 {
@@ -1602,6 +1641,7 @@ uint32_t parse_script_opcode(ScriptParserState *parser)
     return 0;
 }
 
+
 bool fixed_dword_memory_equal(const void *left, const void *right, uint32_t byte_count)
 {
     const uint32_t *left_dwords = static_cast<const uint32_t *>(left);
@@ -1620,6 +1660,7 @@ bool fixed_dword_memory_equal(const void *left, const void *right, uint32_t byte
     return equal;
 }
 
+
 void copy_file_name_from_path(char *destination, const char *source)
 {
     int index = 0;
@@ -1635,6 +1676,7 @@ void copy_file_name_from_path(char *destination, const char *source)
         ++destination_index;
     } while(source[index] != '\0');
 }
+
 
 void copy_runtime_tree_command_name(char *destination, uint32_t command)
 {
@@ -1655,6 +1697,7 @@ void copy_runtime_tree_command_name(char *destination, uint32_t command)
     copy_string(destination, source);
 }
 
+
 ScriptObjectState *create_script_object_state(const void *name)
 {
     auto *object = static_cast<ScriptObjectState *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(ScriptObjectState)));
@@ -1665,6 +1708,7 @@ ScriptObjectState *create_script_object_state(const void *name)
     }
     return object;
 }
+
 
 uint32_t parse_script_object_state(ScriptParserState *parser)
 {
@@ -1799,7 +1843,6 @@ uint32_t parse_script_object_state(ScriptParserState *parser)
 }
 
 
-
 ScriptObjectState *find_script_object_by_identity(void *identity)
 {
     for(ScriptObjectState *object = script_runtime_root->objects; object != nullptr; object = object->next)
@@ -1816,6 +1859,7 @@ ScriptObjectState *find_script_object_by_identity(void *identity)
     }
     return nullptr;
 }
+
 
 int32_t query_or_create_script_object_field(const char *object_name, const void *field_name, uint32_t *value, int32_t value_type)
 {
@@ -1875,6 +1919,7 @@ int32_t query_or_create_script_object_field(const char *object_name, const void 
     return (object->active_field_mask & bit) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
 }
 
+
 int32_t get_script_object_integer(const char *object_name, const void *field_name)
 {
     ScriptObjectState *object = find_script_object_by_name(object_name);
@@ -1886,6 +1931,7 @@ int32_t get_script_object_integer(const char *object_name, const void *field_nam
     }
     return SCRIPT_INTEGER_INVALID;
 }
+
 
 uint32_t get_script_object_string(const char *object_name, const void *field_name, void *destination)
 {
@@ -1903,6 +1949,7 @@ uint32_t get_script_object_string(const char *object_name, const void *field_nam
     }
     return 0;
 }
+
 
 int32_t add_script_object_integer(const char *object_name, const void *field_name, int32_t delta)
 {
@@ -1926,6 +1973,7 @@ int32_t add_script_object_integer(const char *object_name, const void *field_nam
     }
     return SCRIPT_INTEGER_INVALID;
 }
+
 
 bool compare_script_object_field(const char *object_name, const void *field_name, const void *value, int32_t value_type)
 {
@@ -1951,6 +1999,7 @@ bool compare_script_object_field(const char *object_name, const void *field_name
     return true;
 }
 
+
 bool has_script_object_field(const char *object_name, const void *field_name)
 {
     ScriptObjectState *object = find_script_object_by_name(object_name);
@@ -1964,7 +2013,6 @@ bool has_script_object_field(const char *object_name, const void *field_name)
 }
 
 
-
 RuntimeFixedNameListNode *find_runtime_fixed_name_list_node(const void *name)
 {
     if(script_runtime_root == nullptr)
@@ -1974,6 +2022,7 @@ RuntimeFixedNameListNode *find_runtime_fixed_name_list_node(const void *name)
             return node;
     return nullptr;
 }
+
 
 uint32_t parse_script_file_value(ScriptParserState *parser, char *value, char *serialized_value)
 {
@@ -2020,6 +2069,7 @@ uint32_t parse_script_file_value(ScriptParserState *parser, char *value, char *s
     }
     return result;
 }
+
 
 uint32_t create_or_update_runtime_fixed_name_node(ScriptParserState *parser)
 {
@@ -2084,6 +2134,7 @@ uint32_t create_or_update_runtime_fixed_name_node(ScriptParserState *parser)
     }
 }
 
+
 void destroy_runtime_fixed_name_list_nodes()
 {
     if(script_runtime_root != nullptr)
@@ -2099,6 +2150,7 @@ void destroy_runtime_fixed_name_list_nodes()
     }
 }
 
+
 void destroy_script_object_states()
 {
     if(script_runtime_root != nullptr)
@@ -2113,6 +2165,7 @@ void destroy_script_object_states()
         script_runtime_root->objects = nullptr;
     }
 }
+
 
 bool remove_runtime_visual_object(void *identity)
 {
@@ -2132,6 +2185,7 @@ bool remove_runtime_visual_object(void *identity)
     return free_runtime_heap(script_runtime_root->heap, 0, object);
 }
 
+
 void destroy_runtime_visual_objects()
 {
     RuntimeVisualObject *object = script_runtime_root->visual_objects;
@@ -2143,6 +2197,7 @@ void destroy_runtime_visual_objects()
     }
     script_runtime_root->visual_objects = nullptr;
 }
+
 
 ScriptObjectState *find_script_object_by_name(const char *name)
 {
@@ -2160,6 +2215,7 @@ ScriptObjectState *find_script_object_by_name(const char *name)
     }
     return nullptr;
 }
+
 
 ScriptObjectState *resolve_state_field_reference(const char *object_name, const char *field_name, const void *value, ScriptValueType value_type)
 {
@@ -2204,6 +2260,4 @@ ScriptObjectState *resolve_state_field_reference(const char *object_name, const 
     return object;
 }
 
-
-
-} // namespace freegag
+}

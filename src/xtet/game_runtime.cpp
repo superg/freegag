@@ -2,6 +2,8 @@
 #include <algorithm>
 #include "game_timing.h"
 
+
+
 namespace xtet
 {
 
@@ -34,6 +36,7 @@ uint32_t dispatch_game_input(uint32_t gameplay_state, const freegag::RuntimeInpu
     }
     return 0;
 }
+
 
 void handle_game_key_down(uint32_t &gameplay_state, uint32_t key, uint32_t current_time, uint32_t result_input_deadline, uint32_t score, const GameKeyDownCallbacks &callbacks)
 {
@@ -68,6 +71,7 @@ void handle_game_key_down(uint32_t &gameplay_state, uint32_t key, uint32_t curre
         callbacks.gameplay_key(key);
 }
 
+
 bool set_game_paused(uint32_t &gameplay_state, bool paused, const std::function<bool(bool)> &loop_playing_callback)
 {
     if(gameplay_state == 1 && paused)
@@ -85,6 +89,7 @@ bool set_game_paused(uint32_t &gameplay_state, bool paused, const std::function<
     return true;
 }
 
+
 bool GameplayRuntime::initialize(size_t board_width, size_t last_scene_slot, const GameProgress &progress)
 {
     RuntimeTables board;
@@ -100,6 +105,7 @@ bool GameplayRuntime::initialize(size_t board_width, size_t last_scene_slot, con
     result_input_deadline_ = 0;
     return true;
 }
+
 
 bool GameplayRuntime::updateTick(uint32_t family_random, uint32_t shape_random, uint32_t orientation_random, uint32_t current_time, const FigurineGeometryTables &geometry,
     const std::vector<ActionDefinition> &definitions, const std::function<bool(const FallingFigurine &, const FallingFigurine &, const ActionDefinition &)> &match_callback,
@@ -123,6 +129,7 @@ bool GameplayRuntime::updateTick(uint32_t family_random, uint32_t shape_random, 
     return true;
 }
 
+
 bool GameplayRuntime::handleInput(GameplayInput input, const FigurineGeometryTables &geometry, const std::vector<ActionDefinition> &definitions,
     const std::function<bool(const FallingFigurine &, const FallingFigurine &, const ActionDefinition &)> &match_callback, const std::function<void()> &drain_keyboard_callback,
     const FigurineBoardChangeCallback &board_change_callback, GameplayInputOutcome &outcome, CascadeResult &cascade_result, const ProgressUpdateCallback &progress_callback)
@@ -134,25 +141,30 @@ bool GameplayRuntime::handleInput(GameplayInput input, const FigurineGeometryTab
     return true;
 }
 
+
 std::vector<FigurineBoardEntry> &GameplayRuntime::entries()
 {
     return entries_;
 }
+
 
 void *GameplayRuntime::activeValue() const
 {
     return active_value_;
 }
 
+
 GameProgress &GameplayRuntime::progress()
 {
     return progress_;
 }
 
+
 uint32_t GameplayRuntime::resultInputDeadline() const
 {
     return result_input_deadline_;
 }
+
 
 void GameplayRuntime::stop()
 {
@@ -163,6 +175,7 @@ void GameplayRuntime::stop()
     figurines_.clear();
 }
 
+
 void GameplayRuntime::discardRemovedFigurines()
 {
     figurines_.erase(std::remove_if(figurines_.begin(), figurines_.end(), [&](const std::unique_ptr<FallingFigurine> &figurine)
@@ -170,4 +183,4 @@ void GameplayRuntime::discardRemovedFigurines()
         figurines_.end());
 }
 
-} // namespace xtet
+}

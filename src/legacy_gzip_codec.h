@@ -13,8 +13,12 @@ class LegacyGzipCompressionSession
 public:
     LegacyGzipCompressionSession();
 
+
     LegacyGzipCompressionSession(const LegacyGzipCompressionSession &) = delete;
+
+
     LegacyGzipCompressionSession &operator=(const LegacyGzipCompressionSession &) = delete;
+
 
     uint32_t compress(const void *source, uint32_t source_size, void *destination, uint32_t destination_capacity);
 

@@ -51,11 +51,13 @@ const SynthesizedResourceDefinition *find_definition(const char *path)
     return nullptr;
 }
 
+
 uint32_t get_synthesized_resource_type(const char *name)
 {
     const SynthesizedResourceDefinition *definition = find_definition(name);
     return definition == nullptr ? RUNTIME_MEDIA_DATA_UNKNOWN : definition->resource_type;
 }
+
 
 std::pair<void *, uint32_t> synthesize_resource(RuntimeHeap *heap, const char *name)
 {

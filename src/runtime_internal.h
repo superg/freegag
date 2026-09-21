@@ -31,6 +31,8 @@
 #include "text.h"
 #include "xtet/api.h"
 
+
+
 namespace freegag
 {
 
@@ -233,21 +235,28 @@ inline bool async_file_enabled;
 inline AsyncFileHost *async_file_hosts;
 inline RuntimeMutex async_file_global_mutex;
 bool strings_equal(const char *left, const char *right);
+
+
 void copy_directory_from_path(char *destination, const char *source);
+
+
 inline void enter_runtime_byte_queue_lock()
 {
     lock_runtime_mutex(&runtime_display_context.byte_queue_mutex);
 }
+
 
 inline void leave_runtime_byte_queue_lock()
 {
     unlock_runtime_mutex(&runtime_display_context.byte_queue_mutex);
 }
 
+
 inline void enter_runtime_input_queue_lock()
 {
     lock_runtime_mutex(&runtime_display_context.queued_input_mutex);
 }
+
 
 inline void leave_runtime_input_queue_lock()
 {
@@ -264,4 +273,5 @@ inline int begin_runtime_target_from_bounds_fields(uint32_t pixels, uint32_t rec
 inline uint32_t runtime_session_reset_storage[0x1d3]{};
 inline const DisplayPixelFormatDescriptor default_display_pixel_format{ 0, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0, nullptr, nullptr };
 inline const DisplayPixelFormatDescriptor indexed_source_pixel_format{ 0, 8, 0, 0, 0, 0, nullptr, nullptr };
-} // namespace freegag
+
+}

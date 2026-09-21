@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <limits>
 
+
+
 namespace xtet
 {
 
@@ -18,10 +20,12 @@ uint16_t read_u16(const std::vector<uint8_t> &bytes, size_t offset)
     return (uint16_t)(bytes[offset] | ((uint16_t)bytes[offset + 1] << 8));
 }
 
+
 uint32_t read_u32(const std::vector<uint8_t> &bytes, size_t offset)
 {
     return (uint32_t)bytes[offset] | ((uint32_t)bytes[offset + 1] << 8) | ((uint32_t)bytes[offset + 2] << 16) | ((uint32_t)bytes[offset + 3] << 24);
 }
+
 
 bool decode_rle8(const uint8_t *source, size_t source_size, uint32_t width, uint32_t height, std::vector<uint8_t> &pixels, std::vector<uint8_t> &coverage)
 {
@@ -172,6 +176,7 @@ bool decode_rli_animation(const std::string &path, const std::vector<uint8_t> &b
     return true;
 }
 
+
 bool load_rli_animations(const SfsArchive &archive, const std::vector<std::string> &paths, std::vector<RliAnimation> &animations)
 {
     animations.clear();
@@ -190,4 +195,4 @@ bool load_rli_animations(const SfsArchive &archive, const std::vector<std::strin
     return true;
 }
 
-} // namespace xtet
+}

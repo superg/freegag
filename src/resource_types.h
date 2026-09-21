@@ -6,8 +6,11 @@
 #include "runtime_services.h"
 #include "script_types.h"
 
+
+
 namespace freegag
 {
+
 inline constexpr uint32_t RUNTIME_RESOURCE_FRAME_LIMIT_UNBOUNDED = 0xffffffff;
 
 enum RuntimeResourceFlag : uint32_t
@@ -114,4 +117,4 @@ using RuntimeGameInputHandler = uint32_t (*)(const RuntimeInputEvent &event);
 
 struct DisplayRectangle;
 
-} // namespace freegag
+}

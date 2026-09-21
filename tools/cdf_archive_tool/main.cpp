@@ -17,6 +17,8 @@
 #include "cdf_format.h"
 #include "portable_path.h"
 
+
+
 namespace cdf_archive_tool
 {
 
@@ -51,6 +53,7 @@ bool ends_with_ascii_case_insensitive(std::string_view text, std::string_view su
     return true;
 }
 
+
 bool names_equal(std::string_view left, std::string_view right)
 {
     if(left.size() != right.size())
@@ -58,6 +61,7 @@ bool names_equal(std::string_view left, std::string_view right)
     return std::equal(left.begin(), left.end(), right.begin(),
         [](char left_character, char right_character) { return std::tolower(static_cast<unsigned char>(left_character)) == std::tolower(static_cast<unsigned char>(right_character)); });
 }
+
 
 bool is_reserved_windows_name(std::string_view name)
 {
@@ -80,6 +84,7 @@ bool is_reserved_windows_name(std::string_view name)
     return false;
 }
 
+
 void validate_resource_name(std::string_view name)
 {
     if(name.empty() || name.size() >= sizeof(CdfEntry::name) || name == "." || name == ".." || name.back() == ' ' || name.back() == '.' || is_reserved_windows_name(name))
@@ -88,6 +93,7 @@ void validate_resource_name(std::string_view name)
         if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find(static_cast<char>(character)) != std::string_view::npos)
             throw std::runtime_error("unsafe resource filename: " + std::string(name));
 }
+
 
 void validate_physical_name(std::string_view name)
 {
@@ -98,6 +104,7 @@ void validate_physical_name(std::string_view name)
             throw std::runtime_error("unsafe physical filename: " + std::string(name));
 }
 
+
 std::filesystem::path resolve_input_path(const std::filesystem::path &requested, std::string_view description)
 {
     std::filesystem::path resolved;
@@ -105,6 +112,7 @@ std::filesystem::path resolve_input_path(const std::filesystem::path &requested,
         throw std::runtime_error("could not open " + std::string(description) + ": " + requested.string());
     return resolved;
 }
+
 
 bool exists_case_insensitive(const std::filesystem::path &path, std::filesystem::path *resolved = nullptr)
 {
@@ -136,6 +144,7 @@ public:
             throw std::runtime_error("could not create temporary file: " + temporary_.string());
     }
 
+
     ~TemporaryOutput()
     {
         stream_.close();
@@ -146,10 +155,12 @@ public:
         }
     }
 
+
     std::fstream &stream()
     {
         return stream_;
     }
+
 
     void publish()
     {
@@ -181,12 +192,14 @@ uint32_t checked_position(std::fstream &stream)
     return static_cast<uint32_t>(position);
 }
 
+
 void write_bytes(std::fstream &stream, const void *data, size_t size)
 {
     stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
     if(!stream)
         throw std::runtime_error("could not write output file");
 }
+
 
 void seek_output(std::fstream &stream, uint32_t position)
 {
@@ -250,10 +263,12 @@ public:
             throw std::runtime_error("CDF uncompressed size does not match its header");
     }
 
+
     const std::vector<CdfEntry> &entries() const
     {
         return entries_;
     }
+
 
     std::vector<uint8_t> read_entry(const CdfEntry &entry)
     {
@@ -281,6 +296,7 @@ private:
         if(!stream_)
             throw std::runtime_error("could not read CDF archive");
     }
+
 
     std::vector<uint8_t> decode_container(uint32_t position, uint32_t available_size, uint32_t decoded_size, bool require_exact_size)
     {
@@ -324,6 +340,7 @@ std::string entry_name(const CdfEntry &entry)
     return std::string(entry.name, std::find(std::begin(entry.name), std::end(entry.name), '\0'));
 }
 
+
 std::string manifest_name(const CdfEntry &entry)
 {
     static constexpr char digits[] = "0123456789abcdef";
@@ -343,6 +360,7 @@ std::string manifest_name(const CdfEntry &entry)
     return result;
 }
 
+
 int hex_digit(char character)
 {
     if(character >= '0' && character <= '9')
@@ -353,6 +371,7 @@ int hex_digit(char character)
         return character - 'A' + 10;
     return -1;
 }
+
 
 ManifestEntry decode_manifest_name(std::string_view encoded)
 {
@@ -384,10 +403,12 @@ ManifestEntry decode_manifest_name(std::string_view encoded)
     return result;
 }
 
+
 bool is_decimal(std::string_view text)
 {
     return !text.empty() && std::all_of(text.begin(), text.end(), [](unsigned char character) { return std::isdigit(character) != 0; });
 }
+
 
 uint8_t parse_manifest_flag(std::string_view text, uint32_t line_number)
 {
@@ -399,6 +420,7 @@ uint8_t parse_manifest_flag(std::string_view text, uint32_t line_number)
         throw std::runtime_error("invalid flag on manifest line " + std::to_string(line_number));
     return static_cast<uint8_t>(value);
 }
+
 
 std::string decode_physical_name(std::string_view &line, uint32_t line_number)
 {
@@ -431,6 +453,7 @@ std::string decode_physical_name(std::string_view &line, uint32_t line_number)
     return result;
 }
 
+
 std::string encode_physical_name(std::string_view name)
 {
     if(name.find(' ') == std::string_view::npos && !is_decimal(name))
@@ -438,12 +461,14 @@ std::string encode_physical_name(std::string_view name)
     return '"' + std::string(name) + '"';
 }
 
+
 void write_new_file(const std::filesystem::path &destination, const std::vector<uint8_t> &data)
 {
     TemporaryOutput output(destination);
     write_bytes(output.stream(), data.data(), data.size());
     output.publish();
 }
+
 
 std::string extract_resource(const std::filesystem::path &directory, freegag::ArchiveContentIndex &content_index, std::string_view name, std::string_view collision_suffix,
     std::string_view added_extension, const std::vector<uint8_t> &content)
@@ -471,6 +496,7 @@ std::string extract_resource(const std::filesystem::path &directory, freegag::Ar
     return physical_name;
 }
 
+
 std::vector<uint8_t> read_file(const std::filesystem::path &path)
 {
     const uintmax_t wide_size = std::filesystem::file_size(path);
@@ -486,6 +512,7 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path)
         throw std::runtime_error("could not read resource: " + path.string());
     return result;
 }
+
 
 void extract_archive(const std::filesystem::path &requested_archive, const std::optional<std::string_view> &requested_suffix)
 {
@@ -527,6 +554,7 @@ void extract_archive(const std::filesystem::path &requested_archive, const std::
     output.publish();
 }
 
+
 std::vector<ManifestEntry> read_manifest(const std::filesystem::path &path)
 {
     std::ifstream stream(path);
@@ -560,6 +588,7 @@ std::vector<ManifestEntry> read_manifest(const std::filesystem::path &path)
     return entries;
 }
 
+
 uint32_t write_compressed_container(std::fstream &stream, freegag::LegacyGzipCompressionSession &compression, const uint8_t *source, uint32_t source_size)
 {
     const uint32_t chunk_count = source_size / CDF_BLOCK_SIZE + (source_size % CDF_BLOCK_SIZE != 0 ? 1 : 0);
@@ -588,6 +617,7 @@ uint32_t write_compressed_container(std::fstream &stream, freegag::LegacyGzipCom
     seek_output(stream, end_position);
     return end_position - table_position;
 }
+
 
 void build_archive(const std::filesystem::path &requested_manifest)
 {
@@ -645,6 +675,7 @@ void build_archive(const std::filesystem::path &requested_manifest)
     write_bytes(stream, &total_size, sizeof(total_size));
     output.publish();
 }
+
 
 void print_usage()
 {

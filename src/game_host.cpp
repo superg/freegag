@@ -7,11 +7,13 @@
 #include "runtime_internal.h"
 #include "xtet/asset_decoders.h"
 
+
+
 namespace freegag
 {
+
 constexpr uint64_t runtime_animation_input_pump_interval_nanoseconds = 1'000'000;
 
-bool portable_runtime_input_enabled{};
 std::atomic_uint64_t runtime_keyboard_input_drain_timestamp{};
 std::atomic_uint64_t runtime_keyboard_input_drain_request{};
 std::atomic_uint64_t runtime_keyboard_input_drain_completion{};
@@ -27,6 +29,7 @@ void drain_runtime_keyboard_input()
         post_host_event(HostKeyboardInputDrainEvent{});
 }
 
+
 void complete_runtime_keyboard_input_drain()
 {
     SDL_PumpEvents();
@@ -35,6 +38,7 @@ void complete_runtime_keyboard_input_drain()
     runtime_keyboard_input_drain_completion = runtime_keyboard_input_drain_request.load();
     runtime_keyboard_input_drain_completion_pending = true;
 }
+
 
 void finish_runtime_keyboard_input_drain()
 {
@@ -47,6 +51,7 @@ void finish_runtime_keyboard_input_drain()
     runtime_keyboard_input_drain_completion_pending = false;
 }
 
+
 bool should_discard_runtime_keyboard_input(uint64_t timestamp)
 {
     const uint64_t drain_timestamp = runtime_keyboard_input_drain_timestamp.load();
@@ -55,6 +60,7 @@ bool should_discard_runtime_keyboard_input(uint64_t timestamp)
         return true;
     return drain_timestamp != 0 && timestamp <= drain_timestamp;
 }
+
 
 void wait_for_runtime_game_animation(uint32_t milliseconds)
 {
@@ -76,6 +82,7 @@ void wait_for_runtime_game_animation(uint32_t milliseconds)
         SDL_DelayNS(remaining < runtime_animation_input_pump_interval_nanoseconds ? remaining : runtime_animation_input_pump_interval_nanoseconds);
     }
 }
+
 
 void forward_xtet_host_event(xtet::HostEventType type, uint32_t result_type, const void *data, uint32_t size)
 {
@@ -105,10 +112,6 @@ void forward_xtet_host_event(xtet::HostEventType type, uint32_t result_type, con
     post_host_event(std::move(event));
 }
 
-void use_portable_runtime_input(bool enabled)
-{
-    portable_runtime_input_enabled = enabled;
-}
 
 void handle_runtime_xtet_host_event(const HostXtEtEvent &event)
 {
@@ -134,6 +137,7 @@ void handle_runtime_xtet_host_event(const HostXtEtEvent &event)
     }
 }
 
+
 uint32_t create_runtime_game_sound(const xtet::PcmFormat *format)
 {
     if(format == nullptr)
@@ -141,6 +145,7 @@ uint32_t create_runtime_game_sound(const xtet::PcmFormat *format)
     const RuntimePcmFormat runtime_format{ format->format_tag, format->channel_count, format->samples_per_second, format->average_bytes_per_second, format->block_alignment, format->bits_per_sample };
     return create_runtime_sound_handle(&runtime_format);
 }
+
 
 void unload_runtime_game_dll()
 {
@@ -156,6 +161,7 @@ void unload_runtime_game_dll()
     }
     unlock_runtime_mutex(&runtime_game_dll_mutex);
 }
+
 
 bool load_and_initialize_runtime_game_dll(const char *path)
 {
@@ -207,6 +213,7 @@ bool load_and_initialize_runtime_game_dll(const char *path)
     return result;
 }
 
+
 uint32_t stop_runtime_game_dll()
 {
     if((runtime_scene_control_flags & RUNTIME_HOST_EMBEDDED_GAME_ACTIVE) == 0)
@@ -218,6 +225,7 @@ uint32_t stop_runtime_game_dll()
     return 1;
 }
 
+
 uint32_t pause_runtime_game_dll()
 {
     if((runtime_scene_control_flags & RUNTIME_HOST_EMBEDDED_GAME_ACTIVE) == 0)
@@ -226,6 +234,7 @@ uint32_t pause_runtime_game_dll()
     return 1;
 }
 
+
 uint32_t resume_runtime_game_dll()
 {
     if((runtime_scene_control_flags & RUNTIME_HOST_EMBEDDED_GAME_ACTIVE) == 0)
@@ -233,6 +242,7 @@ uint32_t resume_runtime_game_dll()
     runtime_game_dll_execute(4);
     return 1;
 }
+
 
 void update_runtime_pointer_position(int32_t x, int32_t y)
 {
@@ -280,6 +290,7 @@ void update_runtime_pointer_position(int32_t x, int32_t y)
         --record->recursion_count;
 }
 
+
 void handle_runtime_input_event(const RuntimeInputEvent &event)
 {
     if((runtime_scene_control_flags & RUNTIME_HOST_EMBEDDED_GAME_ACTIVE) != 0)
@@ -324,4 +335,4 @@ void handle_runtime_input_event(const RuntimeInputEvent &event)
     }
 }
 
-} // namespace freegag
+}

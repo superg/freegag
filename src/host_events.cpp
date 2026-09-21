@@ -6,6 +6,8 @@
 #include <thread>
 #include <utility>
 
+
+
 namespace freegag
 {
 
@@ -53,6 +55,7 @@ void complete_host_event(const std::shared_ptr<HostEventCompletion> &completion,
     completion->changed.notify_all();
 }
 
+
 HostEventResult dispatch_host_event(const HostEvent &event, HostEventCompletion *completion)
 {
     HostEventHandler handler;
@@ -67,6 +70,7 @@ HostEventResult dispatch_host_event(const HostEvent &event, HostEventCompletion 
     return handler(event, completion, handler_context);
 }
 
+
 void initialize_host_events(HostEventWake wake, void *wake_context, HostEventHandler handler, void *handler_context)
 {
     close_host_events();
@@ -79,6 +83,7 @@ void initialize_host_events(HostEventWake wake, void *wake_context, HostEventHan
     queue.wake_pending = false;
     queue.open = true;
 }
+
 
 void close_host_events()
 {
@@ -98,6 +103,7 @@ void close_host_events()
         complete_host_event(event.completion, {});
 }
 
+
 void post_host_event(HostEvent event)
 {
     HostEventWake wake;
@@ -116,6 +122,7 @@ void post_host_event(HostEvent event)
     if(wake != nullptr && !wake(wake_context))
         close_host_events();
 }
+
 
 HostEventResult send_host_event(HostEvent event)
 {
@@ -154,25 +161,30 @@ HostEventResult send_host_event(HostEvent event)
     return std::move(completion->result);
 }
 
+
 void post_application_event(uint32_t command, HostApplicationPayload payload)
 {
     post_host_event(HostApplicationEvent{ command, std::move(payload) });
 }
+
 
 void post_application_event(HostApplicationCommand command, HostApplicationPayload payload)
 {
     post_application_event(static_cast<uint32_t>(command), std::move(payload));
 }
 
+
 HostEventResult send_application_event(uint32_t command, HostApplicationPayload payload)
 {
     return send_host_event(HostApplicationEvent{ command, std::move(payload) });
 }
 
+
 HostEventResult send_application_event(HostApplicationCommand command, HostApplicationPayload payload)
 {
     return send_application_event(static_cast<uint32_t>(command), std::move(payload));
 }
+
 
 void acknowledge_host_event(HostEventCompletion *completion, HostEventResult result)
 {
@@ -187,6 +199,7 @@ void acknowledge_host_event(HostEventCompletion *completion, HostEventResult res
     }
     completion->changed.notify_all();
 }
+
 
 void drain_host_events()
 {
@@ -210,4 +223,4 @@ void drain_host_events()
     }
 }
 
-} // namespace freegag
+}

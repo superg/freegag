@@ -4,8 +4,11 @@
 #include "pcm_format.h"
 #include "resource_types.h"
 
+
+
 namespace freegag
 {
+
 enum RuntimeMediaDataType : uint8_t
 {
     RUNTIME_MEDIA_DATA_UNKNOWN = 0,
@@ -193,4 +196,4 @@ enum class RuntimeAnimationControlResult
     EXIT
 };
 
-} // namespace freegag
+}

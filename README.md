@@ -90,7 +90,7 @@ freegag [--cdf <path>] [--autorun | --gagboy]
 
 Use `--cdf <path>` to start from a particular CDF archive instead of using automatic `GAG01.CDF`/`GARY.CDF` detection. The path may be absolute or relative to the current working directory. FreeGAG uses the selected CDF's directory for preferences, saved games, `XTETDLL.SFS`, and any sibling CDF archives requested by game scripts, so keep those files together.
 
-Use `--autorun` to display the original autorun frontend stored in the selected archive. The obsolete Install control is inactive and performs no installation work. Play starts that archive's normal `START.CFG` in the same FreeGAG process, while Exit closes FreeGAG normally.
+Use `--autorun` to display the original autorun frontend stored in the selected archive. The obsolete Install control is inactive and performs no installation work. Play starts that archive's normal `START.CFG` in the same FreeGAG process, while Exit closes FreeGAG normally without creating or updating the gameplay autosave.
 
 Examples:
 

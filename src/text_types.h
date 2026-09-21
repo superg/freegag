@@ -2,8 +2,11 @@
 
 #include "media_types.h"
 
+
+
 namespace freegag
 {
+
 enum RuntimeGenericTextDirective : int32_t
 {
     RUNTIME_GENERIC_TEXT_DIRECTIVE_INVALID = -1,
@@ -66,6 +69,4 @@ struct RuntimeStandaloneTextState
     };
 };
 
-
-
-} // namespace freegag
+}

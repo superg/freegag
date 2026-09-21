@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <string_view>
 
+
+
 namespace freegag
 {
 
@@ -27,11 +29,13 @@ bool archive_index_ends_with_ascii_case_insensitive(std::string_view text, std::
     return true;
 }
 
+
 std::string archive_index_ascii_case_fold(std::string text)
 {
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
     return text;
 }
+
 
 uint64_t archive_index_update_hash(uint64_t hash, const uint8_t *data, size_t size)
 {
@@ -42,6 +46,7 @@ uint64_t archive_index_update_hash(uint64_t hash, const uint8_t *data, size_t si
     }
     return hash;
 }
+
 
 ArchiveContentIndex::Key ArchiveContentIndex::hash_file(const std::filesystem::path &path)
 {
@@ -64,10 +69,12 @@ ArchiveContentIndex::Key ArchiveContentIndex::hash_file(const std::filesystem::p
     return { size, hash };
 }
 
+
 ArchiveContentIndex::Key ArchiveContentIndex::hash_content(const std::vector<uint8_t> &content)
 {
     return { content.size(), archive_index_update_hash(kFnvOffset, content.data(), content.size()) };
 }
+
 
 bool archive_index_file_matches(const std::filesystem::path &path, const std::vector<uint8_t> &expected)
 {
@@ -92,6 +99,7 @@ bool archive_index_file_matches(const std::filesystem::path &path, const std::ve
     return true;
 }
 
+
 bool archive_index_is_indexable_file(const std::filesystem::directory_entry &entry)
 {
     const std::filesystem::file_status status = entry.symlink_status();
@@ -103,11 +111,13 @@ bool archive_index_is_indexable_file(const std::filesystem::directory_entry &ent
     return !(name.starts_with(".cdf_archive_tool.") || name.starts_with(".sfs_archive_tool.")) || !archive_index_ends_with_ascii_case_insensitive(name, ".tmp");
 }
 
+
 size_t ArchiveContentIndex::KeyHash::operator()(const Key &key) const
 {
     const uint64_t mixed = key.hash ^ (static_cast<uint64_t>(key.size) + 0x9e3779b97f4a7c15ull + (key.hash << 6) + (key.hash >> 2));
     return static_cast<size_t>(mixed);
 }
+
 
 ArchiveContentIndex::ArchiveContentIndex(const std::filesystem::path &directory)
 {
@@ -128,6 +138,7 @@ ArchiveContentIndex::ArchiveContentIndex(const std::filesystem::path &directory)
         files_[hash_file(path)].push_back(path);
 }
 
+
 std::optional<std::string> ArchiveContentIndex::find(const std::vector<uint8_t> &content) const
 {
     const auto position = files_.find(hash_content(content));
@@ -139,21 +150,25 @@ std::optional<std::string> ArchiveContentIndex::find(const std::vector<uint8_t> 
     return std::nullopt;
 }
 
+
 void ArchiveContentIndex::add(const std::filesystem::path &path, const std::vector<uint8_t> &content)
 {
     files_[hash_content(content)].push_back(path);
 }
+
 
 bool archive_bitmap_content(const std::vector<uint8_t> &content)
 {
     return content.size() >= 2 && content[0] == 'B' && content[1] == 'M';
 }
 
+
 bool archive_wave_content(const std::vector<uint8_t> &content)
 {
     static constexpr std::array<uint8_t, 8> signature{ 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' };
     return content.size() >= 16 && std::equal(signature.begin(), signature.end(), content.begin() + 8);
 }
+
 
 std::string make_archive_collision_name(std::string_view logical_name, std::string_view collision_suffix, std::string_view added_extension)
 {

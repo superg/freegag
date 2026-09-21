@@ -5,8 +5,11 @@
 #include "runtime_services.h"
 #include "shared_binary_file.h"
 
+
+
 namespace freegag
 {
+
 inline constexpr uint32_t RUNTIME_MOVEMENT_DEADLINE_INACTIVE = 0xffffffff;
 
 enum RuntimeResourceTokenResult : uint32_t
@@ -401,6 +404,4 @@ struct RuntimeTreeInteractionCriteria
     const RuntimeTreeLink7C *source_link;
 };
 
-
-
-} // namespace freegag
+}

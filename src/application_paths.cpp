@@ -3,6 +3,7 @@
 #include "portable_path.h"
 
 
+
 namespace freegag
 {
 
@@ -15,6 +16,7 @@ static bool find_application_archive(const std::filesystem::path &directory, con
     *archive = std::move(resolved);
     return true;
 }
+
 
 static bool select_application_file_root(const std::filesystem::path &directory, ApplicationFileRootSelection *selection)
 {
@@ -34,6 +36,7 @@ static bool select_application_file_root(const std::filesystem::path &directory,
     selection->gary = gary;
     return true;
 }
+
 
 static bool select_requested_application_file_root(const std::filesystem::path &working_directory, const std::filesystem::path &requested_archive, ApplicationFileRootSelection *selection)
 {
@@ -57,6 +60,7 @@ static bool select_requested_application_file_root(const std::filesystem::path &
     selection->gary = compare_ascii_case_insensitive(file_name.c_str(), "GARY.CDF") == 0;
     return true;
 }
+
 
 bool select_application_file_root(const std::filesystem::path &executable_directory, const std::filesystem::path &working_directory, const std::filesystem::path &requested_archive,
     ApplicationFileRootSelection *selection)

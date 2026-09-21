@@ -2,6 +2,8 @@
 #include <new>
 #include "runtime_internal.h"
 
+
+
 namespace freegag
 {
 
@@ -71,6 +73,7 @@ uint32_t acquire_display_lock(DisplayRectangle *primary_rectangle, DisplayRectan
     return mode;
 }
 
+
 uint32_t release_display_lock()
 {
     uint32_t result = DISPLAY_OPERATION_FAILED;
@@ -93,6 +96,7 @@ uint32_t release_display_lock()
     return result;
 }
 
+
 bool clip_display_rectangle(DisplayRectangle *rectangle)
 {
     if(rectangle->left < display_clip_bounds.left)
@@ -106,6 +110,7 @@ bool clip_display_rectangle(DisplayRectangle *rectangle)
     return rectangle->right != rectangle->left && rectangle->left <= rectangle->right && rectangle->bottom != rectangle->top && rectangle->top <= rectangle->bottom;
 }
 
+
 bool constrain_display_rectangle_to_surface(DisplayRectangle *rectangle)
 {
     if(rectangle->left < 0)
@@ -118,6 +123,7 @@ bool constrain_display_rectangle_to_surface(DisplayRectangle *rectangle)
         rectangle->bottom = display_height;
     return rectangle->right != rectangle->left && rectangle->left <= rectangle->right && rectangle->bottom != rectangle->top && rectangle->top <= rectangle->bottom;
 }
+
 
 int process_scene_node_callbacks(DisplaySceneNode *node)
 {
@@ -152,6 +158,7 @@ int process_scene_node_callbacks(DisplaySceneNode *node)
     }
     return result;
 }
+
 
 void trim_display_rectangle_overlap(DisplayRectangle *rectangle, DisplaySceneNode *node)
 {
@@ -203,6 +210,7 @@ void trim_display_rectangle_overlap(DisplayRectangle *rectangle, DisplaySceneNod
         }
     }
 }
+
 
 void accumulate_scene_node_rectangle(DisplayRectangle *rectangle, DisplaySceneNode *node)
 {
@@ -269,6 +277,7 @@ void accumulate_scene_node_rectangle(DisplayRectangle *rectangle, DisplaySceneNo
     node->previous_y = node->y;
 }
 
+
 void merge_display_rectangle(DisplayRectangle *destination, const DisplayRectangleTransform *transform, const DisplayRectangle *source)
 {
     if(source == nullptr || destination == nullptr)
@@ -305,6 +314,7 @@ void merge_display_rectangle(DisplayRectangle *destination, const DisplayRectang
     }
 }
 
+
 uint32_t queue_display_rectangle(DisplayRectangle *rectangle)
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
@@ -316,6 +326,7 @@ uint32_t queue_display_rectangle(DisplayRectangle *rectangle)
     unlock_runtime_mutex(display_lock_mutex);
     return DISPLAY_OPERATION_SUCCESS;
 }
+
 
 uint32_t find_available_display_scene_index(uint32_t candidate)
 {
@@ -338,6 +349,7 @@ uint32_t find_available_display_scene_index(uint32_t candidate)
     return candidate;
 }
 
+
 uint32_t wait_for_display_scene_ready(uint32_t timeout)
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) != 0)
@@ -353,6 +365,7 @@ uint32_t wait_for_display_scene_ready(uint32_t timeout)
     }
     return DISPLAY_OPERATION_FAILED;
 }
+
 
 uint32_t set_display_clip_rectangle(DisplayRectangle *rectangle)
 {
@@ -373,6 +386,7 @@ uint32_t set_display_clip_rectangle(DisplayRectangle *rectangle)
     return DISPLAY_OPERATION_SUCCESS;
 }
 
+
 uint32_t release_pending_display_lock()
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
@@ -386,6 +400,7 @@ uint32_t release_pending_display_lock()
     set_runtime_event(display_lock_release_event);
     return DISPLAY_OPERATION_SUCCESS;
 }
+
 
 DisplaySceneNode *lock_display_scene_node(intptr_t identifier)
 {
@@ -421,6 +436,7 @@ DisplaySceneNode *lock_display_scene_node(intptr_t identifier)
     }
 }
 
+
 void unlock_display_scene_node(intptr_t identifier)
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
@@ -442,6 +458,7 @@ void unlock_display_scene_node(intptr_t identifier)
     }
     unlock_runtime_mutex(display_lock_mutex);
 }
+
 
 bool set_display_scene_primary_owner(intptr_t identifier, intptr_t owner, bool replace_existing)
 {
@@ -479,6 +496,7 @@ bool set_display_scene_primary_owner(intptr_t identifier, intptr_t owner, bool r
     unlock_runtime_mutex(display_lock_mutex);
     return result;
 }
+
 
 intptr_t query_display_scene_by_index(int32_t index, DisplaySceneDescriptor *descriptor, DisplayPixelFormatDescriptor *callback_format)
 {
@@ -524,6 +542,7 @@ intptr_t query_display_scene_by_index(int32_t index, DisplaySceneDescriptor *des
     return result;
 }
 
+
 uint32_t blit_display_scene(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, uint32_t flags)
 {
     if(destination == nullptr || source == nullptr || destination->storage != DisplaySceneStorage::XRGB_COMPOSITION)
@@ -564,6 +583,7 @@ uint32_t blit_display_scene(DisplaySceneNode *destination, int32_t destination_x
     return result;
 }
 
+
 uint32_t offset_display_scene_node(intptr_t identifier, int32_t x_delta, int32_t y_delta)
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
@@ -587,6 +607,7 @@ uint32_t offset_display_scene_node(intptr_t identifier, int32_t x_delta, int32_t
     return result;
 }
 
+
 uint32_t set_display_scene_node_position(intptr_t identifier, int32_t x, int32_t y)
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
@@ -609,6 +630,7 @@ uint32_t set_display_scene_node_position(intptr_t identifier, int32_t x, int32_t
     unlock_runtime_mutex(display_lock_mutex);
     return result;
 }
+
 
 uint32_t begin_display_scene_update(intptr_t identifier)
 {
@@ -648,6 +670,7 @@ uint32_t begin_display_scene_update(intptr_t identifier)
     }
 }
 
+
 bool activate_display_scene_node(intptr_t identifier)
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
@@ -667,6 +690,7 @@ bool activate_display_scene_node(intptr_t identifier)
     unlock_runtime_mutex(display_lock_mutex);
     return activated;
 }
+
 
 uint32_t end_display_scene_update(intptr_t identifier, const DisplayRectangleTransform *transform, const DisplayRectangle *rectangle)
 {
@@ -693,6 +717,7 @@ uint32_t end_display_scene_update(intptr_t identifier, const DisplayRectangleTra
     return result;
 }
 
+
 uint32_t update_display_root_region(DisplaySceneNode *scene, DisplayRectangle *rectangle, uint32_t callback_value)
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
@@ -709,6 +734,7 @@ uint32_t update_display_root_region(DisplaySceneNode *scene, DisplayRectangle *r
     }
     return result;
 }
+
 
 uint32_t add_display_scene_callback(intptr_t identifier, int (*callback)(DisplayTraversalState *state), const void *context, uint32_t context_size, uint32_t flags)
 {
@@ -786,6 +812,7 @@ uint32_t add_display_scene_callback(intptr_t identifier, int (*callback)(Display
         wait_runtime_event(display_lock_release_event);
     }
 }
+
 
 void fill_display_scene_rectangle_8(DisplaySceneNode *node, DisplayRectangle *rectangle, int value)
 {
@@ -962,6 +989,7 @@ void composite_indexed_pixels(DisplaySceneNode *destination, DisplaySceneNode *s
     }
 }
 
+
 void composite_scene_pixels(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, void *source_state, uint32_t mode,
     bool transparent, bool convert_palette, uint32_t destination_bits)
 {
@@ -969,6 +997,7 @@ void composite_scene_pixels(DisplaySceneNode *destination, int32_t destination_x
     if(prepare_composite_region(destination, destination_x, destination_y, source, rectangle, mode, region))
         composite_indexed_pixels(destination, source, source_state, region, transparent, convert_palette, destination_bits);
 }
+
 
 void composite_xrgb_pixels(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, uint32_t mode, bool transparent)
 {
@@ -1004,10 +1033,12 @@ void composite_transparent_8_to_8(DisplaySceneNode *destination, int32_t destina
     composite_scene_pixels(destination, destination_x, destination_y, source, rectangle, source_state, mode, true, false, 8);
 }
 
+
 void composite_opaque_8_to_8(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, void *source_state, uint32_t mode)
 {
     composite_scene_pixels(destination, destination_x, destination_y, source, rectangle, source_state, mode, false, false, 8);
 }
+
 
 void composite_transparent_indexed_to_8(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, void *source_state,
     uint32_t mode)
@@ -1015,11 +1046,13 @@ void composite_transparent_indexed_to_8(DisplaySceneNode *destination, int32_t d
     composite_scene_pixels(destination, destination_x, destination_y, source, rectangle, source_state, mode, true, true, 8);
 }
 
+
 void composite_opaque_indexed_to_8(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, void *source_state,
     uint32_t mode)
 {
     composite_scene_pixels(destination, destination_x, destination_y, source, rectangle, source_state, mode, false, true, 8);
 }
+
 
 void composite_transparent_indexed_to_16(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, void *source_state,
     uint32_t mode)
@@ -1027,11 +1060,13 @@ void composite_transparent_indexed_to_16(DisplaySceneNode *destination, int32_t 
     composite_scene_pixels(destination, destination_x, destination_y, source, rectangle, source_state, mode, true, true, 16);
 }
 
+
 void composite_opaque_indexed_to_16(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, void *source_state,
     uint32_t mode)
 {
     composite_scene_pixels(destination, destination_x, destination_y, source, rectangle, source_state, mode, false, true, 16);
 }
+
 
 void composite_transparent_indexed_to_32(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, void *source_state,
     uint32_t mode)
@@ -1039,21 +1074,25 @@ void composite_transparent_indexed_to_32(DisplaySceneNode *destination, int32_t 
     composite_scene_pixels(destination, destination_x, destination_y, source, rectangle, source_state, mode, true, true, 32);
 }
 
+
 void composite_opaque_indexed_to_32(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, void *source_state,
     uint32_t mode)
 {
     composite_scene_pixels(destination, destination_x, destination_y, source, rectangle, source_state, mode, false, true, 32);
 }
 
+
 void composite_transparent_32_to_32(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, void *, uint32_t mode)
 {
     composite_xrgb_pixels(destination, destination_x, destination_y, source, rectangle, mode, true);
 }
 
+
 void composite_opaque_32_to_32(DisplaySceneNode *destination, int32_t destination_x, int32_t destination_y, DisplaySceneNode *source, DisplayRectangle *rectangle, void *, uint32_t mode)
 {
     composite_xrgb_pixels(destination, destination_x, destination_y, source, rectangle, mode, false);
 }
+
 
 void build_indexed_to_16_palette(DisplayPixelFormatDescriptor *source_state, const DisplayPixelFormatDescriptor *destination_state)
 {
@@ -1096,6 +1135,7 @@ void build_indexed_to_16_palette(DisplayPixelFormatDescriptor *source_state, con
     }
 }
 
+
 void build_indexed_to_32_palette(DisplayPixelFormatDescriptor *source_state)
 {
     if(source_state->bits_per_pixel != 8 || source_state->palette_source == nullptr || source_state->palette_entries == nullptr)
@@ -1111,6 +1151,7 @@ void build_indexed_to_32_palette(DisplayPixelFormatDescriptor *source_state)
         destination_palette[index] = (index == 0 ? 0 : 0xff000000) | red << 16 | green << 8 | blue;
     }
 }
+
 
 void build_indexed_to_indexed_palette(DisplayPixelFormatDescriptor *source_state, const DisplayPixelFormatDescriptor *destination_state)
 {
@@ -1152,6 +1193,7 @@ void build_indexed_to_indexed_palette(DisplayPixelFormatDescriptor *source_state
         mapping[source_index] = destination_index;
     }
 }
+
 
 bool configure_display_scene_palette(DisplaySceneNode *node, const uint32_t *palette, uint32_t count)
 {
@@ -1230,6 +1272,7 @@ bool configure_display_scene_palette(DisplaySceneNode *node, const uint32_t *pal
     }
     return result;
 }
+
 
 void configure_display_scene_format(DisplaySceneNode *node, const DisplayPixelFormatDescriptor *format)
 {
@@ -1337,6 +1380,7 @@ void configure_display_scene_format(DisplaySceneNode *node, const DisplayPixelFo
         }
     }
 }
+
 
 DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t flags, intptr_t owner, DisplaySceneDescriptor *descriptor,
     const DisplayPixelFormatDescriptor *format)
@@ -1712,6 +1756,7 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
     }
 }
 
+
 uint32_t *initialize_display_scene_host(intptr_t primary_position, const DisplayPixelFormatDescriptor *format, int32_t width, int32_t height,
     int (*synchronize)(void *context, void *payload, uint32_t mode), void *context, uint32_t worker_interval)
 {
@@ -1805,6 +1850,7 @@ uint32_t *initialize_display_scene_host(intptr_t primary_position, const Display
     return &display_lock_flags;
 }
 
+
 uint32_t shutdown_display_scene_host()
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
@@ -1832,6 +1878,7 @@ uint32_t shutdown_display_scene_host()
     display_lock_mutex = nullptr;
     return DISPLAY_OPERATION_SUCCESS;
 }
+
 
 void run_display_scene_worker(uint32_t *flags)
 {
@@ -1892,6 +1939,7 @@ void run_display_scene_worker(uint32_t *flags)
         }
     }
 }
+
 
 uint32_t release_display_scene_node(intptr_t identifier, intptr_t owner)
 {
@@ -2029,6 +2077,7 @@ uint32_t release_display_scene_node(intptr_t identifier, intptr_t owner)
     }
 }
 
+
 void fill_display_scene_rectangle_16(DisplaySceneNode *node, DisplayRectangle *rectangle, int value)
 {
     if(rectangle == nullptr || node == nullptr)
@@ -2061,6 +2110,7 @@ void fill_display_scene_rectangle_16(DisplaySceneNode *node, DisplayRectangle *r
     }
 }
 
+
 void fill_display_scene_rectangle_32(DisplaySceneNode *node, DisplayRectangle *rectangle, int value)
 {
     if(rectangle == nullptr || node == nullptr)
@@ -2087,6 +2137,7 @@ void fill_display_scene_rectangle_32(DisplaySceneNode *node, DisplayRectangle *r
         }
     }
 }
+
 
 int synchronize_display_scene_node(DisplaySceneNode *node, DisplayRectangle *output_rectangle)
 {
@@ -2130,6 +2181,7 @@ int synchronize_display_scene_node(DisplaySceneNode *node, DisplayRectangle *out
     return synchronized;
 }
 
+
 void publish_display_scene_node(DisplaySceneNode *node)
 {
     DisplayRectangle geometry{ 0, 0, node->width, node->height };
@@ -2138,6 +2190,7 @@ void publish_display_scene_node(DisplaySceneNode *node)
     DisplaySyncRequest request{ node == display_scene_root ? nullptr : node, &geometry, &secondary_position, &primary_position };
     display_scene_synchronize(display_scene_sync_context, &request, 0x20000);
 }
+
 
 uint32_t dispatch_display_scene_update(void *target, uint32_t options)
 {
@@ -2196,6 +2249,7 @@ uint32_t dispatch_display_scene_update(void *target, uint32_t options)
     return result;
 }
 
+
 bool contains_display_scene_node(intptr_t identifier)
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
@@ -2214,4 +2268,4 @@ bool contains_display_scene_node(intptr_t identifier)
     return found;
 }
 
-} // namespace freegag
+}

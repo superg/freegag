@@ -1,6 +1,8 @@
 #include "figurine_geometry.h"
 #include <algorithm>
 
+
+
 namespace xtet
 {
 
@@ -63,6 +65,7 @@ FigurineTemplate orient_template(const FigurineTemplate &source, int8_t orientat
     return result;
 }
 
+
 std::array<int, 4> occupied_bounds(const FigurineTemplate &shape)
 {
     std::array<int, 4> bounds{ 5, 5, -1, -1 };
@@ -77,6 +80,7 @@ std::array<int, 4> occupied_bounds(const FigurineTemplate &shape)
             }
     return bounds;
 }
+
 
 std::array<FigurineOffset, 8> build_offsets(const FigurineTemplate &shape)
 {
@@ -105,6 +109,7 @@ FigurineGeometryTables build_figurine_geometry_tables()
     return result;
 }
 
+
 bool get_oriented_figurine_template(bool first_family, uint8_t shape_index, int8_t orientation, FigurineTemplate &result)
 {
     const size_t shape_count = first_family ? 5 : 10;
@@ -114,4 +119,4 @@ bool get_oriented_figurine_template(bool first_family, uint8_t shape_index, int8
     return true;
 }
 
-} // namespace xtet
+}

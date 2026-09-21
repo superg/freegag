@@ -17,17 +17,22 @@
 #include "runtime_internal.h"
 #include "runtime_services.h"
 
+
+
 namespace freegag
 {
+
 uint32_t host_event_type{};
 RuntimeHeap save_capture_heap;
 
 bool validate_and_select_application_archive(ApplicationState *state, const char *requested_archive, bool report_missing_archive);
 
+
 void synchronize_runtime_subtitle_preference(const ApplicationState *state)
 {
     set_script_runtime_flags(SCRIPT_RUNTIME_COMMENTS_SUPPRESSED, (state->flags & APPLICATION_SUBTITLES_ENABLED) == 0);
 }
+
 
 bool wake_host_event_loop(void *)
 {
@@ -35,6 +40,7 @@ bool wake_host_event_loop(void *)
     event.type = application_host_event_type();
     return event.type != UINT32_MAX && SDL_PushEvent(&event);
 }
+
 
 HostEventResult handle_application_host_event(const HostApplicationEvent &event, HostEventCompletion *completion, ApplicationState *state)
 {
@@ -217,7 +223,7 @@ HostEventResult handle_application_host_event(const HostApplicationEvent &event,
             runtime_command_state = 0;
             break;
         }
-        if(state->script_state != 0)
+        if(!state->autorun_mode && state->script_state != 0)
         {
             std::string auto_save_path = (std::filesystem::path(state->installation_path) / get_save_file_naming_policy(state).auto_save_file_name).string();
             const bool saved = write_synchronized_cdf_package(auto_save_path.data(), nullptr, nullptr, reinterpret_cast<void *>(state->script_state));
@@ -262,6 +268,7 @@ HostEventResult handle_application_host_event(const HostApplicationEvent &event,
     return uint32_t{};
 }
 
+
 HostEventResult handle_host_event(const HostEvent &event, HostEventCompletion *completion, void *context)
 {
     auto *state = static_cast<ApplicationState *>(context);
@@ -276,12 +283,14 @@ HostEventResult handle_host_event(const HostEvent &event, HostEventCompletion *c
     return {};
 }
 
+
 uint32_t application_host_event_type()
 {
     if(host_event_type == 0)
         host_event_type = SDL_RegisterEvents(1);
     return host_event_type;
 }
+
 
 void set_runtime_script_property(ScriptRuntimeProperty property, RuntimeGenericResourceNode *value)
 {
@@ -371,6 +380,7 @@ void set_runtime_script_property(ScriptRuntimeProperty property, RuntimeGenericR
     }
 }
 
+
 void get_runtime_script_property(ScriptRuntimeProperty property, void **value, void *result)
 {
     switch(property)
@@ -431,6 +441,7 @@ void get_runtime_script_property(ScriptRuntimeProperty property, void **value, v
     }
 }
 
+
 bool initialize_graphics_host(int16_t width, uint16_t height, const char *window_title)
 {
     if((runtime_scene_control_flags & RUNTIME_HOST_INITIALIZED) != 0)
@@ -490,6 +501,7 @@ bool initialize_graphics_host(int16_t width, uint16_t height, const char *window
     return true;
 }
 
+
 uint32_t shutdown_graphics_host()
 {
     const uint32_t display_result = shutdown_runtime_display();
@@ -520,7 +532,6 @@ uint32_t shutdown_graphics_host()
 }
 
 
-
 void clear_runtime_display()
 {
     if(acquire_display_lock(nullptr, nullptr, nullptr) == 0)
@@ -532,7 +543,6 @@ void clear_runtime_display()
         update_display_root_region(nullptr, &rectangle, 0);
     }
 }
-
 
 
 void disable_unavailable_saved_game_actions(ApplicationState *state)
@@ -559,6 +569,7 @@ void disable_unavailable_saved_game_actions(ApplicationState *state)
         state->flags |= APPLICATION_LOAD_DISABLED;
 }
 
+
 bool validate_and_select_application_archive(ApplicationState *state, const char *requested_archive, bool report_missing_archive)
 {
     std::filesystem::path requested_path = requested_archive;
@@ -583,6 +594,7 @@ bool validate_and_select_application_archive(ApplicationState *state, const char
     copy_string(state->installed_version, selected_archive.c_str());
     return true;
 }
+
 
 bool initialize_application_file_root(ApplicationState *state, const char *requested_archive)
 {
@@ -687,7 +699,6 @@ ApplicationState *initialize_gag_application(int width, int height, const char *
 }
 
 
-
 uint32_t initialize_runtime_media_backend()
 {
     if(runtime_media_backend_initialized)
@@ -703,6 +714,7 @@ uint32_t initialize_runtime_media_backend()
     return 1;
 }
 
+
 uint32_t initialize_runtime_generic_backend()
 {
     if(runtime_generic_backend_enabled != 0)
@@ -715,6 +727,7 @@ uint32_t initialize_runtime_generic_backend()
     unlock_runtime_mutex(runtime_generic_backend_mutex);
     return 1;
 }
+
 
 uint32_t shutdown_runtime_generic_backend()
 {
@@ -760,12 +773,12 @@ uint32_t initialize_async_file_subsystem()
 }
 
 
-
 void set_script_runtime_root_if_valid(ScriptRuntimeRoot *root)
 {
     if(root != reinterpret_cast<ScriptRuntimeRoot *>(static_cast<intptr_t>(-1)))
         script_runtime_root = root;
 }
+
 
 void set_runtime_named_node_enabled(void *identity, int enabled)
 {
@@ -781,6 +794,7 @@ void set_runtime_named_node_enabled(void *identity, int enabled)
         }
     }
 }
+
 
 void dispatch_application_action(ApplicationState *state, ApplicationAction action)
 {
@@ -915,6 +929,7 @@ std::string trim_preference_text(std::string value)
     return value.substr(first, last - first + 1);
 }
 
+
 Preferences parse_preferences(const ApplicationState *state)
 {
     Preferences preferences;
@@ -942,6 +957,7 @@ Preferences parse_preferences(const ApplicationState *state)
     return preferences;
 }
 
+
 bool read_preference_bool(const Preferences &preferences, const char *key, bool default_value = false)
 {
     const auto found = preferences.find({ game_preferences_section, key });
@@ -953,6 +969,7 @@ bool read_preference_bool(const Preferences &preferences, const char *key, bool 
         return false;
     return default_value;
 }
+
 
 bool read_preference_number(const Preferences &preferences, const char *section, const char *key, int64_t minimum, int64_t maximum, int64_t *result)
 {
@@ -971,6 +988,7 @@ bool read_preference_number(const Preferences &preferences, const char *section,
     *result = parsed;
     return true;
 }
+
 
 ApplicationPreferences read_preferences(const ApplicationState *state)
 {
@@ -994,6 +1012,7 @@ ApplicationPreferences read_preferences(const ApplicationState *state)
     }
     return preferences;
 }
+
 
 void write_preferences(const ApplicationState *state, const ApplicationPreferences &preferences)
 {
@@ -1021,6 +1040,7 @@ void write_preferences(const ApplicationState *state, const ApplicationPreferenc
     }
 }
 
+
 bool read_saved_window_rectangle(const ApplicationState *state, PortableRectangle *rectangle)
 {
     const ApplicationPreferences preferences = read_preferences(state);
@@ -1030,6 +1050,7 @@ bool read_saved_window_rectangle(const ApplicationState *state, PortableRectangl
     return true;
 }
 
+
 void update_preferences_from_state(ApplicationPreferences *preferences, const ApplicationState *state)
 {
     preferences->fullscreen = (state->flags & APPLICATION_FULLSCREEN_PREFERENCE) != 0;
@@ -1038,12 +1059,14 @@ void update_preferences_from_state(ApplicationPreferences *preferences, const Ap
     preferences->subtitles = (state->flags & APPLICATION_SUBTITLES_ENABLED) != 0;
 }
 
+
 bool window_rectangle_is_valid(const PortableRectangle &rectangle, int32_t minimum_width, int32_t minimum_height)
 {
     const int64_t width = static_cast<int64_t>(rectangle.right) - rectangle.left;
     const int64_t height = static_cast<int64_t>(rectangle.bottom) - rectangle.top;
     return width >= minimum_width && height >= minimum_height && is_sdl_presenter_rectangle_visible({ rectangle.left, rectangle.top, rectangle.right, rectangle.bottom });
 }
+
 
 void save_runtime_settings(ApplicationState *state)
 {
@@ -1063,6 +1086,7 @@ void save_runtime_settings(ApplicationState *state)
         write_preferences(state, preferences);
 }
 
+
 bool load_saved_window_rectangle(const ApplicationState *state, int32_t minimum_width, int32_t minimum_height, PortableRectangle *rectangle)
 {
     if(rectangle == nullptr)
@@ -1075,6 +1099,7 @@ bool load_saved_window_rectangle(const ApplicationState *state, int32_t minimum_
         *rectangle = saved_rectangle;
     return valid;
 }
+
 
 void save_window_position(ApplicationState *state)
 {
@@ -1089,6 +1114,7 @@ void save_window_position(ApplicationState *state)
     preferences.window_rectangle = PortableRectangle{ rectangle.left, rectangle.top, rectangle.right, rectangle.bottom };
     write_preferences(state, preferences);
 }
+
 
 void set_game_cursor_active(ApplicationState *state, int active)
 {
@@ -1120,6 +1146,7 @@ void set_game_cursor_active(ApplicationState *state, int active)
     }
 }
 
+
 void finish_credits_state(ApplicationState *state, RuntimeTreeNode *tree)
 {
     if(tree->parent == nullptr && (state->flags & APPLICATION_CREDITS_ACTIVE) != 0 && strings_equal("CREDITS", tree->name))
@@ -1128,6 +1155,7 @@ void finish_credits_state(ApplicationState *state, RuntimeTreeNode *tree)
         graphics_host_flags &= ~RUNTIME_HOST_CREDITS_ACTIVE;
     }
 }
+
 
 void update_application_window_layout(ApplicationState *state)
 {
@@ -1154,6 +1182,7 @@ void restore_application_display(ApplicationState *state)
         state->flags &= ~APPLICATION_FULLSCREEN_PREFERENCE;
     graphics_host_flags &= ~RUNTIME_HOST_PAUSED;
 }
+
 
 void process_state_activation(ApplicationState *state, RuntimeTreeNode *tree)
 {
@@ -1232,6 +1261,7 @@ bool finish_synchronized_state_operation(int result)
     return result == 0;
 }
 
+
 bool write_synchronized_cdf_package(void *path, void *comment, void *unused, void *script_state)
 {
     if((graphics_host_flags & RUNTIME_HOST_INITIALIZED) == 0)
@@ -1254,7 +1284,6 @@ void set_runtime_paths_once(const char *first_path, const char *second_path)
 }
 
 
-
 uint8_t expand_masked_channel(uint32_t pixel, uint32_t mask)
 {
     uint32_t shift = 0;
@@ -1266,6 +1295,7 @@ uint8_t expand_masked_channel(uint32_t pixel, uint32_t mask)
     const uint32_t value = (pixel >> shift) & mask;
     return static_cast<uint8_t>((value * 255 + mask / 2) / mask);
 }
+
 
 uint8_t find_nearest_palette_entry(uint8_t red, uint8_t green, uint8_t blue, const PaletteEntry *palette)
 {
@@ -1287,6 +1317,7 @@ uint8_t find_nearest_palette_entry(uint8_t red, uint8_t green, uint8_t blue, con
     }
     return best_index;
 }
+
 
 void *create_indexed_display_bitmap(const DisplayBitmapCaptureSource *source, uint32_t *size, int half_resolution)
 {
@@ -1346,6 +1377,7 @@ void *create_indexed_display_bitmap(const DisplayBitmapCaptureSource *source, ui
     return bitmap;
 }
 
+
 void *capture_save_game_bitmap(uint32_t *size, int half_resolution)
 {
     if(runtime_display_scene_identifier == 0)
@@ -1368,6 +1400,7 @@ void clear_runtime_active_flag(ApplicationState *state)
         state->flags &= ~APPLICATION_CURSOR_OUTSIDE;
 }
 
+
 void clear_application_lock_flag(ApplicationState *state)
 {
     uint32_t previous_flags = state->flags;
@@ -1376,12 +1409,12 @@ void clear_application_lock_flag(ApplicationState *state)
         state->flags &= ~APPLICATION_CURSOR_OUTSIDE;
 }
 
+
 void free_heap_memory(void *memory)
 {
     if(memory != nullptr)
         save_capture_heap.release(memory);
 }
-
 
 
 int append_string(char *destination, const char *source)
@@ -1391,6 +1424,7 @@ int append_string(char *destination, const char *source)
         ++length;
     return length + copy_string(destination + length, source);
 }
+
 
 bool strings_equal(const char *left, const char *right)
 {
@@ -1404,6 +1438,7 @@ bool strings_equal(const char *left, const char *right)
         ++right;
     }
 }
+
 
 void copy_directory_from_path(char *destination, const char *source)
 {
@@ -1419,6 +1454,7 @@ void copy_directory_from_path(char *destination, const char *source)
         --index;
     }
 }
+
 
 void load_local_preferences(ApplicationState *state)
 {
@@ -1440,5 +1476,4 @@ void load_local_preferences(ApplicationState *state)
         state->flags |= APPLICATION_WINDOWED;
 }
 
-
-} // namespace freegag
+}

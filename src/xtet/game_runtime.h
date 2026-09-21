@@ -4,6 +4,8 @@
 #include "../runtime_input.h"
 #include "gameplay_state.h"
 
+
+
 namespace xtet
 {
 
@@ -24,24 +26,41 @@ struct GameKeyDownCallbacks
 };
 
 uint32_t dispatch_game_input(uint32_t gameplay_state, const freegag::RuntimeInputEvent &event, const GameInputCallbacks &callbacks);
+
+
 void handle_game_key_down(uint32_t &gameplay_state, uint32_t key, uint32_t current_time, uint32_t result_input_deadline, uint32_t score, const GameKeyDownCallbacks &callbacks);
+
+
 bool set_game_paused(uint32_t &gameplay_state, bool paused, const std::function<bool(bool)> &loop_playing_callback);
 
 class GameplayRuntime
 {
 public:
     bool initialize(size_t board_width, size_t last_scene_slot, const GameProgress &progress);
+
+
     bool updateTick(uint32_t family_random, uint32_t shape_random, uint32_t orientation_random, uint32_t current_time, const FigurineGeometryTables &geometry,
         const std::vector<ActionDefinition> &definitions, const std::function<bool(const FallingFigurine &, const FallingFigurine &, const ActionDefinition &)> &match_callback,
         const FigurineBoardChangeCallback &board_change_callback, GameTickResult &tick_result, CascadeResult &cascade_result, const ProgressUpdateCallback &progress_callback = {});
+
+
     bool handleInput(GameplayInput input, const FigurineGeometryTables &geometry, const std::vector<ActionDefinition> &definitions,
         const std::function<bool(const FallingFigurine &, const FallingFigurine &, const ActionDefinition &)> &match_callback, const std::function<void()> &drain_keyboard_callback,
         const FigurineBoardChangeCallback &board_change_callback, GameplayInputOutcome &outcome, CascadeResult &cascade_result, const ProgressUpdateCallback &progress_callback = {});
 
+
     std::vector<FigurineBoardEntry> &entries();
+
+
     void *activeValue() const;
+
+
     GameProgress &progress();
+
+
     uint32_t resultInputDeadline() const;
+
+
     void stop();
 
 private:
@@ -57,4 +76,4 @@ private:
     uint32_t result_input_deadline_{};
 };
 
-} // namespace xtet
+}

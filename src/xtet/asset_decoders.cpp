@@ -3,6 +3,8 @@
 #include <limits>
 #include <stddef.h>
 
+
+
 namespace xtet
 {
 
@@ -11,15 +13,18 @@ bool span_fits(size_t offset, size_t size, size_t total)
     return offset <= total && size <= total - offset;
 }
 
+
 uint16_t read_u16(const uint8_t *data)
 {
     return (uint16_t)((uint16_t)data[0] | (uint16_t)((uint16_t)data[1] << 8));
 }
 
+
 uint32_t read_u32(const uint8_t *data)
 {
     return (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
 }
+
 
 bool is_fourcc(const uint8_t *data, const char *value)
 {
@@ -76,6 +81,7 @@ bool decode_indexed_bitmap(const std::vector<uint8_t> &bytes, IndexedBitmap &bit
     return true;
 }
 
+
 bool decode_wave_pcm(const std::vector<uint8_t> &bytes, WavePcm &wave)
 {
     if(bytes.size() < 12 || !is_fourcc(bytes.data(), "RIFF") || !is_fourcc(bytes.data() + 8, "WAVE"))
@@ -131,4 +137,4 @@ bool decode_wave_pcm(const std::vector<uint8_t> &bytes, WavePcm &wave)
     return true;
 }
 
-} // namespace xtet
+}

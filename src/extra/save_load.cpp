@@ -21,8 +21,11 @@
 #include "script.h"
 #include "text.h"
 
+
+
 namespace freegag
 {
+
 constexpr uintptr_t previous_save_message = 2100;
 constexpr uintptr_t next_save_message = 2101;
 constexpr uintptr_t load_save_message = 2102;
@@ -85,6 +88,7 @@ const SaveFileNamingPolicy &get_save_file_naming_policy(const ApplicationState *
     return state != nullptr && state->gary ? gary : gag;
 }
 
+
 bool parse_manual_save_file_name(const char *file_name, const SaveFileNamingPolicy &policy, uint32_t *identifier)
 {
     if(file_name == nullptr || policy.manual_save_prefix == nullptr || policy.manual_save_extension == nullptr)
@@ -113,6 +117,7 @@ bool parse_manual_save_file_name(const char *file_name, const SaveFileNamingPoli
     return true;
 }
 
+
 RuntimeTreeSceneLink *find_tree_scene_link(RuntimeTreeNode *tree, const char *name)
 {
     if(tree == nullptr)
@@ -133,12 +138,14 @@ RuntimeTreeSceneLink *find_tree_scene_link(RuntimeTreeNode *tree, const char *na
     return nullptr;
 }
 
+
 void activate_scripted_layer(RuntimeTreeSceneLink *link)
 {
     if(link == nullptr || link->scene_identifier == 0)
         return;
     activate_display_scene_node(link->scene_identifier);
 }
+
 
 void prepare_caption_layer(RuntimeTreeSceneLink *link)
 {
@@ -179,6 +186,7 @@ bool validate_preview(const uint8_t *data, uint32_t size, DecodedPreview *previe
     return true;
 }
 
+
 void prepare_preview_palette(const DecodedPreview &preview, uint32_t *palette)
 {
     for(uint32_t index = 0; index < 256; ++index)
@@ -187,6 +195,7 @@ void prepare_preview_palette(const DecodedPreview &preview, uint32_t *palette)
             static_cast<uint32_t>(preview.palette[index].rgbRed) | (static_cast<uint32_t>(preview.palette[index].rgbGreen) << 8) | (static_cast<uint32_t>(preview.palette[index].rgbBlue) << 16);
     }
 }
+
 
 bool copy_preview_pixels(const DecodedPreview &preview, DisplaySceneNode *scene)
 {
@@ -223,6 +232,7 @@ bool copy_preview_pixels(const DecodedPreview &preview, DisplaySceneNode *scene)
     return false;
 }
 
+
 void clear_scene(RuntimeTreeSceneLink *link)
 {
     if(link == nullptr || link->scene_identifier == 0)
@@ -237,6 +247,7 @@ void clear_scene(RuntimeTreeSceneLink *link)
     const DisplayRectangleTransform transform{ descriptor.x, descriptor.y, static_cast<uint16_t>(descriptor.width), static_cast<uint16_t>(descriptor.height) };
     end_display_scene_update(link->scene_identifier, &transform, &rectangle);
 }
+
 
 void render_preview_data(const uint8_t *data, uint32_t size)
 {
@@ -271,6 +282,7 @@ void render_preview_data(const uint8_t *data, uint32_t size)
         end_display_scene_update(controller.preview_layer->scene_identifier, nullptr, nullptr);
     }
 }
+
 
 void render_preview()
 {
@@ -308,6 +320,7 @@ void render_preview()
         render_preview_data(data.data(), size);
 }
 
+
 void prepare_display_name(const char *source, char *display)
 {
     const size_t length = std::strlen(source);
@@ -322,11 +335,13 @@ void prepare_display_name(const char *source, char *display)
     display[display_length] = '\0';
 }
 
+
 bool prepare_caption_text(const char *source, void *font_identity, char *caption, RuntimeStandaloneTextState *text_state)
 {
     prepare_display_name(source, caption);
     return caption[0] != '\0' && initialize_runtime_standalone_text(caption, 0, 0, font_identity, save_name_text_color, save_name_frame_color, text_state) != 0;
 }
+
 
 void render_caption()
 {
@@ -363,11 +378,13 @@ void render_caption()
     release_runtime_lock_record(font_record);
 }
 
+
 void render_selection()
 {
     render_preview();
     render_caption();
 }
+
 
 void set_script_boolean(const char *field, bool enabled)
 {
@@ -379,12 +396,14 @@ void set_script_boolean(const char *field, bool enabled)
     resolve_state_field_reference(object_name, field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
 }
 
+
 void update_current_name_from_selection()
 {
     controller.current_name[0] = '\0';
     if(controller.selection < controller.saves.count)
         copy_string(controller.current_name, controller.saves.entries[controller.selection].comment);
 }
+
 
 void reset_controller()
 {
@@ -393,6 +412,7 @@ void reset_controller()
         free_heap_memory(controller.snapshot);
     controller = {};
 }
+
 
 bool change_selection(int32_t delta)
 {
@@ -407,6 +427,7 @@ bool change_selection(int32_t delta)
         render_caption();
     return true;
 }
+
 
 bool parse_automatic_save_number(const char *name, uint64_t *number)
 {
@@ -426,6 +447,7 @@ bool parse_automatic_save_number(const char *name, uint64_t *number)
     return true;
 }
 
+
 bool prepare_automatic_save_name(char *name)
 {
     uint64_t maximum = 0;
@@ -441,6 +463,7 @@ bool prepare_automatic_save_name(char *name)
     return length > 0 && length < 0x104;
 }
 
+
 const ArchiveCommentEntry *find_save_by_name(const char *name)
 {
     for(uint32_t index = controller.saves.count; index != 0; --index)
@@ -448,6 +471,7 @@ const ArchiveCommentEntry *find_save_by_name(const char *name)
             return &controller.saves.entries[index - 1];
     return nullptr;
 }
+
 
 bool prepare_new_save_path(char *path)
 {
@@ -466,6 +490,7 @@ bool prepare_new_save_path(char *path)
         ++identifier;
     }
 }
+
 
 bool save_current_state(ApplicationState *state, const char *requested_name)
 {
@@ -494,6 +519,7 @@ bool save_current_state(ApplicationState *state, const char *requested_name)
     return true;
 }
 
+
 void request_input_completion(ScriptedSaveLoadController::InputCompletion completion)
 {
     if(controller.completion_requested)
@@ -502,6 +528,7 @@ void request_input_completion(ScriptedSaveLoadController::InputCompletion comple
     controller.input_completion = completion;
     enqueue_runtime_byte('\r');
 }
+
 
 void finish_save_name_input(const char *input, ApplicationState *state)
 {
@@ -525,6 +552,7 @@ void finish_save_name_input(const char *input, ApplicationState *state)
     }
     controller.input_completion = ScriptedSaveLoadController::InputCompletion::submit;
 }
+
 
 uint32_t enumerate_archive_comment_entries(const char *directory, const SaveFileNamingPolicy &policy, ArchiveCommentCollection *collection)
 {
@@ -621,6 +649,7 @@ uint32_t enumerate_archive_comment_entries(const char *directory, const SaveFile
     return ARCHIVE_COMMENT_ENUMERATION_SUCCESS;
 }
 
+
 void destroy_archive_comment_collection(ArchiveCommentCollection *collection)
 {
     if(collection == nullptr)
@@ -630,10 +659,12 @@ void destroy_archive_comment_collection(ArchiveCommentCollection *collection)
     *collection = {};
 }
 
+
 const char *save_load_screen_section(SaveLoadScreenMode mode)
 {
     return mode == SaveLoadScreenMode::SAVE ? "SAVE" : "LOAD";
 }
+
 
 bool request_scripted_save_load_screen(SaveLoadScreenMode mode, ApplicationState *state)
 {
@@ -690,6 +721,7 @@ bool request_scripted_save_load_screen(SaveLoadScreenMode mode, ApplicationState
     set_runtime_paths_once("SAVELOAD.CFG", save_load_screen_section(mode));
     return true;
 }
+
 
 bool handle_scripted_save_load_message(uintptr_t message, ApplicationState *state)
 {
@@ -770,6 +802,7 @@ bool handle_scripted_save_load_message(uintptr_t message, ApplicationState *stat
     return false;
 }
 
+
 void on_scripted_save_load_tree_rebuilt(RuntimeTreeNode *tree)
 {
     if(!controller.pending)
@@ -785,10 +818,11 @@ void on_scripted_save_load_tree_rebuilt(RuntimeTreeNode *tree)
     render_selection();
 }
 
+
 void on_scripted_save_load_tree_resources_destroyed(RuntimeTreeNode *tree)
 {
     if(tree != nullptr && tree == controller.tree)
         reset_controller();
 }
 
-} // namespace freegag
+}

@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+
+
 namespace freegag
 {
 
@@ -15,4 +17,4 @@ struct RuntimePcmFormat
     uint16_t bits_per_sample;
 };
 
-} // namespace freegag
+}

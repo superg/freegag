@@ -22,6 +22,8 @@
 #include "custom_codec.h"
 #include "portable_path.h"
 
+
+
 namespace flc_animation_tool
 {
 
@@ -238,10 +240,12 @@ uint16_t read_u16(const std::vector<uint8_t> &data, size_t offset)
     return static_cast<uint16_t>(data[offset] | static_cast<uint16_t>(data[offset + 1]) << 8);
 }
 
+
 int16_t read_i16(const std::vector<uint8_t> &data, size_t offset)
 {
     return static_cast<int16_t>(read_u16(data, offset));
 }
+
 
 uint32_t read_u32(const std::vector<uint8_t> &data, size_t offset)
 {
@@ -250,16 +254,19 @@ uint32_t read_u32(const std::vector<uint8_t> &data, size_t offset)
     return static_cast<uint32_t>(data[offset]) | static_cast<uint32_t>(data[offset + 1]) << 8 | static_cast<uint32_t>(data[offset + 2]) << 16 | static_cast<uint32_t>(data[offset + 3]) << 24;
 }
 
+
 int32_t read_i32(const std::vector<uint8_t> &data, size_t offset)
 {
     return static_cast<int32_t>(read_u32(data, offset));
 }
+
 
 void append_u16(std::vector<uint8_t> &data, uint16_t value)
 {
     data.push_back(static_cast<uint8_t>(value));
     data.push_back(static_cast<uint8_t>(value >> 8));
 }
+
 
 void append_u32(std::vector<uint8_t> &data, uint32_t value)
 {
@@ -269,6 +276,7 @@ void append_u32(std::vector<uint8_t> &data, uint32_t value)
     data.push_back(static_cast<uint8_t>(value >> 24));
 }
 
+
 void store_u16(std::vector<uint8_t> &data, size_t offset, uint16_t value)
 {
     if(offset > data.size() || data.size() - offset < 2)
@@ -276,6 +284,7 @@ void store_u16(std::vector<uint8_t> &data, size_t offset, uint16_t value)
     data[offset] = static_cast<uint8_t>(value);
     data[offset + 1] = static_cast<uint8_t>(value >> 8);
 }
+
 
 void store_u32(std::vector<uint8_t> &data, size_t offset, uint32_t value)
 {
@@ -287,6 +296,7 @@ void store_u32(std::vector<uint8_t> &data, size_t offset, uint32_t value)
     data[offset + 3] = static_cast<uint8_t>(value >> 24);
 }
 
+
 void repair_disabled_delta_controls(std::vector<uint8_t> &chunk)
 {
     if(chunk.size() < 14 || read_u16(chunk, 6) != 151 || read_u16(chunk, 8) != 0 || read_u16(chunk, 10) != 1 || read_u16(chunk, 12) != 0)
@@ -294,6 +304,7 @@ void repair_disabled_delta_controls(std::vector<uint8_t> &chunk)
     store_u16(chunk, 8, kDisabledDeltaLineSkip);
     store_u16(chunk, 12, kDisabledDeltaFirstPacket);
 }
+
 
 void disable_delta_controls(std::vector<uint8_t> &chunk)
 {
@@ -303,6 +314,7 @@ void disable_delta_controls(std::vector<uint8_t> &chunk)
     store_u16(chunk, 8, 0);
     store_u16(chunk, 12, 0);
 }
+
 
 std::vector<uint8_t> read_file(const std::filesystem::path &path)
 {
@@ -321,6 +333,7 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path)
     return result;
 }
 
+
 std::filesystem::path resolve_input_path(const std::filesystem::path &requested, std::string_view description)
 {
     std::filesystem::path resolved;
@@ -329,11 +342,13 @@ std::filesystem::path resolve_input_path(const std::filesystem::path &requested,
     return resolved;
 }
 
+
 bool exists_case_insensitive(const std::filesystem::path &path)
 {
     std::filesystem::path resolved;
     return freegag::resolve_existing_host_path_case_insensitive(path, &resolved);
 }
+
 
 bool ends_with_ascii_case_insensitive(std::string_view text, std::string_view suffix)
 {
@@ -341,6 +356,7 @@ bool ends_with_ascii_case_insensitive(std::string_view text, std::string_view su
         return false;
     return std::equal(suffix.rbegin(), suffix.rend(), text.rbegin(), [](unsigned char left, unsigned char right) { return std::tolower(left) == std::tolower(right); });
 }
+
 
 void validate_flat_name(std::string_view name, std::string_view description)
 {
@@ -351,6 +367,7 @@ void validate_flat_name(std::string_view name, std::string_view description)
             throw std::runtime_error("unsafe " + std::string(description) + ": " + std::string(name));
 }
 
+
 void validate_component_path(std::string_view text, std::string_view description)
 {
     if(text.empty() || text.find('\0') != std::string_view::npos)
@@ -360,6 +377,7 @@ void validate_component_path(std::string_view text, std::string_view description
     if(filename.empty() || filename == "." || filename == "..")
         throw std::runtime_error("invalid " + std::string(description) + ": " + std::string(text));
 }
+
 
 std::vector<FieldSpec> settings_fields()
 {
@@ -460,6 +478,7 @@ std::vector<FieldSpec> settings_fields()
     return result;
 }
 
+
 size_t field_width(FieldType type)
 {
     if(type == FieldType::U8)
@@ -468,6 +487,7 @@ size_t field_width(FieldType type)
         return 2;
     return 4;
 }
+
 
 std::string_view field_type_name(FieldType type)
 {
@@ -486,6 +506,7 @@ std::string_view field_type_name(FieldType type)
     }
     throw std::runtime_error("invalid settings field type");
 }
+
 
 std::vector<std::string> fixed_string_segments(const uint8_t *data, size_t size)
 {
@@ -509,6 +530,7 @@ std::vector<std::string> fixed_string_segments(const uint8_t *data, size_t size)
     return result;
 }
 
+
 void store_fixed_segments(uint8_t *destination, size_t size, const std::vector<std::string> &segments)
 {
     std::fill(destination, destination + size, 0);
@@ -529,11 +551,13 @@ void store_fixed_segments(uint8_t *destination, size_t size, const std::vector<s
     }
 }
 
+
 void require_range(size_t offset, size_t size, size_t end, std::string_view description)
 {
     if(offset > end || size > end - offset)
         throw std::runtime_error("invalid " + std::string(description) + " bounds");
 }
+
 
 Header decode_header(const std::vector<uint8_t> &data)
 {
@@ -565,6 +589,7 @@ Header decode_header(const std::vector<uint8_t> &data)
         throw std::runtime_error("FLC header contains unrecognized nonzero padding");
     return result;
 }
+
 
 Prefix decode_prefix(const std::vector<uint8_t> &data, size_t *frame_offset)
 {
@@ -637,6 +662,7 @@ Prefix decode_prefix(const std::vector<uint8_t> &data, size_t *frame_offset)
     return result;
 }
 
+
 std::optional<uint8_t> trailing_padding(const std::vector<uint8_t> &data, size_t position, size_t end, std::string_view description)
 {
     if(position == end)
@@ -645,6 +671,7 @@ std::optional<uint8_t> trailing_padding(const std::vector<uint8_t> &data, size_t
         return data[position];
     throw std::runtime_error(std::string(description) + " has unexpected trailing data");
 }
+
 
 std::optional<uint8_t> decode_palette(const std::vector<uint8_t> &data, size_t begin, size_t end, Image &image)
 {
@@ -672,6 +699,7 @@ std::optional<uint8_t> decode_palette(const std::vector<uint8_t> &data, size_t b
     }
     return trailing_padding(data, begin, end, "palette chunk");
 }
+
 
 std::optional<uint8_t> decode_byte_run(const std::vector<uint8_t> &data, size_t begin, size_t end, Image &image)
 {
@@ -709,6 +737,7 @@ std::optional<uint8_t> decode_byte_run(const std::vector<uint8_t> &data, size_t 
     }
     return trailing_padding(data, begin, end, "byte-run chunk");
 }
+
 
 std::optional<uint8_t> decode_delta(const std::vector<uint8_t> &data, size_t begin, size_t end, Image &image)
 {
@@ -776,6 +805,7 @@ std::optional<uint8_t> decode_delta(const std::vector<uint8_t> &data, size_t beg
     }
     return trailing_padding(data, begin, end, "SS2 chunk");
 }
+
 
 void decode_custom(const std::vector<uint8_t> &data, size_t begin, size_t end, Image &image, bool packet_counted, std::array<uint16_t, 8> *area)
 {
@@ -872,6 +902,7 @@ void decode_custom(const std::vector<uint8_t> &data, size_t begin, size_t end, I
         throw std::runtime_error("custom frame chunk has unexpected trailing data");
 }
 
+
 ChunkKind chunk_kind(uint16_t type)
 {
     switch(type)
@@ -903,6 +934,7 @@ ChunkKind chunk_kind(uint16_t type)
     }
 }
 
+
 std::optional<uint8_t> validate_postage_stamp(const std::vector<uint8_t> &data, size_t offset, size_t end)
 {
     require_range(offset, 18, end, "postage-stamp header");
@@ -925,8 +957,12 @@ std::optional<uint8_t> validate_postage_stamp(const std::vector<uint8_t> &data, 
     return decode_byte_run(data, offset + 18, end, stamp);
 }
 
+
 bool pcm_formats_equal(const PcmFormat &left, const PcmFormat &right);
+
+
 std::string make_bitmap_name(std::string_view component_base, size_t frame_number);
+
 
 PcmFormat decode_audio_format(const std::vector<uint8_t> &data, size_t begin, size_t end)
 {
@@ -947,6 +983,7 @@ PcmFormat decode_audio_format(const std::vector<uint8_t> &data, size_t begin, si
         throw std::runtime_error("unsupported animation PCM format");
     return result;
 }
+
 
 Animation decode_animation(const std::vector<uint8_t> &data, std::string output_name)
 {
@@ -1080,6 +1117,7 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
     return result;
 }
 
+
 std::vector<uint8_t> encode_bitmap(const Image &image)
 {
     const uint32_t stride = (static_cast<uint32_t>(image.width) + 3) & ~3u;
@@ -1121,6 +1159,7 @@ std::vector<uint8_t> encode_bitmap(const Image &image)
     return result;
 }
 
+
 Image decode_bitmap(const std::vector<uint8_t> &data, uint16_t expected_width, uint16_t expected_height)
 {
     if(data.size() < 14 + 40 + 256 * 4 || read_u16(data, 0) != 0x4d42 || read_u32(data, 14) != 40 || read_u16(data, 26) != 1 || read_u16(data, 28) != 8 || read_u32(data, 30) != 0)
@@ -1153,6 +1192,7 @@ Image decode_bitmap(const std::vector<uint8_t> &data, uint16_t expected_width, u
     return result;
 }
 
+
 std::vector<uint8_t> encode_wave(const PcmFormat &format, const std::vector<uint8_t> &pcm)
 {
     if(format.length_marker != 16 && format.length_marker != 18)
@@ -1181,6 +1221,7 @@ std::vector<uint8_t> encode_wave(const PcmFormat &format, const std::vector<uint
         result.push_back(0);
     return result;
 }
+
 
 std::pair<PcmFormat, std::vector<uint8_t>> decode_wave(const std::vector<uint8_t> &data)
 {
@@ -1216,6 +1257,7 @@ std::pair<PcmFormat, std::vector<uint8_t>> decode_wave(const std::vector<uint8_t
         throw std::runtime_error("WAV PCM data is truncated or misaligned");
     return { format, std::vector<uint8_t>(data.begin() + static_cast<std::ptrdiff_t>(pcm_begin), data.begin() + static_cast<std::ptrdiff_t>(pcm_end)) };
 }
+
 
 std::vector<uint8_t> encode_prefix(const Prefix &prefix)
 {
@@ -1282,6 +1324,7 @@ std::vector<uint8_t> encode_prefix(const Prefix &prefix)
     return result;
 }
 
+
 void append_chunk_header(std::vector<uint8_t> &chunk, uint16_t type)
 {
     chunk.resize(6);
@@ -1326,6 +1369,7 @@ void finish_even_chunk(std::vector<uint8_t> &chunk)
         throw std::runtime_error("FLC chunk is too large");
     store_u32(chunk, 0, static_cast<uint32_t>(chunk.size()));
 }
+
 
 void encode_brun_line(const uint8_t *source, uint32_t count, std::vector<uint8_t> &output)
 {
@@ -1379,6 +1423,7 @@ void encode_brun_line(const uint8_t *source, uint32_t count, std::vector<uint8_t
     output[operation_position] = static_cast<uint8_t>(operation_count);
 }
 
+
 std::vector<uint8_t> encode_byte_run(const Image &image, bool *overflow = nullptr)
 {
     if(overflow != nullptr)
@@ -1401,6 +1446,7 @@ std::vector<uint8_t> encode_byte_run(const Image &image, bool *overflow = nullpt
     finish_even_chunk(result);
     return result;
 }
+
 
 std::vector<uint8_t> encode_palette(const Image *previous, const Image &current)
 {
@@ -1454,10 +1500,12 @@ std::vector<uint8_t> encode_palette(const Image *previous, const Image &current)
     return result;
 }
 
+
 uint16_t line_word(const uint8_t *line, size_t index)
 {
     return static_cast<uint16_t>(line[index * 2] | static_cast<uint16_t>(line[index * 2 + 1]) << 8);
 }
+
 
 void append_word(std::vector<uint8_t> &output, uint16_t value)
 {
@@ -1494,6 +1542,7 @@ struct Ss2LineEncoder
             skips = 0;
         }
     }
+
 
     void save_run(int skips, uint16_t value, int count)
     {
@@ -1722,6 +1771,7 @@ finish:
     return encoder.operation_count;
 }
 
+
 std::vector<uint8_t> encode_delta(const Image &previous, const Image &current, bool *overflow = nullptr)
 {
     if(overflow != nullptr)
@@ -1802,6 +1852,7 @@ std::vector<uint8_t> encode_delta(const Image &previous, const Image &current, b
     return result;
 }
 
+
 std::vector<uint8_t> encode_copy(const Image &image)
 {
     std::vector<uint8_t> result;
@@ -1812,6 +1863,7 @@ std::vector<uint8_t> encode_copy(const Image &image)
     store_u32(result, 0, static_cast<uint32_t>(image.pixels.size() + 4));
     return result;
 }
+
 
 std::pair<uint16_t, uint16_t> postage_dimensions(uint16_t width, uint16_t height)
 {
@@ -1828,6 +1880,7 @@ std::pair<uint16_t, uint16_t> postage_dimensions(uint16_t width, uint16_t height
     }
     return { static_cast<uint16_t>(std::max<uint32_t>(1, stamp_width)), static_cast<uint16_t>(std::max<uint32_t>(1, stamp_height)) };
 }
+
 
 std::vector<uint8_t> encode_postage(const Image &image)
 {
@@ -1906,6 +1959,7 @@ std::vector<uint8_t> encode_postage(const Image &image)
     return result;
 }
 
+
 std::vector<uint8_t> audio_format_chunk(const PcmFormat &format)
 {
     std::vector<uint8_t> result;
@@ -1922,6 +1976,7 @@ std::vector<uint8_t> audio_format_chunk(const PcmFormat &format)
     return result;
 }
 
+
 std::vector<uint8_t> audio_data_chunk(uint16_t type, const std::vector<uint8_t> &audio, size_t offset, uint32_t size)
 {
     if(offset > audio.size() || size > audio.size() - offset)
@@ -1932,6 +1987,7 @@ std::vector<uint8_t> audio_data_chunk(uint16_t type, const std::vector<uint8_t> 
     store_u32(result, 0, static_cast<uint32_t>(result.size()));
     return result;
 }
+
 
 std::optional<uint8_t> inspect_generated_padding(ChunkKind kind, const std::vector<uint8_t> &chunk, const Image &previous, const Image &current)
 {
@@ -1954,15 +2010,18 @@ std::optional<uint8_t> inspect_generated_padding(ChunkKind kind, const std::vect
     }
 }
 
+
 bool images_equal_pixels(const Image &left, const Image &right)
 {
     return left.width == right.width && left.height == right.height && left.pixels == right.pixels;
 }
 
+
 bool images_equal_palette(const Image &left, const Image &right)
 {
     return left.palette == right.palette;
 }
+
 
 std::array<uint8_t, 256> canonical_palette_indices(const Image &image)
 {
@@ -1979,6 +2038,7 @@ std::array<uint8_t, 256> canonical_palette_indices(const Image &image)
     }
     return indices;
 }
+
 
 void restore_authoring_palette_indices(Animation &animation, const std::vector<uint8_t> &source)
 {
@@ -2107,16 +2167,19 @@ void restore_authoring_palette_indices(Animation &animation, const std::vector<u
     }
 }
 
+
 bool images_equal(const Image &left, const Image &right)
 {
     return images_equal_pixels(left, right) && images_equal_palette(left, right);
 }
+
 
 bool is_encoded_image_chunk(ChunkKind kind)
 {
     return kind == ChunkKind::Palette || kind == ChunkKind::ByteRun || kind == ChunkKind::Delta || kind == ChunkKind::Copy || kind == ChunkKind::Custom || kind == ChunkKind::CountedCustom
         || kind == ChunkKind::DisabledData;
 }
+
 
 std::vector<uint32_t> encoded_frame_numbers(const Animation &animation)
 {
@@ -2126,6 +2189,7 @@ std::vector<uint32_t> encoded_frame_numbers(const Animation &animation)
             result.push_back(static_cast<uint32_t>(frame_index + 1));
     return result;
 }
+
 
 std::vector<bool> encoded_frame_mask(const Animation &animation, const std::vector<uint32_t> &frame_numbers)
 {
@@ -2140,6 +2204,7 @@ std::vector<bool> encoded_frame_mask(const Animation &animation, const std::vect
         throw std::runtime_error("the first physical frame must contain encoded image data");
     return result;
 }
+
 
 size_t assign_bitmap_names(Animation &animation, std::string_view component_base, const std::vector<uint32_t> &frame_numbers)
 {
@@ -2157,6 +2222,7 @@ size_t assign_bitmap_names(Animation &animation, std::string_view component_base
     }
     return component_count;
 }
+
 
 void copy_bitmap_component_images(Animation &destination, const Animation &source, const std::vector<uint32_t> &frame_numbers)
 {
@@ -2180,6 +2246,7 @@ void copy_bitmap_component_images(Animation &destination, const Animation &sourc
     }
 }
 
+
 uint32_t default_audio_block_size(const PcmFormat &format)
 {
     uint64_t block_size = static_cast<uint64_t>(format.channels) * (format.bits_per_sample / 8) * 32000;
@@ -2198,6 +2265,7 @@ uint32_t default_audio_block_size(const PcmFormat &format)
         throw std::runtime_error("derived audio block size is outside the FLC format range");
     return static_cast<uint32_t>(block_size);
 }
+
 
 void derive_audio_chunks(Animation &animation, uint32_t block_size)
 {
@@ -2247,6 +2315,7 @@ void derive_audio_chunks(Animation &animation, uint32_t block_size)
         throw std::runtime_error("WAV data is too long for the animation's derived audio block schedule");
 }
 
+
 void derive_audio_chunks(Animation &animation)
 {
     if(!animation.audio_format)
@@ -2256,6 +2325,7 @@ void derive_audio_chunks(Animation &animation)
     }
     derive_audio_chunks(animation, animation.audio_block_size_override.value_or(default_audio_block_size(*animation.audio_format)));
 }
+
 
 bool audio_schedules_equal(const Animation &left, const Animation &right)
 {
@@ -2279,6 +2349,7 @@ bool audio_schedules_equal(const Animation &left, const Animation &right)
     return true;
 }
 
+
 std::optional<uint32_t> analyze_audio_block_size(const Animation &animation)
 {
     if(!animation.audio_format)
@@ -2301,6 +2372,7 @@ std::optional<uint32_t> analyze_audio_block_size(const Animation &animation)
         throw std::runtime_error("audio schedule cannot be represented by the P256MOVI timing model");
     return exceptional_size;
 }
+
 
 void derive_standard_visual_chunks(Animation &animation)
 {
@@ -2342,6 +2414,7 @@ void derive_standard_visual_chunks(Animation &animation)
         previous = frame.image;
     }
 }
+
 
 std::array<uint16_t, 8> custom_compression_area(const Image &image, const std::vector<uint8_t> &standard)
 {
@@ -2397,6 +2470,7 @@ std::array<uint16_t, 8> custom_compression_area(const Image &image, const std::v
     return area;
 }
 
+
 std::vector<uint8_t> encode_custom(const Image &previous, const Frame &frame, bool counted)
 {
     const auto &area = frame.custom_area;
@@ -2430,6 +2504,7 @@ std::vector<uint8_t> encode_custom(const Image &previous, const Frame &frame, bo
     store_u32(result, 0, static_cast<uint32_t>(result.size()));
     return result;
 }
+
 
 void derive_custom_visual_chunks(Animation &animation)
 {
@@ -2499,6 +2574,7 @@ void derive_custom_visual_chunks(Animation &animation)
         throw std::runtime_error("custom encoding override refers to a frame without a pixel update");
 }
 
+
 void apply_encoding_metadata(Animation &animation)
 {
     derive_standard_visual_chunks(animation);
@@ -2553,6 +2629,7 @@ void apply_encoding_metadata(Animation &animation)
             frame.mode = frame_index + 1 == animation.frames.size() ? FrameMode::Ring : (frame.chunks.empty() ? FrameMode::Empty : FrameMode::Normal);
     }
 }
+
 
 std::vector<uint8_t> encode_animation(const Animation &animation)
 {
@@ -2724,6 +2801,7 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
     return result;
 }
 
+
 std::string_view chunk_kind_name(ChunkKind kind)
 {
     switch(kind)
@@ -2758,6 +2836,7 @@ std::string_view chunk_kind_name(ChunkKind kind)
     throw std::runtime_error("invalid chunk kind");
 }
 
+
 ChunkKind parse_chunk_kind(std::string_view name)
 {
     for(ChunkKind kind : { ChunkKind::Postage, ChunkKind::Palette, ChunkKind::ByteRun, ChunkKind::Delta, ChunkKind::Copy, ChunkKind::Custom, ChunkKind::CountedCustom, ChunkKind::AudioFormat,
@@ -2766,6 +2845,7 @@ ChunkKind parse_chunk_kind(std::string_view name)
             return kind;
     throw std::runtime_error("invalid frame chunk class: " + std::string(name));
 }
+
 
 int64_t field_value(const std::array<uint8_t, 866> &data, const FieldSpec &field, size_t index)
 {
@@ -2781,6 +2861,7 @@ int64_t field_value(const std::array<uint8_t, 866> &data, const FieldSpec &field
         return static_cast<int32_t>(value);
     return value;
 }
+
 
 void store_field_value(std::array<uint8_t, 866> &data, const FieldSpec &field, size_t index, int64_t value)
 {
@@ -2805,10 +2886,12 @@ void store_field_value(std::array<uint8_t, 866> &data, const FieldSpec &field, s
     }
 }
 
+
 void write_quoted(std::ostream &stream, std::string_view value)
 {
     stream << std::quoted(std::string(value));
 }
+
 
 std::optional<ChunkKind> video_kind(const Frame &frame)
 {
@@ -2823,6 +2906,7 @@ std::optional<ChunkKind> video_kind(const Frame &frame)
     }
     return result;
 }
+
 
 EncodingMetadata analyze_encoding(const Animation &animation)
 {
@@ -2903,6 +2987,7 @@ EncodingMetadata analyze_encoding(const Animation &animation)
     }
     return result;
 }
+
 
 std::string encode_manifest(const Animation &animation)
 {
@@ -3001,6 +3086,7 @@ std::string encode_manifest(const Animation &animation)
     return output.str();
 }
 
+
 std::vector<std::string> tokenize(std::string_view line, uint32_t line_number)
 {
     std::istringstream input{ std::string(line) };
@@ -3012,6 +3098,7 @@ std::vector<std::string> tokenize(std::string_view line, uint32_t line_number)
         throw std::runtime_error("malformed quoting on manifest line " + std::to_string(line_number));
     return result;
 }
+
 
 template<typename T>
 T parse_integer(std::string_view text, uint32_t line_number)
@@ -3025,6 +3112,7 @@ T parse_integer(std::string_view text, uint32_t line_number)
     return static_cast<T>(signed_value);
 }
 
+
 uint32_t parse_u32(std::string_view text, uint32_t line_number)
 {
     uint32_t value = 0;
@@ -3035,6 +3123,7 @@ uint32_t parse_u32(std::string_view text, uint32_t line_number)
         throw std::runtime_error("invalid unsigned integer on manifest line " + std::to_string(line_number));
     return value;
 }
+
 
 Animation decode_manifest(const std::string &text, std::string output_name)
 {
@@ -3423,6 +3512,7 @@ Animation decode_manifest(const std::string &text, std::string output_name)
     return result;
 }
 
+
 void write_new_file(const std::filesystem::path &destination, const std::vector<uint8_t> &data)
 {
     if(exists_case_insensitive(destination))
@@ -3462,10 +3552,12 @@ void write_new_file(const std::filesystem::path &destination, const std::vector<
     }
 }
 
+
 void write_new_file(const std::filesystem::path &destination, const std::string &data)
 {
     write_new_file(destination, std::vector<uint8_t>(data.begin(), data.end()));
 }
+
 
 bool supported_extension(const std::filesystem::path &path)
 {
@@ -3474,12 +3566,14 @@ bool supported_extension(const std::filesystem::path &path)
     return extension == ".flc" || extension == ".flz" || extension == ".mov" || extension == ".mvz" || extension == ".rmv";
 }
 
+
 std::string make_bitmap_name(std::string_view component_base, size_t frame_number)
 {
     std::ostringstream output;
     output << component_base << '.' << std::setfill('0') << std::setw(kFrameNumberWidth) << frame_number << ".BMP";
     return output.str();
 }
+
 
 std::filesystem::path resolve_manifest_component_path(const std::filesystem::path &manifest_directory, std::string_view configured_path)
 {
@@ -3537,12 +3631,14 @@ void extract_animation(const std::filesystem::path &requested)
     write_new_file(animation.output_name + ".manifest", manifest_text);
 }
 
+
 bool pcm_formats_equal(const PcmFormat &left, const PcmFormat &right)
 {
     return left.format_tag == right.format_tag && left.channels == right.channels && left.samples_per_second == right.samples_per_second
         && left.average_bytes_per_second == right.average_bytes_per_second && left.block_alignment == right.block_alignment && left.bits_per_sample == right.bits_per_sample
         && left.length_marker == right.length_marker;
 }
+
 
 void build_animation(const std::filesystem::path &requested)
 {
@@ -3612,6 +3708,7 @@ void build_animation(const std::filesystem::path &requested)
     write_new_file(animation.output_name, output);
 }
 
+
 void verify_animation(const std::filesystem::path &requested)
 {
     const std::filesystem::path source = resolve_input_path(requested, "animation");
@@ -3641,11 +3738,13 @@ void verify_animation(const std::filesystem::path &requested)
     }
 }
 
+
 void require_test(bool condition, std::string_view description)
 {
     if(!condition)
         throw std::runtime_error("self-test failed: " + std::string(description));
 }
+
 
 void run_self_tests()
 {
@@ -3960,6 +4059,7 @@ void run_self_tests()
     }
     require_test(unsafe_rejected, "unsafe component path rejection");
 }
+
 
 int run(int argc, char **argv)
 {

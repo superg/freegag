@@ -5,8 +5,11 @@
 #include <cstdint>
 #include <string>
 
+
+
 namespace freegag
 {
+
 enum class RuntimeInputType
 {
     POINTER_MOVE,
@@ -55,4 +58,4 @@ struct RuntimeQueuedInput
 inline constexpr size_t runtime_input_text_capacity = 0x20;
 using RuntimeInputText = std::array<char, runtime_input_text_capacity>;
 
-} // namespace freegag
+}

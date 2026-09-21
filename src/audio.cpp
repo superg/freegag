@@ -13,9 +13,10 @@
 #include <vector>
 #include "runtime_clock.h"
 
+
+
 namespace freegag
 {
-
 
 constexpr uint32_t runtime_sound_slot_count = 1024;
 constexpr auto runtime_sound_control_interval = std::chrono::milliseconds(5);
@@ -79,6 +80,7 @@ std::shared_ptr<RuntimeSoundSlot> find_runtime_sound_slot(uint32_t handle)
     return runtime_sound_slots[handle];
 }
 
+
 std::vector<std::shared_ptr<RuntimeSoundSlot>> snapshot_runtime_sound_slots()
 {
     std::vector<std::shared_ptr<RuntimeSoundSlot>> slots;
@@ -88,6 +90,7 @@ std::vector<std::shared_ptr<RuntimeSoundSlot>> snapshot_runtime_sound_slots()
             slots.push_back(runtime_sound_slots[handle]);
     return slots;
 }
+
 
 bool validate_runtime_pcm_format(const RuntimePcmFormat *format)
 {
@@ -99,6 +102,7 @@ bool validate_runtime_pcm_format(const RuntimePcmFormat *format)
     return true;
 }
 
+
 SDL_AudioSpec make_runtime_sound_input_spec(const RuntimePcmFormat &format)
 {
     SDL_AudioSpec specification{};
@@ -108,15 +112,18 @@ SDL_AudioSpec make_runtime_sound_input_spec(const RuntimePcmFormat &format)
     return specification;
 }
 
+
 bool runtime_sound_slot_should_advance(const RuntimeSoundSlot &slot)
 {
     return slot.control_state == 0 || ((slot.transition_flags & 2) != 0 && slot.gain > 0.0f);
 }
 
+
 uint32_t runtime_sound_schedule_block_size(const RuntimeSoundSlot &slot)
 {
     return slot.format.block_alignment * (slot.format.samples_per_second / 11000) * 0x800;
 }
+
 
 void complete_runtime_sound_segment(RuntimeSoundSlot &slot, uint32_t marker)
 {
@@ -134,6 +141,7 @@ void complete_runtime_sound_segment(RuntimeSoundSlot &slot, uint32_t marker)
     slot.control_state = 1;
     slot.playback_marker = marker;
 }
+
 
 void consume_runtime_sound_bytes(RuntimeSoundSlot &slot, size_t requested_bytes, uint32_t marker)
 {
@@ -170,6 +178,7 @@ void consume_runtime_sound_bytes(RuntimeSoundSlot &slot, size_t requested_bytes,
     }
 }
 
+
 void SDLCALL provide_runtime_sound_data(void *userdata, SDL_AudioStream *stream, int additional_amount, int)
 {
     auto *slot = static_cast<RuntimeSoundSlot *>(userdata);
@@ -197,11 +206,13 @@ void SDLCALL provide_runtime_sound_data(void *userdata, SDL_AudioStream *stream,
     }
 }
 
+
 void apply_runtime_sound_device_gain_locked()
 {
     if(runtime_sound_device != 0)
         SDL_SetAudioDeviceGain(runtime_sound_device, runtime_sound_muted || runtime_sound_output_suppressed ? 0.0f : 1.0f);
 }
+
 
 void synchronize_runtime_sound_slot_binding_locked(const std::shared_ptr<RuntimeSoundSlot> &slot)
 {
@@ -242,6 +253,7 @@ void synchronize_runtime_sound_slot_binding_locked(const std::shared_ptr<Runtime
     }
 }
 
+
 SDL_AudioStream *begin_runtime_sound_slot_transition_locked(const std::shared_ptr<RuntimeSoundSlot> &slot)
 {
     SDL_AudioStream *stream = nullptr;
@@ -267,7 +279,9 @@ SDL_AudioStream *begin_runtime_sound_slot_transition_locked(const std::shared_pt
     return stream;
 }
 
+
 void ensure_runtime_sound_slot_stream_locked(const std::shared_ptr<RuntimeSoundSlot> &slot);
+
 
 void end_runtime_sound_slot_transition_locked(const std::shared_ptr<RuntimeSoundSlot> &slot)
 {
@@ -281,6 +295,7 @@ void end_runtime_sound_slot_transition_locked(const std::shared_ptr<RuntimeSound
     ensure_runtime_sound_slot_stream_locked(slot);
     synchronize_runtime_sound_slot_binding_locked(slot);
 }
+
 
 void ensure_runtime_sound_slot_stream_locked(const std::shared_ptr<RuntimeSoundSlot> &slot)
 {
@@ -321,6 +336,7 @@ void ensure_runtime_sound_slot_stream_locked(const std::shared_ptr<RuntimeSoundS
     synchronize_runtime_sound_slot_binding_locked(slot);
 }
 
+
 bool open_runtime_sound_device_locked()
 {
     if(runtime_sound_output_closed || !runtime_sound_sdl_initialized)
@@ -358,6 +374,7 @@ bool open_runtime_sound_device_locked()
     return true;
 }
 
+
 void close_runtime_sound_device_locked()
 {
     if(runtime_sound_device == 0)
@@ -382,6 +399,7 @@ void close_runtime_sound_device_locked()
     SDL_CloseAudioDevice(runtime_sound_device);
     runtime_sound_device = 0;
 }
+
 
 void update_runtime_sound_fade(RuntimeSoundSlot &slot, std::chrono::steady_clock::time_point current_time, bool &gain_changed, bool &binding_changed)
 {
@@ -412,6 +430,7 @@ void update_runtime_sound_fade(RuntimeSoundSlot &slot, std::chrono::steady_clock
     gain_changed = true;
 }
 
+
 void advance_silent_runtime_sound_slot(RuntimeSoundSlot &slot, std::chrono::steady_clock::time_point current_time)
 {
     const uint64_t elapsed_nanoseconds = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(current_time - slot.silent_update_time).count());
@@ -425,6 +444,7 @@ void advance_silent_runtime_sound_slot(RuntimeSoundSlot &slot, std::chrono::stea
     if(aligned_bytes != 0)
         consume_runtime_sound_bytes(slot, static_cast<size_t>(aligned_bytes), runtime_milliseconds());
 }
+
 
 void remove_failed_runtime_sound_stream(const std::shared_ptr<RuntimeSoundSlot> &slot)
 {
@@ -449,6 +469,7 @@ void remove_failed_runtime_sound_stream(const std::shared_ptr<RuntimeSoundSlot> 
         }
     }
 }
+
 
 void run_runtime_sound_control(std::stop_token stop_token)
 {
@@ -508,12 +529,14 @@ void run_runtime_sound_control(std::stop_token stop_token)
     }
 }
 
+
 void synchronize_runtime_sound_slot_transport(const std::shared_ptr<RuntimeSoundSlot> &slot)
 {
     std::lock_guard lifecycle_lock(runtime_sound_lifecycle_mutex);
     ensure_runtime_sound_slot_stream_locked(slot);
     synchronize_runtime_sound_slot_binding_locked(slot);
 }
+
 
 void replace_runtime_sound_segments(const std::shared_ptr<RuntimeSoundSlot> &slot, const uint8_t *data, uint32_t size)
 {
@@ -531,6 +554,7 @@ void replace_runtime_sound_segments(const std::shared_ptr<RuntimeSoundSlot> &slo
         SDL_ClearAudioStream(stream);
     end_runtime_sound_slot_transition_locked(slot);
 }
+
 
 void schedule_runtime_sound_fade(RuntimeSoundSlot &slot, float target_gain, int32_t duration_ms)
 {
@@ -572,6 +596,7 @@ void destroy_runtime_sound_handle(uint32_t handle)
         runtime_sound_slots[handle].reset();
 }
 
+
 uint32_t create_runtime_sound_handle(const RuntimePcmFormat *source_format)
 {
     if(!runtime_sound_enabled || !validate_runtime_pcm_format(source_format))
@@ -596,6 +621,7 @@ uint32_t create_runtime_sound_handle(const RuntimePcmFormat *source_format)
     return handle;
 }
 
+
 uint32_t queue_runtime_sound_data(uint32_t handle, const void *data, uint32_t size, int32_t replace)
 {
     if(!runtime_sound_enabled)
@@ -618,6 +644,7 @@ uint32_t queue_runtime_sound_data(uint32_t handle, const void *data, uint32_t si
     runtime_sound_worker_condition.notify_all();
     return 1;
 }
+
 
 uint32_t pause_runtime_sound(uint32_t handle, int32_t reset_timing)
 {
@@ -644,6 +671,7 @@ uint32_t pause_runtime_sound(uint32_t handle, int32_t reset_timing)
     return 1;
 }
 
+
 uint32_t resume_runtime_sound(uint32_t handle, int32_t reset_timing)
 {
     if(!runtime_sound_enabled)
@@ -669,6 +697,7 @@ uint32_t resume_runtime_sound(uint32_t handle, int32_t reset_timing)
     return 1;
 }
 
+
 void set_runtime_sound_loop_value(uint32_t handle, uint32_t value)
 {
     const std::shared_ptr<RuntimeSoundSlot> slot = find_runtime_sound_slot(handle);
@@ -679,6 +708,7 @@ void set_runtime_sound_loop_value(uint32_t handle, uint32_t value)
         slot->loop_remaining = value;
     }
 }
+
 
 uint32_t query_runtime_sound_status(uint32_t handle, RuntimeSoundStatus *status)
 {
@@ -698,6 +728,7 @@ uint32_t query_runtime_sound_status(uint32_t handle, RuntimeSoundStatus *status)
     return 1;
 }
 
+
 uint32_t set_runtime_sound_playback_marker(uint32_t handle, uint32_t marker)
 {
     const std::shared_ptr<RuntimeSoundSlot> slot = find_runtime_sound_slot(handle);
@@ -708,6 +739,7 @@ uint32_t set_runtime_sound_playback_marker(uint32_t handle, uint32_t marker)
     return 1;
 }
 
+
 uint32_t set_runtime_sound_schedule_marker(uint32_t handle, uint32_t marker)
 {
     const std::shared_ptr<RuntimeSoundSlot> slot = find_runtime_sound_slot(handle);
@@ -717,6 +749,7 @@ uint32_t set_runtime_sound_schedule_marker(uint32_t handle, uint32_t marker)
     slot->schedule_marker = marker;
     return 1;
 }
+
 
 uint32_t restart_runtime_sound_data(uint32_t handle)
 {
@@ -747,6 +780,7 @@ uint32_t restart_runtime_sound_data(uint32_t handle)
     return 1;
 }
 
+
 uint32_t fade_out_runtime_sound(uint32_t handle, int32_t duration_ms, int32_t reset_timing)
 {
     if(!runtime_sound_enabled)
@@ -771,6 +805,7 @@ uint32_t fade_out_runtime_sound(uint32_t handle, int32_t duration_ms, int32_t re
     runtime_sound_worker_condition.notify_all();
     return 1;
 }
+
 
 uint32_t fade_in_runtime_sound(uint32_t handle, int32_t duration_ms, int32_t reset_timing)
 {
@@ -797,6 +832,7 @@ uint32_t fade_in_runtime_sound(uint32_t handle, int32_t duration_ms, int32_t res
     return 1;
 }
 
+
 uint32_t set_runtime_sound_volume(uint32_t handle, uint8_t volume)
 {
     if(!runtime_sound_enabled)
@@ -821,6 +857,7 @@ uint32_t set_runtime_sound_volume(uint32_t handle, uint8_t volume)
         SDL_SetAudioStreamGain(stream, gain);
     return 1;
 }
+
 
 uint32_t shutdown_runtime_sound()
 {
@@ -858,12 +895,14 @@ uint32_t shutdown_runtime_sound()
     return 1;
 }
 
+
 void toggle_runtime_sound_state()
 {
     std::lock_guard lifecycle_lock(runtime_sound_lifecycle_mutex);
     runtime_sound_muted = !runtime_sound_muted;
     apply_runtime_sound_device_gain_locked();
 }
+
 
 uint32_t pause_runtime_sound_output(int32_t close_output)
 {
@@ -883,6 +922,7 @@ uint32_t pause_runtime_sound_output(int32_t close_output)
     return 1;
 }
 
+
 uint32_t resume_runtime_sound_output()
 {
     if(!runtime_sound_enabled)
@@ -895,6 +935,7 @@ uint32_t resume_runtime_sound_output()
     runtime_sound_worker_condition.notify_all();
     return 1;
 }
+
 
 void initialize_runtime_sound()
 {
@@ -912,4 +953,4 @@ void initialize_runtime_sound()
     runtime_sound_control_thread = std::jthread(run_runtime_sound_control);
 }
 
-} // namespace freegag
+}

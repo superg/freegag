@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <vector>
 
+
+
 namespace flc_animation_tool::custom_codec
 {
 
@@ -84,6 +86,7 @@ inline std::vector<Match> find_matches(std::span<const uint8_t> pixels, uint32_t
     }
     return matches;
 }
+
 
 inline std::vector<uint8_t> encode_lines(std::span<const uint8_t> pixels, uint32_t width, std::span<const uint8_t> previous = {})
 {

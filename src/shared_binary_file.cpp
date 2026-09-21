@@ -2,8 +2,11 @@
 #include <limits>
 #include "portable_path.h"
 
+
+
 namespace freegag
 {
+
 SharedBinaryFile::SharedBinaryFile(const char *path)
 {
     std::filesystem::path resolved_path;
@@ -19,15 +22,18 @@ SharedBinaryFile::SharedBinaryFile(const char *path)
     stream_.seekg(0, std::ios::beg);
 }
 
+
 bool SharedBinaryFile::is_open() const
 {
     return stream_.is_open();
 }
 
+
 uint32_t SharedBinaryFile::size() const
 {
     return size_;
 }
+
 
 uint32_t SharedBinaryFile::read_at(uint32_t offset, void *destination, uint32_t size)
 {
@@ -39,4 +45,5 @@ uint32_t SharedBinaryFile::read_at(uint32_t offset, void *destination, uint32_t 
     stream_.read(static_cast<char *>(destination), static_cast<std::streamsize>(size));
     return static_cast<uint32_t>(stream_.gcount());
 }
-} // namespace freegag
+
+}

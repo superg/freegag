@@ -1,5 +1,7 @@
 #include "match_animation.h"
 
+
+
 namespace xtet
 {
 
@@ -46,10 +48,12 @@ void transform_vector(int8_t orientation, int source_x, int source_y, int &x, in
     }
 }
 
+
 void expand_component(int &value)
 {
     value += value < 0 ? -1 : 1;
 }
+
 
 void select_resource(int8_t orientation, bool man, MatchAnimationParticipant &participant)
 {
@@ -112,4 +116,4 @@ bool build_match_animation_plan(const FallingFigurine &first, const FallingFigur
     return true;
 }
 
-} // namespace xtet
+}

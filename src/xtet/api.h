@@ -4,6 +4,8 @@
 #include "../portable_types.h"
 #include "../runtime_input.h"
 
+
+
 namespace xtet
 {
 
@@ -43,10 +45,20 @@ struct GameHostServices
 };
 
 void initialize_game(GameHostContext *host_context, const GameHostServices &services, const char *sfs_name);
+
+
 void set_host_event_callback(HostEventCallback callback);
+
+
 void set_input_drain_callback(InputDrainCallback callback);
+
+
 uint32_t dispatch_game_input(const freegag::RuntimeInputEvent &event);
+
+
 void execute_game_command(uint32_t command);
+
+
 void shutdown_game();
 
-} // namespace xtet
+}

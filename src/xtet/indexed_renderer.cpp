@@ -4,6 +4,8 @@
 #include <limits>
 #include "figurine_geometry.h"
 
+
+
 namespace xtet
 {
 
@@ -12,11 +14,13 @@ bool framebuffer_valid(XrgbFramebuffer framebuffer)
     return framebuffer.pixels && framebuffer.width != 0 && framebuffer.height != 0 && framebuffer.stride >= framebuffer.width;
 }
 
+
 uint32_t xrgb_pixel(uint8_t index, const std::array<PaletteColor, 256> &palette)
 {
     const PaletteColor color = palette[index];
     return (index == 0 ? 0u : 0xff000000u) | static_cast<uint32_t>(color.red) << 16 | static_cast<uint32_t>(color.green) << 8 | color.blue;
 }
+
 
 uint32_t rli_pixel(uint8_t index, const RliFrameRecord &frame, XrgbFramebuffer destination)
 {
@@ -24,6 +28,7 @@ uint32_t rli_pixel(uint8_t index, const RliFrameRecord &frame, XrgbFramebuffer d
         return xrgb_pixel(index, frame.palette);
     return destination.palette != nullptr ? xrgb_pixel(index, *destination.palette) : 0;
 }
+
 
 bool find_gameplay_origin(const SceneDescription &scene, int32_t &x, int32_t &y)
 {
@@ -35,6 +40,7 @@ bool find_gameplay_origin(const SceneDescription &scene, int32_t &x, int32_t &y)
     return true;
 }
 
+
 bool find_gameplay_viewport(const SceneDescription &scene, const std::map<std::string, IndexedBitmap> &bitmaps, FigurineRenderRegion &viewport)
 {
     int32_t x = 0;
@@ -45,6 +51,7 @@ bool find_gameplay_viewport(const SceneDescription &scene, const std::map<std::s
     viewport = { x, y, face->second.width, face->second.height };
     return viewport.width != 0 && viewport.height != 0;
 }
+
 
 bool blit_transparent_clipped(const IndexedBitmap &source, XrgbFramebuffer destination, int32_t x, int32_t y, bool flip_x, bool flip_y, const FigurineRenderRegion &clip)
 {
@@ -73,6 +80,7 @@ bool blit_transparent_clipped(const IndexedBitmap &source, XrgbFramebuffer desti
     }
     return true;
 }
+
 
 bool render_node(const SceneNode &node, const std::map<std::string, IndexedBitmap> &bitmaps, XrgbFramebuffer framebuffer, int32_t parent_x, int32_t parent_y)
 {
@@ -130,6 +138,7 @@ bool blit_opaque(const IndexedBitmap &source, XrgbFramebuffer destination, int32
     return true;
 }
 
+
 bool blit_transparent(const IndexedBitmap &source, XrgbFramebuffer destination, int32_t x, int32_t y, bool flip_x, bool flip_y)
 {
     if(!framebuffer_valid(destination) || source.width == 0 || source.height == 0 || source.pixels.size() != (size_t)source.width * source.height)
@@ -160,6 +169,7 @@ bool blit_transparent(const IndexedBitmap &source, XrgbFramebuffer destination, 
     return true;
 }
 
+
 bool blit_rli_frame_canvas(const RliFrameRecord &frame, uint32_t canvas_width, uint32_t canvas_height, XrgbFramebuffer destination, int32_t x, int32_t y, bool flip_x, bool flip_y)
 {
     const int32_t frame_width = frame.right - frame.left + 1;
@@ -186,6 +196,7 @@ bool blit_rli_frame_canvas(const RliFrameRecord &frame, uint32_t canvas_width, u
         }
     return true;
 }
+
 
 bool render_score(uint32_t score, const IndexedBitmap &digit_atlas, XrgbFramebuffer destination)
 {
@@ -222,6 +233,7 @@ bool render_score(uint32_t score, const IndexedBitmap &digit_atlas, XrgbFramebuf
     return true;
 }
 
+
 bool render_initial_scene(const SceneDescription &scene, const std::map<std::string, IndexedBitmap> &bitmaps, XrgbFramebuffer framebuffer)
 {
     if(!framebuffer_valid(framebuffer) || framebuffer.palette == nullptr)
@@ -229,6 +241,7 @@ bool render_initial_scene(const SceneDescription &scene, const std::map<std::str
     const std::vector<const SceneNode *> homes = find_scene_links(scene, "home_scr");
     return homes.size() == 1 && render_node(*homes[0], bitmaps, framebuffer, 0, 0);
 }
+
 
 int hit_test_sprite_collection(const SceneNode &collection, const std::map<std::string, IndexedBitmap> &bitmaps, int32_t x, int32_t y)
 {
@@ -251,6 +264,7 @@ int hit_test_sprite_collection(const SceneNode &collection, const std::map<std::
     }
     return -1;
 }
+
 
 bool render_figurine_sprite(const FigurineSpriteSelection &selection, const SceneDescription &scene, const std::map<std::string, IndexedBitmap> &bitmaps, XrgbFramebuffer framebuffer,
     FigurineRenderRegion &region)
@@ -286,6 +300,7 @@ bool render_figurine_sprite(const FigurineSpriteSelection &selection, const Scen
     return true;
 }
 
+
 bool collect_figurine_board_regions(const FallingFigurine &figurine, uint32_t framebuffer_width, uint32_t framebuffer_height, std::vector<FigurineRenderRegion> &regions, int32_t origin_x,
     int32_t origin_y)
 {
@@ -314,6 +329,7 @@ bool collect_figurine_board_regions(const FallingFigurine &figurine, uint32_t fr
     return true;
 }
 
+
 bool fill_figurine_board_regions(const FallingFigurine &figurine, XrgbFramebuffer framebuffer, uint8_t fill_index, int32_t origin_x, int32_t origin_y)
 {
     if(!framebuffer_valid(framebuffer) || framebuffer.palette == nullptr)
@@ -326,6 +342,7 @@ bool fill_figurine_board_regions(const FallingFigurine &figurine, XrgbFramebuffe
             std::fill_n(framebuffer.pixels + (size_t)(region.y + row) * framebuffer.stride + region.x, region.width, xrgb_pixel(fill_index, *framebuffer.palette));
     return true;
 }
+
 
 FigurineBoardChangeCallback make_figurine_board_change_callback(uint32_t framebuffer_width, uint32_t framebuffer_height, const std::function<void(const FigurineRenderRegion &, bool)> &region_callback)
 {
@@ -340,6 +357,7 @@ FigurineBoardChangeCallback make_figurine_board_change_callback(uint32_t framebu
             region_callback(region, adding);
     };
 }
+
 
 bool render_figurine_board_change(const FallingFigurine &figurine, bool adding, const SceneDescription &scene, const std::map<std::string, IndexedBitmap> &bitmaps, XrgbFramebuffer framebuffer,
     const std::function<void(const FigurineRenderRegion &, bool)> &board_region_callback, const std::function<void(const FigurineRenderRegion &)> &sprite_region_callback)
@@ -364,6 +382,7 @@ bool render_figurine_board_change(const FallingFigurine &figurine, bool adding, 
     return true;
 }
 
+
 FigurineBoardChangeCallback make_figurine_presentation_callback(const SceneDescription &scene, const std::map<std::string, IndexedBitmap> &bitmaps, XrgbFramebuffer framebuffer,
     const std::function<void(const FigurineRenderRegion &, bool)> &board_region_callback, const std::function<void(const FigurineRenderRegion &)> &sprite_region_callback)
 {
@@ -372,6 +391,7 @@ FigurineBoardChangeCallback make_figurine_presentation_callback(const SceneDescr
     return [&scene, &bitmaps, framebuffer, board_region_callback, sprite_region_callback](const FallingFigurine &figurine, bool adding)
     { render_figurine_board_change(figurine, adding, scene, bitmaps, framebuffer, board_region_callback, sprite_region_callback); };
 }
+
 
 bool render_match_animation_plan(const MatchAnimationPlan &plan, const std::vector<RliAnimation> &animations, XrgbFramebuffer framebuffer,
     const std::function<void(const FigurineRenderRegion &)> &dirty_callback, int32_t origin_x, int32_t origin_y)
@@ -425,6 +445,7 @@ bool render_match_animation_plan(const MatchAnimationPlan &plan, const std::vect
     };
     return reveal_participant(plan.man) && reveal_participant(plan.woman);
 }
+
 
 bool render_match_blink_sequence(const FallingFigurine &first, const FallingFigurine &second, const ActionDefinition &action, const std::vector<RliAnimation> &animations, XrgbFramebuffer framebuffer,
     const std::function<void(const FigurineRenderRegion &)> &dirty_callback, const std::function<void(uint32_t)> &delay_callback, int32_t origin_x, int32_t origin_y)
@@ -487,4 +508,4 @@ bool render_match_blink_sequence(const FallingFigurine &first, const FallingFigu
     return true;
 }
 
-} // namespace xtet
+}

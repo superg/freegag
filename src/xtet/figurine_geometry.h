@@ -3,6 +3,8 @@
 #include <array>
 #include <stdint.h>
 
+
+
 namespace xtet
 {
 
@@ -26,6 +28,8 @@ struct FigurineGeometryTables
 };
 
 FigurineGeometryTables build_figurine_geometry_tables();
+
+
 bool get_oriented_figurine_template(bool first_family, uint8_t shape_index, int8_t orientation, FigurineTemplate &result);
 
-} // namespace xtet
+}

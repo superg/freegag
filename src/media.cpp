@@ -5,8 +5,11 @@
 #include "host_events.h"
 #include "runtime_internal.h"
 
+
+
 namespace freegag
 {
+
 RuntimeMediaBackend *create_runtime_bitmap_backend(uint32_t, uint32_t extension_bytes, void *bitmap_data)
 {
     auto *backend = static_cast<RuntimeMediaBackend *>(allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, sizeof(RuntimeMediaBackend) + extension_bytes));
@@ -43,6 +46,7 @@ RuntimeMediaBackend *create_runtime_bitmap_backend(uint32_t, uint32_t extension_
     unlock_runtime_mutex(runtime_media_backend_mutex);
     return backend;
 }
+
 
 RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, uint32_t extension_bytes, uint32_t storage)
 {
@@ -139,6 +143,7 @@ RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, 
     return backend;
 }
 
+
 RuntimeMediaBackend *acquire_runtime_media_backend(void *identity)
 {
     RuntimeMediaBackend *result = nullptr;
@@ -171,6 +176,7 @@ RuntimeMediaBackend *acquire_runtime_media_backend(void *identity)
     }
 }
 
+
 uint32_t get_runtime_media_backend_type(void *identity)
 {
     uint32_t result = 0;
@@ -186,6 +192,7 @@ uint32_t get_runtime_media_backend_type(void *identity)
     unlock_runtime_mutex(runtime_media_backend_mutex);
     return result;
 }
+
 
 uint8_t classify_runtime_media_data(const void *data)
 {
@@ -203,11 +210,13 @@ uint8_t classify_runtime_media_data(const void *data)
     return std::memcmp(bytes, configuration_signature, sizeof(configuration_signature)) == 0 ? RUNTIME_MEDIA_DATA_CONFIGURATION : RUNTIME_MEDIA_DATA_UNKNOWN;
 }
 
+
 void *get_locked_runtime_media_extension(void *identity)
 {
     RuntimeMediaBackend *backend = acquire_runtime_media_backend(identity);
     return backend == nullptr ? nullptr : backend->extension_data;
 }
+
 
 uint32_t configure_runtime_bitmap_backend(void *identity, const DisplaySceneDescriptor *descriptor, void *callback, uint32_t flags)
 {
@@ -240,6 +249,7 @@ uint32_t configure_runtime_bitmap_backend(void *identity, const DisplaySceneDesc
     unlock_runtime_mutex(runtime_media_backend_mutex);
     return 1;
 }
+
 
 uint32_t configure_runtime_animation_backend(void *identity, const DisplaySceneDescriptor *descriptor, const void *comparison_palette, uint32_t flags, RuntimeAnimationCallback callback)
 {
@@ -302,6 +312,7 @@ uint32_t configure_runtime_animation_backend(void *identity, const DisplaySceneD
     return 1;
 }
 
+
 void configure_runtime_resource_palette(RuntimeResourceObject *resource)
 {
     auto *backend = static_cast<RuntimeMediaBackend *>(resource->backend);
@@ -321,6 +332,7 @@ void configure_runtime_resource_palette(RuntimeResourceObject *resource)
             configure_display_scene_palette(scene, palette, 0x100);
     }
 }
+
 
 uint8_t convert_runtime_bitmap_to_surface(RuntimeMediaBackend *backend)
 {
@@ -388,6 +400,7 @@ uint8_t convert_runtime_bitmap_to_surface(RuntimeMediaBackend *backend)
     return result;
 }
 
+
 void finalize_runtime_media_backend(void *identity)
 {
     lock_runtime_mutex_forever(runtime_media_backend_mutex, runtime_infinite_wait);
@@ -416,6 +429,7 @@ void finalize_runtime_media_backend(void *identity)
     unlock_runtime_mutex(runtime_media_backend_mutex);
 }
 
+
 void fail_runtime_animation(RuntimeMediaBackend *backend, uint32_t error)
 {
     backend->error_state = error;
@@ -424,6 +438,7 @@ void fail_runtime_animation(RuntimeMediaBackend *backend, uint32_t error)
         post_application_event(HostApplicationCommand::ANIMATION_FAILURE);
     backend->media_flags |= RUNTIME_MEDIA_PAUSED;
 }
+
 
 RuntimeAnimationControlResult process_runtime_animation_control(RuntimeAnimationBackend *animation, uint32_t current_time, uint32_t *wait_milliseconds)
 {
@@ -503,6 +518,7 @@ RuntimeAnimationControlResult process_runtime_animation_control(RuntimeAnimation
     return RuntimeAnimationControlResult::DECODE_FRAME;
 }
 
+
 void schedule_runtime_animation_frame(RuntimeMediaBackend *backend, uint32_t current_time)
 {
     if(backend->frame_number > 1)
@@ -524,6 +540,7 @@ void schedule_runtime_animation_frame(RuntimeMediaBackend *backend, uint32_t cur
     backend->previous_frame_time += backend->timing_adjustment;
     backend->next_frame_time += backend->timing_adjustment;
 }
+
 
 bool acquire_runtime_animation_frame(RuntimeAnimationBackend *animation)
 {
@@ -586,6 +603,7 @@ bool acquire_runtime_animation_frame(RuntimeAnimationBackend *animation)
     return true;
 }
 
+
 void materialize_runtime_animation_xrgb(RuntimeMediaBackend *backend)
 {
     if(backend->indexed_pixels == nullptr || backend->destination_bits_per_pixel != 32)
@@ -622,6 +640,7 @@ void materialize_runtime_animation_xrgb(RuntimeMediaBackend *backend)
         }
     }
 }
+
 
 void decode_runtime_animation_frame_chunks(RuntimeAnimationBackend *animation)
 {
@@ -690,6 +709,7 @@ void decode_runtime_animation_frame_chunks(RuntimeAnimationBackend *animation)
     backend.animation_callback(&backend);
 }
 
+
 void complete_runtime_animation_frame(RuntimeAnimationBackend *animation)
 {
     RuntimeMediaBackend &backend = animation->base;
@@ -729,6 +749,7 @@ void complete_runtime_animation_frame(RuntimeAnimationBackend *animation)
             set_async_file_position(backend.stream_record, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(animation->data_end)));
     }
 }
+
 
 void process_runtime_animation_audio_chunks(RuntimeAnimationBackend *animation)
 {
@@ -874,6 +895,7 @@ void process_runtime_animation_audio_chunks(RuntimeAnimationBackend *animation)
     }
 }
 
+
 void run_runtime_animation_thread(void *backend_pointer)
 {
     auto *animation = static_cast<RuntimeAnimationBackend *>(backend_pointer);
@@ -901,6 +923,7 @@ void run_runtime_animation_thread(void *backend_pointer)
         }
     }
 }
+
 
 void decode_runtime_animation_palette(RuntimeMediaBackend *backend)
 {
@@ -1046,6 +1069,7 @@ void decode_runtime_animation_mvz(RuntimeMediaBackend *backend, bool packet_coun
     }
 }
 
+
 void decode_runtime_animation_literal(RuntimeMediaBackend *backend)
 {
     const auto *header = static_cast<const uint8_t *>(backend->format_data);
@@ -1084,6 +1108,7 @@ void decode_runtime_animation_literal(RuntimeMediaBackend *backend)
         }
     }
 }
+
 
 void decode_runtime_animation_byte_run(RuntimeMediaBackend *backend)
 {
@@ -1139,6 +1164,7 @@ void decode_runtime_animation_byte_run(RuntimeMediaBackend *backend)
         }
     }
 }
+
 
 void decode_runtime_animation_delta_flc(RuntimeMediaBackend *backend)
 {
@@ -1235,6 +1261,7 @@ void decode_runtime_animation_delta_flc(RuntimeMediaBackend *backend)
         backend->dirty_bottom = current_y;
 }
 
+
 uint32_t destroy_runtime_media_backend(void *identity)
 {
     RuntimeMediaBackend *backend = acquire_runtime_media_backend(identity);
@@ -1272,5 +1299,4 @@ uint32_t destroy_runtime_media_backend(void *identity)
     return result;
 }
 
-
-} // namespace freegag
+}

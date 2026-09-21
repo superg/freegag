@@ -10,6 +10,8 @@
 #include "lzw.h"
 #include "tailor.h"
 
+
+
 uch inbuf[INBUFSIZ + INBUF_EXTRA];
 uch outbuf[OUTBUFSIZ + OUTBUF_EXTRA];
 ush d_buf[DIST_BUFSIZE];
@@ -60,6 +62,7 @@ static void fail_operation(void)
     longjmp(failure_target, 1);
 }
 
+
 static int memory_read(char *destination, unsigned size)
 {
     uint32_t remaining = memory_input_size - memory_input_position;
@@ -73,10 +76,12 @@ static int memory_read(char *destination, unsigned size)
     return (int)count;
 }
 
+
 int file_read(char *destination, unsigned size)
 {
     return memory_read(destination, size);
 }
+
 
 static void memory_write(const void *source, uint32_t size)
 {
@@ -86,12 +91,14 @@ static void memory_write(const void *source, uint32_t size)
     memory_output_position += size;
 }
 
+
 void clear_bufs(void)
 {
     outcnt = 0;
     insize = inptr = 0;
     bytes_in = bytes_out = 0;
 }
+
 
 int fill_inbuf(int eof_ok)
 {
@@ -120,6 +127,7 @@ int fill_inbuf(int eof_ok)
     return inbuf[0];
 }
 
+
 void flush_outbuf(void)
 {
     if(outcnt == 0)
@@ -128,6 +136,7 @@ void flush_outbuf(void)
     bytes_out += outcnt;
     outcnt = 0;
 }
+
 
 void flush_window(void)
 {
@@ -138,11 +147,13 @@ void flush_window(void)
     outcnt = 0;
 }
 
+
 void write_buf(int fd, voidp buffer, unsigned count)
 {
     (void)fd;
     memory_write(buffer, count);
 }
+
 
 ulg updcrc(uch *source, unsigned count)
 {
@@ -151,11 +162,13 @@ ulg updcrc(uch *source, unsigned count)
     return 0;
 }
 
+
 void error(char *message)
 {
     (void)message;
     fail_operation();
 }
+
 
 void warn(char *left, char *right)
 {
@@ -163,20 +176,24 @@ void warn(char *left, char *right)
     (void)right;
 }
 
+
 void warning(char *message)
 {
     (void)message;
 }
+
 
 void read_error(void)
 {
     fail_operation();
 }
 
+
 void write_error(void)
 {
     fail_operation();
 }
+
 
 void freegag_legacy_gzip_begin_compression(void)
 {
@@ -187,6 +204,7 @@ void freegag_legacy_gzip_begin_compression(void)
     memset(tab_prefix, 0, sizeof(tab_prefix));
     clear_bufs();
 }
+
 
 uint32_t freegag_legacy_gzip_compress(const void *source, uint32_t source_size, void *destination, uint32_t destination_capacity)
 {
@@ -215,6 +233,7 @@ uint32_t freegag_legacy_gzip_compress(const void *source, uint32_t source_size, 
     flush_outbuf();
     return memory_failed ? 0 : memory_output_position;
 }
+
 
 int freegag_legacy_gzip_decompress(const void *source, uint32_t source_size, void *destination, uint32_t destination_capacity, uint32_t *decoded_size, int accept_full_output)
 {

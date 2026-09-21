@@ -2,6 +2,8 @@
 #include <algorithm>
 #include "figurine_geometry.h"
 
+
+
 namespace xtet
 {
 
@@ -14,6 +16,7 @@ int8_t rotate_orientation(int8_t orientation, int quarter_turns)
             orientation = orientation == -4 ? -1 : (int8_t)(orientation - 1);
     return orientation;
 }
+
 
 int8_t mirror_orientation(int8_t orientation)
 {
@@ -32,6 +35,7 @@ int8_t mirror_orientation(int8_t orientation)
     }
 }
 
+
 FigurineBoardEntry *find_board_entry(std::vector<FigurineBoardEntry> &entries, const void *value)
 {
     for(FigurineBoardEntry &entry : entries)
@@ -39,6 +43,7 @@ FigurineBoardEntry *find_board_entry(std::vector<FigurineBoardEntry> &entries, c
             return &entry;
     return nullptr;
 }
+
 
 bool path_crosses_matching_cells(const FallingFigurine &figurine, const RuntimeTables &board, const std::vector<FigurineBoardEntry> &entries, const void *value)
 {
@@ -109,6 +114,7 @@ FallingFigurine select_falling_figurine(uint32_t family_random, uint32_t shape_r
     return result;
 }
 
+
 bool find_free_figurine_scene_slot(size_t last_slot, const std::vector<FigurineBoardEntry> &entries, size_t &slot)
 {
     constexpr size_t first_slot = 3;
@@ -125,6 +131,7 @@ bool find_free_figurine_scene_slot(size_t last_slot, const std::vector<FigurineB
     }
     return false;
 }
+
 
 bool spawn_falling_figurine(uint32_t family_random, uint32_t shape_random, uint32_t orientation_random, int32_t &family_balance, RuntimeTables &board, std::vector<FigurineBoardEntry> &entries,
     FallingFigurine &figurine, void *value, size_t last_scene_slot, const FigurineBoardChangeCallback &board_change_callback)
@@ -150,6 +157,7 @@ bool spawn_falling_figurine(uint32_t family_random, uint32_t shape_random, uint3
     return true;
 }
 
+
 bool can_place_figurine(const FallingFigurine &figurine, const RuntimeTables &board, const void *self, const void *paired_object)
 {
     FigurineTemplate shape;
@@ -172,6 +180,7 @@ bool can_place_figurine(const FallingFigurine &figurine, const RuntimeTables &bo
         }
     return true;
 }
+
 
 bool select_figurine_sprite(const FallingFigurine &figurine, FigurineSpriteSelection &selection)
 {
@@ -215,6 +224,7 @@ bool select_figurine_sprite(const FallingFigurine &figurine, FigurineSpriteSelec
     return true;
 }
 
+
 bool place_figurine_on_board(const FallingFigurine &figurine, RuntimeTables &board, void *value)
 {
     if(value == nullptr || !can_place_figurine(figurine, board, value))
@@ -232,6 +242,7 @@ bool place_figurine_on_board(const FallingFigurine &figurine, RuntimeTables &boa
             }
     return true;
 }
+
 
 bool try_move_falling_figurine(FallingFigurine &figurine, FigurineMove move, const FigurineGeometryTables &geometry, RuntimeTables &board, void *value, const void *paired_object,
     const FigurineBoardChangeCallback &board_change_callback)
@@ -298,6 +309,7 @@ bool try_move_falling_figurine(FallingFigurine &figurine, FigurineMove move, con
     return true;
 }
 
+
 const ActionDefinition *find_matching_action(const FallingFigurine &first, const FallingFigurine &second, const std::vector<ActionDefinition> &definitions)
 {
     if(first.first_family == second.first_family)
@@ -343,6 +355,7 @@ const ActionDefinition *find_matching_action(const FallingFigurine &first, const
             return &definition;
     return nullptr;
 }
+
 
 FigurineMatch find_match_candidate(FallingFigurine &figurine, FigurineMove move, const std::vector<ActionDefinition> &definitions, const RuntimeTables &board, std::vector<FigurineBoardEntry> &entries,
     const void *value)
@@ -397,6 +410,7 @@ FigurineMatch find_match_candidate(FallingFigurine &figurine, FigurineMove move,
     return {};
 }
 
+
 GameplayMoveResult process_falling_move(FallingFigurine &figurine, FigurineMove move, const FigurineGeometryTables &geometry, const std::vector<ActionDefinition> &definitions, RuntimeTables &board,
     std::vector<FigurineBoardEntry> &entries, void *value, FigurineMatch &match, const FigurineBoardChangeCallback &board_change_callback)
 {
@@ -411,6 +425,7 @@ GameplayMoveResult process_falling_move(FallingFigurine &figurine, FigurineMove 
     }
     return GameplayMoveResult::REJECTED;
 }
+
 
 GameplayInput translate_gameplay_key(uint32_t virtual_key)
 {
@@ -430,6 +445,7 @@ GameplayInput translate_gameplay_key(uint32_t virtual_key)
         return GameplayInput::NONE;
     }
 }
+
 
 bool remove_matched_pair(void *source_value, const FigurineMatch &match, RuntimeTables &board, std::vector<FigurineBoardEntry> &entries, GameProgress &progress,
     const ProgressUpdateCallback &progress_callback)
@@ -452,6 +468,7 @@ bool remove_matched_pair(void *source_value, const FigurineMatch &match, Runtime
         progress_callback(progress, second_update);
     return true;
 }
+
 
 bool settle_board_after_match(const FigurineGeometryTables &geometry, const std::vector<ActionDefinition> &definitions, RuntimeTables &board, std::vector<FigurineBoardEntry> &entries,
     GameProgress &progress, const std::function<bool(const FallingFigurine &, const FallingFigurine &, const ActionDefinition &)> &match_callback, CascadeResult &result,
@@ -496,6 +513,7 @@ bool settle_board_after_match(const FigurineGeometryTables &geometry, const std:
     }
     return true;
 }
+
 
 bool update_game_tick(const FigurineGeometryTables &geometry, const std::vector<ActionDefinition> &definitions, RuntimeTables &board, std::vector<FigurineBoardEntry> &entries, void *&active_value,
     GameProgress &progress, const std::function<void *()> &spawn_callback, const std::function<bool(const FallingFigurine &, const FallingFigurine &, const ActionDefinition &)> &match_callback,
@@ -553,6 +571,7 @@ bool update_game_tick(const FigurineGeometryTables &geometry, const std::vector<
     tick_result = GameTickResult::MATCHED;
     return true;
 }
+
 
 bool handle_gameplay_input(GameplayInput input, const FigurineGeometryTables &geometry, const std::vector<ActionDefinition> &definitions, RuntimeTables &board,
     std::vector<FigurineBoardEntry> &entries, void *&active_value, GameProgress &progress,
@@ -619,4 +638,4 @@ bool handle_gameplay_input(GameplayInput input, const FigurineGeometryTables &ge
     return true;
 }
 
-} // namespace xtet
+}

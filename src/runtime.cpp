@@ -5,8 +5,11 @@
 #include "host_events.h"
 #include "runtime_internal.h"
 
+
+
 namespace freegag
 {
+
 bool runtime_pointer_window_active;
 bool runtime_pointer_startup_pending;
 
@@ -19,6 +22,7 @@ void enable_runtime_subsystem()
     }
 }
 
+
 void disable_runtime_subsystem()
 {
     if((graphics_host_flags & RUNTIME_HOST_AUDIO_ENABLED) != 0)
@@ -28,11 +32,13 @@ void disable_runtime_subsystem()
     }
 }
 
+
 void set_runtime_resource_variant(uint32_t value)
 {
     if(script_runtime_root != nullptr)
         script_runtime_root->resource_variant = value;
 }
+
 
 void suspend_runtime_state()
 {
@@ -44,6 +50,7 @@ void suspend_runtime_state()
         graphics_host_flags |= RUNTIME_HOST_SCENE_SWITCH_DEFERRED;
     }
 }
+
 
 void resume_runtime_state()
 {
@@ -58,6 +65,7 @@ void resume_runtime_state()
     }
 }
 
+
 void initialize_runtime_pointer_state()
 {
     std::lock_guard lock(runtime_pointer_scene_mutex);
@@ -65,6 +73,7 @@ void initialize_runtime_pointer_state()
     runtime_pointer_startup_pending = true;
     suspend_runtime_state();
 }
+
 
 void complete_runtime_pointer_startup()
 {
@@ -74,6 +83,7 @@ void complete_runtime_pointer_startup()
     runtime_pointer_startup_pending = false;
     resume_runtime_state();
 }
+
 
 void set_runtime_pointer_window_active(bool active)
 {
@@ -85,6 +95,7 @@ void set_runtime_pointer_window_active(bool active)
         suspend_runtime_state();
 }
 
+
 void reset_runtime_input_queue()
 {
     if((graphics_host_flags & RUNTIME_HOST_INPUT_READY) == RUNTIME_HOST_INPUT_READY)
@@ -95,6 +106,7 @@ void reset_runtime_input_queue()
         leave_runtime_input_queue_lock();
     }
 }
+
 
 void enqueue_runtime_byte(uint8_t value)
 {
@@ -115,6 +127,7 @@ void enqueue_runtime_byte(uint8_t value)
         leave_runtime_byte_queue_lock();
     }
 }
+
 
 uint8_t dequeue_runtime_byte()
 {
@@ -138,6 +151,7 @@ uint8_t dequeue_runtime_byte()
     return value;
 }
 
+
 void reset_runtime_byte_queue()
 {
     if((graphics_host_flags & RUNTIME_HOST_INPUT_READY) == RUNTIME_HOST_INPUT_READY)
@@ -148,6 +162,7 @@ void reset_runtime_byte_queue()
         leave_runtime_byte_queue_lock();
     }
 }
+
 
 DisplaySceneNode *acquire_runtime_text_input_scene(uint32_t index, int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t flags, intptr_t owner, DisplaySceneDescriptor *descriptor,
     const DisplayPixelFormatDescriptor *format)
@@ -174,6 +189,7 @@ DisplaySceneNode *acquire_runtime_text_input_scene(uint32_t index, int32_t x, in
     return scene;
 }
 
+
 uint32_t begin_runtime_text_input_scene_update(intptr_t identifier)
 {
     const uint32_t result = begin_display_scene_update(identifier);
@@ -182,12 +198,14 @@ uint32_t begin_runtime_text_input_scene_update(intptr_t identifier)
     return result;
 }
 
+
 uint32_t end_runtime_text_input_scene_update(intptr_t identifier, const DisplayRectangleTransform *transform, const DisplayRectangle *rectangle)
 {
     const uint32_t result = end_display_scene_update(identifier, transform, rectangle);
     release_runtime_text_input_scene_guard();
     return result;
 }
+
 
 void process_runtime_text_input(RuntimeCommandLoopState *state)
 {
@@ -278,6 +296,7 @@ void process_runtime_text_input(RuntimeCommandLoopState *state)
     }
 }
 
+
 void enqueue_runtime_input(RuntimeQueuedInputType type, uint32_t packed_position)
 {
     bool input_enabled = (graphics_host_flags & RUNTIME_HOST_INPUT_READY) == RUNTIME_HOST_INPUT_READY;
@@ -303,6 +322,7 @@ void enqueue_runtime_input(RuntimeQueuedInputType type, uint32_t packed_position
     }
 }
 
+
 bool dequeue_runtime_input(RuntimeQueuedInput *input)
 {
     if(runtime_display_context.queued_input_available == 0)
@@ -326,6 +346,7 @@ bool dequeue_runtime_input(RuntimeQueuedInput *input)
     return dequeued;
 }
 
+
 bool synchronize_runtime_plan_mode()
 {
     bool changed = false;
@@ -348,6 +369,7 @@ bool synchronize_runtime_plan_mode()
     }
     return changed;
 }
+
 
 bool process_pending_runtime_tree_switch(RuntimeTreeNode *node)
 {
@@ -374,7 +396,6 @@ bool process_pending_runtime_tree_switch(RuntimeTreeNode *node)
     }
     return changed;
 }
-
 
 
 RuntimeTreeNode *activate_runtime_tree_with_notifications(const char *resource_name, const char *tree_name, void *parent_selector, void *creation_context)
@@ -416,7 +437,6 @@ uint32_t process_runtime_queued_input()
 }
 
 
-
 RuntimeInputText take_runtime_input_text()
 {
     RuntimeInputText input;
@@ -424,6 +444,7 @@ RuntimeInputText take_runtime_input_text()
     runtime_display_context.input_cursor = 0;
     return input;
 }
+
 
 void initialize_runtime_input_session(void *first, void *second, void *selector, void *fourth, void *fifth, uint32_t character_width, void *session_value)
 {
@@ -475,6 +496,7 @@ void initialize_runtime_input_session(void *first, void *second, void *selector,
     runtime_display_context.flags |= RUNTIME_HOST_TEXT_INPUT_COMMITTED;
 }
 
+
 int run_runtime_command_loop(RuntimeCommandLoopState *state)
 {
     uint32_t initial_flags = state->flags;
@@ -512,6 +534,7 @@ int run_runtime_command_loop(RuntimeCommandLoopState *state)
     }
 }
 
+
 uint32_t run_pending_runtime_external_command()
 {
     if((runtime_scene_control_flags & RUNTIME_HOST_EXTERNAL_COMMAND_PENDING) != 0)
@@ -521,6 +544,7 @@ uint32_t run_pending_runtime_external_command()
     }
     return 0;
 }
+
 
 RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeCommandLoopState *state, RuntimeTreeNode *tree, RuntimeTreeLink7C *link, uint32_t opcode, int32_t random_value,
     uint32_t saved_cursor)
@@ -1405,6 +1429,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
     }
 }
 
+
 bool should_send_runtime_script_message(int32_t command)
 {
     // The transition can acknowledge its host-event caller before the UI thread finishes the callback. Suppress another synchronous 2010 send from that same physical press at the sending
@@ -1417,6 +1442,7 @@ bool should_send_runtime_script_message(int32_t command)
     }
     return true;
 }
+
 
 void execute_script_commands(void *parameter)
 {
@@ -1512,6 +1538,7 @@ void execute_script_commands(void *parameter)
     }
 }
 
+
 bool update_runtime_target(void *, RuntimeCommandBounds *bounds, int mode)
 {
     if(mode == 1)
@@ -1530,4 +1557,4 @@ bool update_runtime_target(void *, RuntimeCommandBounds *bounds, int mode)
     return true;
 }
 
-} // namespace freegag
+}

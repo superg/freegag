@@ -5,6 +5,8 @@
 #include "portable_types.h"
 #include "runtime_services.h"
 
+
+
 namespace freegag
 {
 
@@ -114,5 +116,4 @@ struct RuntimeNamedNode;
 
 struct RuntimeTreeNode;
 
-
-} // namespace freegag
+}

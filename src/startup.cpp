@@ -9,8 +9,11 @@
 #include "host_events.h"
 #include "runtime_internal.h"
 
+
+
 namespace freegag
 {
+
 struct StartupOptions
 {
     const char *cdf_path{};
@@ -58,6 +61,7 @@ bool parse_startup_options(int argc, char *argv[], StartupOptions *options)
     return true;
 }
 
+
 uint32_t translate_sdl_keycode(SDL_Keycode key)
 {
     if(key >= SDLK_A && key <= SDLK_Z)
@@ -102,6 +106,7 @@ uint32_t translate_sdl_keycode(SDL_Keycode key)
     }
 }
 
+
 RuntimeMouseButton translate_sdl_mouse_button(uint8_t button)
 {
     if(button == SDL_BUTTON_LEFT)
@@ -113,6 +118,7 @@ RuntimeMouseButton translate_sdl_mouse_button(uint8_t button)
     return RuntimeMouseButton::NONE;
 }
 
+
 bool prepare_current_runtime_pointer_input(ApplicationState *state, RuntimeInputEvent *input)
 {
     if(input == nullptr || !get_sdl_presenter_mouse_position(&input->x, &input->y))
@@ -122,6 +128,7 @@ bool prepare_current_runtime_pointer_input(ApplicationState *state, RuntimeInput
     set_game_cursor_active(state, inside ? 0 : 1);
     return true;
 }
+
 
 void dispatch_sdl_runtime_input(ApplicationState *state, const SDL_Event &source_event)
 {
@@ -179,12 +186,14 @@ void dispatch_sdl_runtime_input(ApplicationState *state, const SDL_Event &source
     handle_runtime_input_event(input);
 }
 
+
 SDL_AppResult startup_result(ApplicationState *state)
 {
     if(state == nullptr)
         return SDL_APP_FAILURE;
     return state->shutdown_complete ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
 }
+
 
 SDL_AppResult SDLCALL initialize_startup_callbacks(void **appstate, int argc, char *argv[])
 {
@@ -205,10 +214,10 @@ SDL_AppResult SDLCALL initialize_startup_callbacks(void **appstate, int argc, ch
         copy_string(state->startup_config, "GAGBOY.CFG");
 
     graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
-    use_portable_runtime_input(true);
     *appstate = state;
     return SDL_APP_CONTINUE;
 }
+
 
 SDL_AppResult SDLCALL iterate_startup_callbacks(void *appstate)
 {
@@ -217,6 +226,7 @@ SDL_AppResult SDLCALL iterate_startup_callbacks(void *appstate)
     finish_runtime_keyboard_input_drain();
     return startup_result(state);
 }
+
 
 SDL_AppResult SDLCALL dispatch_startup_event(void *appstate, SDL_Event *event)
 {
@@ -248,12 +258,12 @@ SDL_AppResult SDLCALL dispatch_startup_event(void *appstate, SDL_Event *event)
     return startup_result(state);
 }
 
+
 void SDLCALL shutdown_startup_callbacks(void *appstate, SDL_AppResult)
 {
     auto *state = static_cast<ApplicationState *>(appstate);
     if(state == nullptr)
         return;
-    use_portable_runtime_input(false);
     if((state->flags & APPLICATION_FATAL_ERROR) != 0)
     {
         SDL_ShowCursor();
@@ -262,16 +272,17 @@ void SDLCALL shutdown_startup_callbacks(void *appstate, SDL_AppResult)
     delete state;
 }
 
+
 int run_startup(int argc, char *argv[])
 {
 #if defined(SDL_PLATFORM_LINUX)
-    // Wayland does not expose top-level window coordinates, so SDL can only report the display origin there. Prefer X11 when XWayland is available so framed window positions can be restored, while
-    // retaining Wayland as a fallback and allowing SDL_VIDEO_DRIVER to override this default.
+    // prefer X11 so window positions can be restored while retaining Wayland as a fallback
     SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "x11,wayland", SDL_HINT_DEFAULT);
 #endif
+    // wait for events instead of polling while the application is idle
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "waitevent");
+
     return SDL_EnterAppMainCallbacks(argc, argv, initialize_startup_callbacks, iterate_startup_callbacks, dispatch_startup_event, shutdown_startup_callbacks);
 }
 
-
-} // namespace freegag
+}

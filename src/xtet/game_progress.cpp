@@ -1,5 +1,7 @@
 #include "game_progress.h"
 
+
+
 namespace xtet
 {
 
@@ -24,4 +26,4 @@ ProgressUpdate update_progress_after_figurine_removal(GameProgress &progress)
     return result;
 }
 
-} // namespace xtet
+}

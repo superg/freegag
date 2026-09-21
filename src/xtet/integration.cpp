@@ -24,6 +24,8 @@
 #include "scene_description.h"
 #include "sfs_archive.h"
 
+
+
 namespace
 {
 
@@ -67,7 +69,10 @@ xtet::HostEventCallback g_host_event_callback{};
 xtet::InputDrainCallback g_input_drain_callback{};
 
 void present_dirty_region(const xtet::FigurineRenderRegion &region);
+
+
 bool render_gameplay_frame(const xtet::FallingFigurine *excluded_first = nullptr, const xtet::FallingFigurine *excluded_second = nullptr);
+
 
 void send_result()
 {
@@ -75,16 +80,19 @@ void send_result()
         g_host_event_callback(xtet::HostEventType::RESULT, 2, &g_game.result, sizeof(g_game.result));
 }
 
+
 [[noreturn]] void throw_initialization_error(const std::string &message)
 {
     throw std::runtime_error(message);
 }
+
 
 void drain_keyboard_messages()
 {
     if(g_input_drain_callback != nullptr)
         g_input_drain_callback();
 }
+
 
 void stop_gameplay()
 {
@@ -95,7 +103,9 @@ void stop_gameplay()
     g_game.initialized = false;
 }
 
+
 xtet::FigurineBoardChangeCallback make_presentation_callback(xtet::XrgbFramebuffer framebuffer);
+
 
 void post_game_result(uint32_t score)
 {
@@ -103,11 +113,13 @@ void post_game_result(uint32_t score)
     send_result();
 }
 
+
 void post_game_termination()
 {
     if(g_host_event_callback != nullptr)
         g_host_event_callback(xtet::HostEventType::TERMINATE, 0, nullptr, 0);
 }
+
 
 bool get_framebuffer(xtet::XrgbFramebuffer &framebuffer)
 {
@@ -119,12 +131,14 @@ bool get_framebuffer(xtet::XrgbFramebuffer &framebuffer)
     return true;
 }
 
+
 void present_dirty_region(const xtet::FigurineRenderRegion &region)
 {
     if(!g_game.invalidate_region || region.width == 0 || region.height == 0)
         return;
     g_game.invalidate_region(region.x, region.y, (int32_t)region.width, (int32_t)region.height);
 }
+
 
 bool present_result_screen(const char *path)
 {
@@ -137,6 +151,7 @@ bool present_result_screen(const char *path)
     present_dirty_region({ homes[0]->children[1].position->x, homes[0]->children[1].position->y, bitmap->second.width, bitmap->second.height });
     return true;
 }
+
 
 bool present_level_face(uint32_t level, bool excited)
 {
@@ -154,6 +169,7 @@ bool present_level_face(uint32_t level, bool excited)
     present_dirty_region({ homes[0]->children[1].position->x, homes[0]->children[1].position->y, bitmap->second.width, bitmap->second.height });
     return true;
 }
+
 
 bool render_gameplay_frame(const xtet::FallingFigurine *excluded_first, const xtet::FallingFigurine *excluded_second)
 {
@@ -185,6 +201,7 @@ bool render_gameplay_frame(const xtet::FallingFigurine *excluded_first, const xt
     }
     return true;
 }
+
 
 xtet::FigurineBoardChangeCallback make_presentation_callback(xtet::XrgbFramebuffer framebuffer)
 {
@@ -229,6 +246,7 @@ xtet::FigurineBoardChangeCallback make_presentation_callback(xtet::XrgbFramebuff
     };
 }
 
+
 void present_score(const xtet::GameProgress &progress, const xtet::ProgressUpdate &update)
 {
     if(update.level_changed)
@@ -259,6 +277,7 @@ void present_score(const xtet::GameProgress &progress, const xtet::ProgressUpdat
     const uint32_t height = (std::min)(glyph_height, framebuffer.height - 438);
     present_dirty_region({ 359, 438, width, height });
 }
+
 
 bool present_match_effect(const xtet::FallingFigurine &first, const xtet::FallingFigurine &second, const xtet::ActionDefinition &action)
 {
@@ -324,6 +343,7 @@ bool present_match_effect(const xtet::FallingFigurine &first, const xtet::Fallin
         homes[0]->children[1].position->x, homes[0]->children[1].position->y);
 }
 
+
 bool initialize_audio(const xtet::GameHostServices &services)
 {
     if(!services.create_sound || !services.destroy_sound || !services.queue_sound || !services.pause_sound || !services.resume_sound)
@@ -341,6 +361,7 @@ bool initialize_audio(const xtet::GameHostServices &services)
     return true;
 }
 
+
 void handle_gameplay_key(uint32_t key)
 {
     xtet::XrgbFramebuffer framebuffer;
@@ -352,6 +373,7 @@ void handle_gameplay_key(uint32_t key)
     g_game.gameplay_runtime.handleInput(xtet::translate_gameplay_key(key), g_game.figurine_geometry, g_game.action_definitions, present_match_effect, drain_keyboard_messages, presentation_callback,
         outcome, cascade_result, present_score);
 }
+
 
 void run_game_tick()
 {
@@ -395,6 +417,7 @@ void run_game_tick()
     }
 }
 
+
 void report_worker_failure()
 {
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
@@ -406,6 +429,7 @@ void report_worker_failure()
     post_game_termination();
 }
 
+
 bool initialize_worker()
 {
     return g_game.worker.start(
@@ -416,6 +440,7 @@ bool initialize_worker()
         },
         []() { run_game_tick(); }, []() { report_worker_failure(); });
 }
+
 
 bool load_declared_assets()
 {
@@ -441,6 +466,7 @@ bool load_declared_assets()
     return true;
 }
 
+
 bool render_initial_frame()
 {
     xtet::XrgbFramebuffer framebuffer;
@@ -455,6 +481,7 @@ bool render_initial_frame()
     return true;
 }
 
+
 void dispatch_key_down(uint32_t key)
 {
     xtet::GameProgress &progress = g_game.gameplay_runtime.progress();
@@ -463,6 +490,7 @@ void dispatch_key_down(uint32_t key)
     xtet::handle_game_key_down(progress.gameplay_state, key, current_time_milliseconds(), g_game.gameplay_runtime.resultInputDeadline(), progress.score, key_callbacks);
 }
 
+
 int find_pressed_button()
 {
     const std::vector<const xtet::SceneNode *> homes = xtet::find_scene_links(g_game.scene, "home_scr");
@@ -470,6 +498,7 @@ int find_pressed_button()
         return -1;
     return xtet::hit_test_sprite_collection(homes[0]->children[2], g_game.bitmaps, g_game.pointer_x, g_game.pointer_y);
 }
+
 
 bool present_control_overlay(size_t index, bool shown)
 {
@@ -503,6 +532,7 @@ bool present_control_overlay(size_t index, bool shown)
     return true;
 }
 
+
 bool restart_game()
 {
     g_game.worker.setEnabled(false);
@@ -515,6 +545,7 @@ bool restart_game()
     g_game.worker.setEnabled(true);
     return true;
 }
+
 
 void handle_mouse_button(bool pressed)
 {
@@ -590,7 +621,7 @@ void handle_mouse_button(bool pressed)
     }
 }
 
-} // namespace
+}
 
 void xtet::initialize_game(GameHostContext *host_context, const GameHostServices &services, const char *sfs_name)
 {
@@ -631,6 +662,7 @@ void xtet::initialize_game(GameHostContext *host_context, const GameHostServices
     g_game.worker.setEnabled(true);
 }
 
+
 uint32_t xtet::dispatch_game_input(const freegag::RuntimeInputEvent &event)
 {
     if(!g_game.initialized.load())
@@ -655,15 +687,18 @@ uint32_t xtet::dispatch_game_input(const freegag::RuntimeInputEvent &event)
     return xtet::dispatch_game_input(g_game.gameplay_runtime.progress().gameplay_state, event, callbacks);
 }
 
+
 void xtet::set_host_event_callback(HostEventCallback callback)
 {
     g_host_event_callback = callback;
 }
 
+
 void xtet::set_input_drain_callback(InputDrainCallback callback)
 {
     g_input_drain_callback = callback;
 }
+
 
 void xtet::execute_game_command(uint32_t command)
 {
@@ -707,6 +742,7 @@ void xtet::execute_game_command(uint32_t command)
         break;
     }
 }
+
 
 void xtet::shutdown_game()
 {

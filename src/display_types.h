@@ -5,8 +5,11 @@
 #include "runtime_services.h"
 #include "runtime_tree_types.h"
 
+
+
 namespace freegag
 {
+
 struct DisplayBitmapCaptureSource
 {
     uint32_t width;
@@ -351,5 +354,4 @@ enum class RuntimeScriptOpcodeDisposition : uint32_t
     RESTART_OUTER_COMMIT_CURSOR
 };
 
-
-} // namespace freegag
+}

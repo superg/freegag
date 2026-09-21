@@ -2,8 +2,11 @@
 #include "host_events.h"
 #include "runtime_internal.h"
 
+
+
 namespace freegag
 {
+
 static_assert(offsetof(RuntimePointerRegion, left) == offsetof(RuntimeTreeLink84, x));
 static_assert(offsetof(RuntimePointerRegion, top) == offsetof(RuntimeTreeLink84, y));
 static_assert(offsetof(RuntimePointerRegion, right) == offsetof(RuntimeTreeLink84, width));
@@ -42,6 +45,7 @@ void remove_runtime_generic_resource(void *identity)
     }
 }
 
+
 RuntimeNamedNode *find_runtime_named_child(void *parent_identity, void *child_identity)
 {
     for(RuntimeNamedNode *parent = script_runtime_root->runtime_nodes; parent != nullptr; parent = parent->next)
@@ -60,6 +64,7 @@ RuntimeNamedNode *find_runtime_named_child(void *parent_identity, void *child_id
     }
     return nullptr;
 }
+
 
 RuntimeResourceCacheEntry *find_runtime_resource_cache_entry(void *parent_identity, const char *name)
 {
@@ -83,6 +88,7 @@ RuntimeResourceCacheEntry *find_runtime_resource_cache_entry(void *parent_identi
     return nullptr;
 }
 
+
 void append_runtime_named_child(RuntimeNamedNode *parent, RuntimeResourceCacheEntry *entry)
 {
     ++parent->status;
@@ -105,6 +111,7 @@ void append_runtime_named_child(RuntimeNamedNode *parent, RuntimeResourceCacheEn
     entry->previous = tail;
     parent->cache_entry_sentinel = entry;
 }
+
 
 void remove_runtime_named_child(RuntimeNamedNode *parent, RuntimeResourceCacheEntry *entry)
 {
@@ -130,6 +137,7 @@ void remove_runtime_named_child(RuntimeNamedNode *parent, RuntimeResourceCacheEn
     --parent->status;
 }
 
+
 uint32_t remove_runtime_named_child_by_identity(void *parent_identity, void *child_identity)
 {
     RuntimeNamedNode *parent = script_runtime_root->runtime_nodes;
@@ -153,6 +161,7 @@ uint32_t remove_runtime_named_child_by_identity(void *parent_identity, void *chi
     return 0;
 }
 
+
 RuntimeResourceCacheEntry *get_or_create_runtime_resource_cache_entry(void *parent_identity, const char *name)
 {
     RuntimeNamedNode *parent = script_runtime_root->runtime_nodes;
@@ -168,6 +177,7 @@ RuntimeResourceCacheEntry *get_or_create_runtime_resource_cache_entry(void *pare
     append_runtime_named_child(parent, entry);
     return entry;
 }
+
 
 RuntimeResourceCacheEntry *get_or_create_runtime_child_by_data(void *parent_identity, void *data)
 {
@@ -191,6 +201,7 @@ RuntimeResourceCacheEntry *get_or_create_runtime_child_by_data(void *parent_iden
     append_runtime_named_child(parent, entry);
     return entry;
 }
+
 
 void add_script_object_to_runtime_named_node(const void *node_name, const char *object_name)
 {
@@ -222,6 +233,7 @@ void add_script_object_to_runtime_named_node(const void *node_name, const char *
     std::memcpy(entry->name, object->name, sizeof(entry->name));
     append_runtime_named_child(parent, entry);
 }
+
 
 uint32_t parse_runtime_named_node(ScriptParserState *parser)
 {
@@ -308,6 +320,7 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
     }
 }
 
+
 void remove_script_object_from_runtime_named_node(const void *node_name, const char *object_name)
 {
     RuntimeNamedNode *parent = script_runtime_root->runtime_nodes;
@@ -337,6 +350,7 @@ void remove_script_object_from_runtime_named_node(const void *node_name, const c
     }
 }
 
+
 uint32_t rotate_runtime_named_node_cursor_previous(const void *node_name, int32_t count)
 {
     RuntimeNamedNode *node = script_runtime_root->runtime_nodes;
@@ -353,6 +367,7 @@ uint32_t rotate_runtime_named_node_cursor_previous(const void *node_name, int32_
     }
     return 1;
 }
+
 
 uint32_t rotate_runtime_named_node_cursor_next(const void *node_name, int32_t count)
 {
@@ -371,6 +386,7 @@ uint32_t rotate_runtime_named_node_cursor_next(const void *node_name, int32_t co
     return 1;
 }
 
+
 uint32_t clear_runtime_named_node_children(const void *node_name)
 {
     RuntimeNamedNode *node = script_runtime_root->runtime_nodes;
@@ -382,6 +398,7 @@ uint32_t clear_runtime_named_node_children(const void *node_name)
         remove_runtime_named_child(node, node->cache_entries);
     return 1;
 }
+
 
 void serialize_runtime_named_nodes(ScriptTextBuffer *buffer)
 {
@@ -409,6 +426,7 @@ void serialize_runtime_named_nodes(ScriptTextBuffer *buffer)
         end_script_text_statement(buffer);
     }
 }
+
 
 void purge_disabled_runtime_named_nodes()
 {
@@ -445,6 +463,7 @@ void purge_disabled_runtime_named_nodes()
     script_runtime_root->runtime_nodes = retained_head;
 }
 
+
 RuntimeNamedNode *get_or_create_runtime_named_node(const char *name)
 {
     RuntimeNamedNode *last = script_runtime_root->runtime_nodes;
@@ -471,6 +490,7 @@ RuntimeNamedNode *get_or_create_runtime_named_node(const char *name)
     return static_cast<RuntimeNamedNode *>(node->identity);
 }
 
+
 bool set_runtime_plans_inactive()
 {
     bool changed = false;
@@ -491,6 +511,7 @@ bool set_runtime_plans_inactive()
     return changed;
 }
 
+
 bool clear_runtime_plans_inactive()
 {
     bool changed = false;
@@ -510,6 +531,7 @@ bool clear_runtime_plans_inactive()
     }
     return changed;
 }
+
 
 uint32_t parse_runtime_visual_object(ScriptParserState *parser)
 {
@@ -610,6 +632,7 @@ uint32_t parse_runtime_visual_object(ScriptParserState *parser)
     return 0;
 }
 
+
 void *create_or_update_runtime_visual_object(const void *name, const void *file_name, int32_t position_x, int32_t position_y, uint32_t flags, uint32_t palette_flags)
 {
     RuntimeVisualObject *previous = nullptr;
@@ -659,6 +682,7 @@ void *create_or_update_runtime_visual_object(const void *name, const void *file_
     return object->identity;
 }
 
+
 void serialize_runtime_visual_objects(ScriptTextBuffer *buffer)
 {
     RuntimeVisualObject *object = script_runtime_root->visual_objects;
@@ -683,6 +707,7 @@ void serialize_runtime_visual_objects(ScriptTextBuffer *buffer)
         end_script_text_statement(buffer);
     }
 }
+
 
 void serialize_script_object_states(ScriptTextBuffer *buffer)
 {
@@ -736,6 +761,7 @@ void serialize_script_object_states(ScriptTextBuffer *buffer)
     }
 }
 
+
 RuntimeVisualObject *find_runtime_visual_object(const char *name)
 {
     for(RuntimeVisualObject *object = script_runtime_root->visual_objects; object != nullptr; object = object->next)
@@ -743,6 +769,7 @@ RuntimeVisualObject *find_runtime_visual_object(const char *name)
             return object;
     return nullptr;
 }
+
 
 void enqueue_runtime_event_record(const uintptr_t *record)
 {
@@ -761,6 +788,7 @@ void enqueue_runtime_event_record(const uintptr_t *record)
     }
 }
 
+
 void acknowledge_current_runtime_event_record()
 {
     if(script_runtime_root != nullptr && script_runtime_root->transient_index_2 != script_runtime_root->transient_index_1)
@@ -772,6 +800,7 @@ void acknowledge_current_runtime_event_record()
             flags |= RUNTIME_EVENT_ACKNOWLEDGED;
     }
 }
+
 
 uint32_t read_runtime_event_record(uintptr_t *record, int32_t advance)
 {
@@ -789,6 +818,7 @@ uint32_t read_runtime_event_record(uintptr_t *record, int32_t advance)
     }
     return 1;
 }
+
 
 int32_t select_pointer_region_scene(RuntimePointerRegion *region)
 {
@@ -813,6 +843,7 @@ int32_t select_pointer_region_scene(RuntimePointerRegion *region)
     region->current_scene_bit = 0;
     return -1;
 }
+
 
 uint32_t synchronize_runtime_pointer_owner_slots(void *owner_identity, void *tree_identity, RuntimePointerRegion *region)
 {
@@ -861,6 +892,7 @@ uint32_t synchronize_runtime_pointer_owner_slots(void *owner_identity, void *tre
     }
     return 1;
 }
+
 
 RuntimeGenericBackendChild *attach_runtime_generic_backend_child(void *resource_identity, void *fixed_resource_identity, void *secondary_resource_identity, uintptr_t selection, uint32_t flags)
 {
@@ -925,7 +957,6 @@ RuntimeGenericBackendChild *attach_runtime_generic_backend_child(void *resource_
         release_runtime_lock_record(resource_record);
     return child;
 }
-
 
 
 void rebuild_runtime_tree_resources(void *identity)
@@ -1176,6 +1207,7 @@ uint32_t handle_runtime_left_button_up()
     return 0;
 }
 
+
 uint32_t handle_runtime_left_button_down()
 {
     if((runtime_scene_control_flags & RUNTIME_HOST_SCRIPT_TREE_ACTIVE) == 0)
@@ -1284,6 +1316,7 @@ uint32_t handle_runtime_left_button_down()
     return 0;
 }
 
+
 uint32_t handle_runtime_right_button_down()
 {
     if((runtime_scene_control_flags & RUNTIME_HOST_SCRIPT_TREE_ACTIVE) == 0)
@@ -1383,6 +1416,7 @@ uint32_t handle_runtime_right_button_down()
     return 0;
 }
 
+
 uint32_t update_runtime_pointer_region(int32_t x, int32_t y)
 {
     if((runtime_scene_control_flags & RUNTIME_HOST_SCRIPT_TREE_ACTIVE) == 0 || (runtime_scene_control_flags & RUNTIME_HOST_DEFAULT_COMMENT_SCENE_LOCKED) != 0)
@@ -1480,6 +1514,7 @@ uint32_t update_runtime_pointer_region(int32_t x, int32_t y)
     return 0;
 }
 
+
 uint32_t refresh_runtime_pointer_region()
 {
     active_runtime_pointer_region = nullptr;
@@ -1487,6 +1522,7 @@ uint32_t refresh_runtime_pointer_region()
     complete_runtime_pointer_startup();
     return result;
 }
+
 
 bool has_runtime_pointer_inventory_pack()
 {
@@ -1518,11 +1554,13 @@ int32_t activate_default_comment_scene(const char *name)
     return 1;
 }
 
+
 void activate_runtime_tree_node_comment(RuntimeTreeNode *node)
 {
     if(node->parent != nullptr && (runtime_scene_control_flags & RUNTIME_HOST_DEFAULT_COMMENT_SCENE_ACTIVE) == 0 && activate_default_comment_scene("m_DEF_COMMENT") > 0)
         runtime_scene_control_flags |= RUNTIME_HOST_DEFAULT_COMMENT_SCENE_ACTIVE;
 }
+
 
 void deactivate_default_comment_scene(const char *name)
 {
@@ -1539,6 +1577,7 @@ void deactivate_default_comment_scene(const char *name)
     }
 }
 
+
 void deactivate_runtime_tree_node_comment(RuntimeTreeNode *node)
 {
     if(node->parent != nullptr && (runtime_scene_control_flags & RUNTIME_HOST_DEFAULT_COMMENT_SCENE_ACTIVE) != 0)
@@ -1547,6 +1586,7 @@ void deactivate_runtime_tree_node_comment(RuntimeTreeNode *node)
         deactivate_default_comment_scene("m_DEF_COMMENT");
     }
 }
+
 
 void set_runtime_tree_comment_mode(RuntimeTreeNode *root, int enabled)
 {
@@ -1570,6 +1610,7 @@ void set_runtime_tree_comment_mode(RuntimeTreeNode *root, int enabled)
     }
 }
 
+
 RuntimeTreeNode *begin_runtime_tree_enumeration(void *identity)
 {
     if(script_runtime_root == nullptr)
@@ -1590,6 +1631,7 @@ RuntimeTreeNode *begin_runtime_tree_enumeration(void *identity)
     root->iterator_current = child->next;
     return child;
 }
+
 
 RuntimeTreeNode *get_next_runtime_tree_node(RuntimeTreeNode *root)
 {
@@ -1617,6 +1659,7 @@ RuntimeTreeNode *get_next_runtime_tree_node(RuntimeTreeNode *root)
     }
 }
 
+
 int destroy_runtime_comment_trees()
 {
     int destroyed = 0;
@@ -1641,6 +1684,7 @@ int destroy_runtime_comment_trees()
     }
     return destroyed;
 }
+
 
 intptr_t deactivate_runtime_tree_and_visuals(void *identity, void *second)
 {
@@ -1676,7 +1720,6 @@ intptr_t deactivate_runtime_tree_and_visuals(void *identity, void *second)
 }
 
 
-
 void *find_runtime_tree_identity_by_name_recursive(void *start_identity, const void *name)
 {
     if(script_runtime_root == nullptr)
@@ -1697,6 +1740,7 @@ void *find_runtime_tree_identity_by_name_recursive(void *start_identity, const v
     return nullptr;
 }
 
+
 void *find_runtime_tree_descendant_identity_by_name(void *root_identity, const void *name)
 {
     if(script_runtime_root == nullptr)
@@ -1714,6 +1758,7 @@ void *find_runtime_tree_descendant_identity_by_name(void *root_identity, const v
     return nullptr;
 }
 
+
 void *find_runtime_tree_root_identity_by_name(const void *name)
 {
     if(script_runtime_root == nullptr)
@@ -1724,5 +1769,4 @@ void *find_runtime_tree_root_identity_by_name(const void *name)
     return nullptr;
 }
 
-
-} // namespace freegag
+}

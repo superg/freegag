@@ -1,6 +1,8 @@
 #include "cdf_format.h"
 #include <cstring>
 
+
+
 namespace freegag
 {
 
@@ -21,6 +23,7 @@ int decode_cdf_block(const void *source, uint32_t source_size, void *destination
         return -2;
     return legacy_gzip_decompress(input + 2, source_size - 2, destination, destination_capacity, true);
 }
+
 
 uint32_t encode_cdf_block(LegacyGzipCompressionSession &compression, const void *source, uint32_t source_size, void *destination, uint32_t destination_capacity)
 {

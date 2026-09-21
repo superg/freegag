@@ -8,6 +8,8 @@
 #include <string>
 #include "legacy_gzip_codec.h"
 
+
+
 namespace xtet
 {
 
@@ -31,12 +33,14 @@ uint32_t read_u32(const ResourceView &resource, size_t offset)
     return value;
 }
 
+
 uint16_t read_u16(const ResourceView &resource, size_t offset)
 {
     uint16_t value{};
     std::memcpy(&value, resource.data + offset, sizeof(value));
     return value;
 }
+
 
 uint64_t read_u64(const uint8_t *source)
 {
@@ -45,25 +49,30 @@ uint64_t read_u64(const uint8_t *source)
     return value;
 }
 
+
 void write_u32(std::vector<uint8_t> &bytes, size_t offset, uint32_t value)
 {
     std::memcpy(bytes.data() + offset, &value, sizeof(value));
 }
+
 
 void write_u16(std::vector<uint8_t> &bytes, size_t offset, uint16_t value)
 {
     std::memcpy(bytes.data() + offset, &value, sizeof(value));
 }
 
+
 void write_u64(std::vector<uint8_t> &bytes, size_t offset, uint64_t value)
 {
     std::memcpy(bytes.data() + offset, &value, sizeof(value));
 }
 
+
 bool contains(const ResourceView &resource, uint64_t offset, uint64_t size)
 {
     return offset <= resource.size && size <= resource.size - offset;
 }
+
 
 uint32_t hash_table_value(uint8_t index, const std::array<uint32_t, 8> &basis)
 {
@@ -73,6 +82,7 @@ uint32_t hash_table_value(uint8_t index, const std::array<uint32_t, 8> &basis)
             value ^= basis[bit];
     return value;
 }
+
 
 std::array<uint32_t, 2> hash_path(std::string_view path)
 {
@@ -86,6 +96,7 @@ std::array<uint32_t, 2> hash_path(std::string_view path)
     return hash;
 }
 
+
 bool read_padded_name(const uint8_t *source, size_t capacity, std::string &name)
 {
     const uint8_t *terminator = std::find(source, source + capacity, 0);
@@ -94,6 +105,7 @@ bool read_padded_name(const uint8_t *source, size_t capacity, std::string &name)
     name.assign(reinterpret_cast<const char *>(source), static_cast<size_t>(terminator - source));
     return !name.empty();
 }
+
 
 bool read_padded_string(const uint8_t *source, size_t capacity, std::string &value)
 {
@@ -104,20 +116,24 @@ bool read_padded_string(const uint8_t *source, size_t capacity, std::string &val
     return true;
 }
 
+
 bool hash_less(const SfsEntry &left, const SfsEntry &right)
 {
     return left.hash_a < right.hash_a || (left.hash_a == right.hash_a && left.hash_b < right.hash_b);
 }
+
 
 bool is_marker(std::string_view name)
 {
     return name == "." || name == "...";
 }
 
+
 uint32_t byte_sum(const std::vector<uint8_t> &bytes)
 {
     return std::accumulate(bytes.begin(), bytes.end(), uint32_t{});
 }
+
 
 bool decode_lzss(const uint8_t *source, size_t source_size, std::vector<uint8_t> &output)
 {
@@ -224,10 +240,12 @@ bool SfsArchive::mount(ResourceView resource)
     return true;
 }
 
+
 bool SfsArchive::valid() const
 {
     return resource_.data != nullptr;
 }
+
 
 const SfsEntry *SfsArchive::find(std::string_view path) const
 {
@@ -238,6 +256,7 @@ const SfsEntry *SfsArchive::find(std::string_view path) const
         [](const SfsEntry &entry, const std::array<uint32_t, 2> &value) { return entry.hash_a < value[0] || (entry.hash_a == value[0] && entry.hash_b < value[1]); });
     return iterator != entries_.end() && iterator->hash_a == hash[0] && iterator->hash_b == hash[1] ? &*iterator : nullptr;
 }
+
 
 bool SfsArchive::decode_block(size_t block_index, std::vector<uint8_t> &bytes) const
 {
@@ -276,6 +295,7 @@ bool SfsArchive::decode_block(size_t block_index, std::vector<uint8_t> &bytes) c
     return true;
 }
 
+
 bool SfsArchive::read(const SfsEntry &entry, std::vector<uint8_t> &bytes) const
 {
     bytes.clear();
@@ -299,11 +319,13 @@ bool SfsArchive::read(const SfsEntry &entry, std::vector<uint8_t> &bytes) const
     return true;
 }
 
+
 bool SfsArchive::read(std::string_view path, std::vector<uint8_t> &bytes) const
 {
     const SfsEntry *entry = find(path);
     return entry && read(*entry, bytes);
 }
+
 
 bool SfsArchive::read_catalog(std::vector<SfsCatalogEntry> &catalog, SfsArchiveMetadata *metadata) const
 {
@@ -392,10 +414,12 @@ bool SfsArchive::read_catalog(std::vector<SfsCatalogEntry> &catalog, SfsArchiveM
     return true;
 }
 
+
 bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, std::vector<uint8_t> &bytes)
 {
     return build_sfs_archive(catalog, {}, bytes);
 }
+
 
 bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArchiveMetadata &metadata, std::vector<uint8_t> &bytes)
 {
@@ -527,4 +551,4 @@ bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArc
     return true;
 }
 
-} // namespace xtet
+}

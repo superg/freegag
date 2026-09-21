@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <vector>
 
+
+
 namespace xtet
 {
 
@@ -14,4 +16,4 @@ struct ActionDefinition
 
 bool parse_action_definitions(const std::vector<uint8_t> &bytes, std::vector<ActionDefinition> &definitions);
 
-} // namespace xtet
+}

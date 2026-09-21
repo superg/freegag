@@ -1,6 +1,8 @@
 #include "text.h"
 #include "runtime_internal.h"
 
+
+
 namespace freegag
 {
 
@@ -10,6 +12,7 @@ bool are_runtime_generic_comments_suppressed()
 {
     return script_runtime_root != nullptr && (script_runtime_root->flags & SCRIPT_RUNTIME_COMMENTS_SUPPRESSED) != 0;
 }
+
 
 RuntimeGenericBackend *acquire_runtime_generic_backend(void *identity)
 {
@@ -38,6 +41,7 @@ RuntimeGenericBackend *acquire_runtime_generic_backend(void *identity)
     }
 }
 
+
 RuntimeGenericBackend *create_runtime_generic_backend(uintptr_t text_address, uint32_t text_size)
 {
     auto *backend = static_cast<RuntimeGenericBackend *>(allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeGenericBackend)));
@@ -63,6 +67,7 @@ RuntimeGenericBackend *create_runtime_generic_backend(uintptr_t text_address, ui
     return result;
 }
 
+
 void *find_available_runtime_generic_child(uint32_t maximum_end_position)
 {
     void *result = nullptr;
@@ -82,6 +87,7 @@ void *find_available_runtime_generic_child(uint32_t maximum_end_position)
     unlock_runtime_mutex(runtime_generic_backend_mutex);
     return result;
 }
+
 
 void *find_next_runtime_generic_backend_child(void *previous_identity)
 {
@@ -105,6 +111,7 @@ void *find_next_runtime_generic_backend_child(void *previous_identity)
     unlock_runtime_mutex(runtime_generic_backend_mutex);
     return result;
 }
+
 
 int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t category, const char *name)
 {
@@ -185,6 +192,7 @@ int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t 
     }
     return result;
 }
+
 
 RuntimeGenericBackendChild *create_runtime_generic_backend_child(void *backend_identity, void *font_identity, const uintptr_t *context, uintptr_t selection, uint32_t flags)
 {
@@ -311,7 +319,6 @@ void process_available_runtime_generic_children(uint32_t maximum_end_position)
 }
 
 
-
 RuntimeGenericBackendChild *acquire_runtime_generic_backend_child(void *identity)
 {
     for(;;)
@@ -344,6 +351,7 @@ RuntimeGenericBackendChild *acquire_runtime_generic_backend_child(void *identity
     }
 }
 
+
 int32_t parse_runtime_generic_integer(const char *text, uint32_t *position, uint32_t end, uint32_t flags)
 {
     uint32_t cursor = *position;
@@ -368,6 +376,7 @@ int32_t parse_runtime_generic_integer(const char *text, uint32_t *position, uint
     *position = text[cursor] == ';' ? cursor : cursor + 1;
     return value;
 }
+
 
 int32_t skip_runtime_generic_statement(const char *text, uint32_t *position, uint32_t end, uint32_t flags)
 {
@@ -403,6 +412,7 @@ int32_t skip_runtime_generic_statement(const char *text, uint32_t *position, uin
     return 0;
 }
 
+
 int32_t parse_runtime_generic_directive(const char *text, uint32_t *position, uint32_t end, uint32_t flags)
 {
     if((flags & RUNTIME_MEDIA_CLOSE_REQUESTED) != 0)
@@ -432,6 +442,7 @@ int32_t parse_runtime_generic_directive(const char *text, uint32_t *position, ui
     *position = cursor + 1;
     return result;
 }
+
 
 uint32_t build_runtime_generic_backend_child_state(void *identity, uint32_t selection, uint32_t *state, DisplaySceneDescriptor *descriptor, uintptr_t *context)
 {
@@ -517,6 +528,7 @@ uint32_t build_runtime_generic_backend_child_state(void *identity, uint32_t sele
     return result;
 }
 
+
 void publish_runtime_generic_backend_child_state(void *identity, const uint32_t *state, const DisplaySceneDescriptor *descriptor, int32_t end_offset)
 {
     RuntimeGenericBackendChild *child = acquire_runtime_generic_backend_child(identity);
@@ -535,6 +547,7 @@ void publish_runtime_generic_backend_child_state(void *identity, const uint32_t 
     child->flags &= ~1u;
     release_runtime_generic_backend_child_lock(child);
 }
+
 
 uint32_t measure_runtime_font_glyph(uint8_t character, const RuntimeMediaBackend *backend)
 {
@@ -568,6 +581,7 @@ uint32_t measure_runtime_font_glyph(uint8_t character, const RuntimeMediaBackend
         maximum_width = atlas_stride >> 5;
     return maximum_width;
 }
+
 
 uint32_t draw_runtime_font_glyph(DisplaySceneDescriptor *destination, uint8_t character, int32_t x, int32_t y, const RuntimeMediaBackend *font, uint32_t low_color, uint32_t high_color)
 {
@@ -654,6 +668,7 @@ uint32_t draw_runtime_font_glyph(DisplaySceneDescriptor *destination, uint8_t ch
     return maximum_width;
 }
 
+
 uint32_t initialize_runtime_standalone_text(const char *text, uint32_t x, uint32_t y, void *font_identity, uint32_t low_color, uint32_t high_color, RuntimeStandaloneTextState *state)
 {
     if(get_runtime_media_backend_type(font_identity) != 0xac)
@@ -678,6 +693,7 @@ uint32_t initialize_runtime_standalone_text(const char *text, uint32_t x, uint32
     return 1;
 }
 
+
 void draw_runtime_standalone_text(RuntimeStandaloneTextState *state, DisplaySceneDescriptor *destination)
 {
     uint32_t text_length = 0;
@@ -689,6 +705,7 @@ void draw_runtime_standalone_text(RuntimeStandaloneTextState *state, DisplayScen
     generic_state[8] = state->high_color;
     draw_runtime_generic_text(state->text, text_length + 1, generic_state, state->font_identity, destination, 0);
 }
+
 
 void draw_runtime_generic_text(const char *text, uint32_t end, const uint32_t *state, void *font_identity, DisplaySceneDescriptor *destination, uint32_t flags)
 {
@@ -797,6 +814,7 @@ void draw_runtime_generic_text(const char *text, uint32_t end, const uint32_t *s
 release:
     release_runtime_media_backend_lock(static_cast<RuntimeMediaBackend *>(font_identity));
 }
+
 
 void measure_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *position, uint32_t end, void *font_identity, uint32_t flags)
 {
@@ -942,6 +960,7 @@ release:
     release_runtime_media_backend_lock(static_cast<RuntimeMediaBackend *>(font_identity));
 }
 
+
 uint32_t select_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *position, uint32_t end, uint32_t search_position, void *font_identity, uint32_t flags)
 {
     uint32_t cursor = *position;
@@ -992,16 +1011,19 @@ finish:
     return result;
 }
 
+
 void release_runtime_generic_backend_child_lock(RuntimeGenericBackendChild *child)
 {
     child->flags &= ~RUNTIME_GENERIC_CHILD_LOCKED;
 }
+
 
 void release_runtime_media_backend_lock(RuntimeMediaBackend *backend)
 {
     if(backend != nullptr && backend->recursion_count != 0)
         --backend->recursion_count;
 }
+
 
 void render_runtime_generic_backend_child(RuntimeMediaBackend *backend)
 {
@@ -1020,6 +1042,7 @@ void render_runtime_generic_backend_child(RuntimeMediaBackend *backend)
         }
     }
 }
+
 
 void update_runtime_generic_backend_child(RuntimeMediaBackend *backend)
 {
@@ -1121,6 +1144,7 @@ void update_runtime_generic_backend_child(RuntimeMediaBackend *backend)
     }
 }
 
+
 int32_t update_runtime_resource_animation_backend(RuntimeMediaBackend *backend)
 {
     auto *resource = static_cast<RuntimeResourceObject *>(backend->extension_data);
@@ -1217,6 +1241,7 @@ int32_t update_runtime_resource_animation_backend(RuntimeMediaBackend *backend)
     return 1;
 }
 
+
 uint32_t get_runtime_generic_backend_child_flags(void *identity)
 {
     RuntimeGenericBackendChild *child = acquire_runtime_generic_backend_child(identity);
@@ -1226,6 +1251,7 @@ uint32_t get_runtime_generic_backend_child_flags(void *identity)
     release_runtime_generic_backend_child_lock(child);
     return flags;
 }
+
 
 void clear_runtime_generic_backend_child_ready(void *identity)
 {
@@ -1237,6 +1263,7 @@ void clear_runtime_generic_backend_child_ready(void *identity)
     }
 }
 
+
 void enable_runtime_generic_backend_child_mode_200(void *identity)
 {
     RuntimeGenericBackendChild *child = acquire_runtime_generic_backend_child(identity);
@@ -1247,6 +1274,7 @@ void enable_runtime_generic_backend_child_mode_200(void *identity)
     }
 }
 
+
 void disable_runtime_generic_backend_child_mode_200(void *identity)
 {
     RuntimeGenericBackendChild *child = acquire_runtime_generic_backend_child(identity);
@@ -1256,6 +1284,7 @@ void disable_runtime_generic_backend_child_mode_200(void *identity)
         release_runtime_generic_backend_child_lock(child);
     }
 }
+
 
 bool get_runtime_generic_backend_child_context(void *identity, uintptr_t *context)
 {
@@ -1269,6 +1298,7 @@ bool get_runtime_generic_backend_child_context(void *identity, uintptr_t *contex
     return child != nullptr;
 }
 
+
 bool set_runtime_generic_backend_child_context(void *identity, const uintptr_t *context)
 {
     RuntimeGenericBackendChild *child = acquire_runtime_generic_backend_child(identity);
@@ -1280,6 +1310,7 @@ bool set_runtime_generic_backend_child_context(void *identity, const uintptr_t *
     }
     return child != nullptr;
 }
+
 
 uint32_t query_runtime_generic_backend_child_state(void *identity, uint32_t *state, DisplaySceneDescriptor *descriptor, uintptr_t *context)
 {
@@ -1304,6 +1335,7 @@ uint32_t query_runtime_generic_backend_child_state(void *identity, uint32_t *sta
     return result;
 }
 
+
 void *destroy_runtime_generic_backend_child(void *identity)
 {
     RuntimeGenericBackendChild *child = acquire_runtime_generic_backend_child(identity);
@@ -1327,6 +1359,7 @@ void *destroy_runtime_generic_backend_child(void *identity)
     free_runtime_heap(runtime_process_heap(), 0, child);
     return reinterpret_cast<void *>(1);
 }
+
 
 uint32_t destroy_runtime_generic_backend(void *identity)
 {
@@ -1355,5 +1388,4 @@ uint32_t destroy_runtime_generic_backend(void *identity)
     return 1;
 }
 
-
-} // namespace freegag
+}

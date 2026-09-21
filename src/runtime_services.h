@@ -12,8 +12,11 @@
 #include <thread>
 #include <unordered_map>
 
+
+
 namespace freegag
 {
+
 inline constexpr uint32_t runtime_infinite_wait = UINT32_MAX;
 
 class RuntimeManualResetEvent;
@@ -25,15 +28,25 @@ public:
         : mutex_(std::make_unique<std::recursive_mutex>())
     {
     }
+
+
     RuntimeMutex(RuntimeMutex &&) noexcept = default;
+
+
     RuntimeMutex &operator=(RuntimeMutex &&) noexcept = default;
+
+
     RuntimeMutex(const RuntimeMutex &) = delete;
+
+
     RuntimeMutex &operator=(const RuntimeMutex &) = delete;
+
 
     void lock()
     {
         mutex_->lock();
     }
+
 
     void unlock()
     {
@@ -50,25 +63,30 @@ inline RuntimeThreadId runtime_thread_id()
     return std::this_thread::get_id();
 }
 
+
 inline void runtime_sleep(uint32_t milliseconds)
 {
     std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
 }
+
 
 inline void lock_runtime_mutex(RuntimeMutex *mutex)
 {
     mutex->lock();
 }
 
+
 inline void lock_runtime_mutex_forever(RuntimeMutex *mutex, uint32_t)
 {
     mutex->lock();
 }
 
+
 inline void unlock_runtime_mutex(RuntimeMutex *mutex)
 {
     mutex->unlock();
 }
+
 
 inline void wait_runtime_event(RuntimeManualResetEvent *event);
 
@@ -80,6 +98,7 @@ public:
     {
     }
 
+
     void set()
     {
         {
@@ -89,17 +108,20 @@ public:
         changed_.notify_all();
     }
 
+
     void reset()
     {
         std::lock_guard lock(mutex_);
         signaled_ = false;
     }
 
+
     void wait()
     {
         std::unique_lock lock(mutex_);
         changed_.wait(lock, [&] { return signaled_; });
     }
+
 
     bool wait_for(std::chrono::milliseconds timeout)
     {
@@ -118,6 +140,7 @@ inline void wait_runtime_event(RuntimeManualResetEvent *event)
     event->wait();
 }
 
+
 inline void set_runtime_event(RuntimeManualResetEvent *event)
 {
     event->set();
@@ -131,6 +154,7 @@ public:
         release_all();
     }
 
+
     void *allocate(size_t size, bool zeroed = false)
     {
         if(size == 0)
@@ -143,6 +167,7 @@ public:
         allocations_.emplace(memory, Allocation{ std::move(storage), size });
         return memory;
     }
+
 
     void *reallocate(void *memory, size_t size, bool zeroed = false)
     {
@@ -164,6 +189,7 @@ public:
         return result;
     }
 
+
     bool release(void *memory)
     {
         if(memory == nullptr)
@@ -171,6 +197,7 @@ public:
         std::lock_guard lock(mutex_);
         return allocations_.erase(memory) != 0;
     }
+
 
     void release_all()
     {
@@ -197,10 +224,12 @@ inline RuntimeHeap *runtime_process_heap()
     return &runtime_process_heap_storage;
 }
 
+
 inline RuntimeHeap *create_runtime_heap(uint32_t, size_t, size_t)
 {
     return new (std::nothrow) RuntimeHeap;
 }
+
 
 inline bool destroy_runtime_heap(RuntimeHeap *heap)
 {
@@ -208,18 +237,22 @@ inline bool destroy_runtime_heap(RuntimeHeap *heap)
     return true;
 }
 
+
 inline void *allocate_runtime_heap(RuntimeHeap *heap, uint32_t flags, size_t bytes)
 {
     return heap == nullptr ? nullptr : heap->allocate(bytes, (flags & runtime_heap_zero_memory) != 0);
 }
+
 
 inline void *reallocate_runtime_heap(RuntimeHeap *heap, uint32_t flags, void *memory, size_t bytes)
 {
     return heap == nullptr ? nullptr : heap->reallocate(memory, bytes, (flags & runtime_heap_zero_memory) != 0);
 }
 
+
 inline bool free_runtime_heap(RuntimeHeap *heap, uint32_t, void *memory)
 {
     return heap != nullptr && heap->release(memory);
 }
-} // namespace freegag
+
+}

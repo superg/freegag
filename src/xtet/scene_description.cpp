@@ -3,6 +3,8 @@
 #include <cctype>
 #include <limits>
 
+
+
 namespace xtet
 {
 
@@ -37,6 +39,7 @@ bool tokenize_scene_description(const std::vector<uint8_t> &bytes, std::vector<s
     return true;
 }
 
+
 bool parse_integer(const std::string &token, int32_t &value)
 {
     if(token.empty())
@@ -61,6 +64,7 @@ bool parse_integer(const std::string &token, int32_t &value)
     return true;
 }
 
+
 bool is_body_keyword(const std::string &token)
 {
     return token == "SIZE" || token == "MAP_SIZE" || token == "TO" || token == "SHOW" || token == "VIEW" || token == "TRANSP" || token == "FILL" || token == "item" || token == "map"
@@ -74,6 +78,7 @@ public:
         : archive_(archive)
     {
     }
+
 
     bool load(const std::vector<std::string> &root_scripts, SceneDescription &description)
     {
@@ -111,10 +116,12 @@ private:
         return true;
     }
 
+
     bool parsePoint(const std::vector<std::string> &tokens, size_t &offset, ScenePoint &point)
     {
         return offset + 2 <= tokens.size() && parse_integer(tokens[offset++], point.x) && parse_integer(tokens[offset++], point.y);
     }
+
 
     bool parseFlag(const std::vector<std::string> &tokens, size_t &offset, std::optional<bool> &flag)
     {
@@ -124,6 +131,7 @@ private:
         flag = value != 0;
         return true;
     }
+
 
     bool parseNode(const std::vector<std::string> &tokens, size_t &offset, const std::string &source_script, SceneNode &node)
     {
@@ -234,6 +242,7 @@ private:
         return parseLinks(tokens, offset, node);
     }
 
+
     bool parseLinks(const std::vector<std::string> &tokens, size_t &offset, SceneNode &node)
     {
         while(offset < tokens.size() && tokens[offset] != "{" && tokens[offset] != "}" && !is_body_keyword(tokens[offset]))
@@ -250,6 +259,7 @@ bool load_scene_description(const SfsArchive &archive, const std::vector<std::st
 {
     return SceneParser(archive).load(root_scripts, description);
 }
+
 
 std::vector<const SceneNode *> find_scene_links(const SceneDescription &description, const std::string &link)
 {
@@ -269,4 +279,4 @@ std::vector<const SceneNode *> find_scene_links(const SceneDescription &descript
     return matches;
 }
 
-} // namespace xtet
+}

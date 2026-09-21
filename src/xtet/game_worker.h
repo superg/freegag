@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include <thread>
 
+
+
 namespace xtet
 {
 
@@ -14,8 +16,14 @@ class GameWorker
 {
 public:
     ~GameWorker();
+
+
     bool start(const std::function<uint32_t()> &interval_callback, const std::function<void()> &tick_callback, const std::function<void()> &failure_callback = {});
+
+
     void setEnabled(bool enabled);
+
+
     void stop();
 
 private:
@@ -31,4 +39,4 @@ private:
     bool stopping_{};
 };
 
-} // namespace xtet
+}

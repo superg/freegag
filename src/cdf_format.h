@@ -24,6 +24,7 @@ static_assert(sizeof(CdfEntry) == 44);
 
 int decode_cdf_block(const void *source, uint32_t source_size, void *destination, uint32_t destination_capacity);
 
+
 uint32_t encode_cdf_block(LegacyGzipCompressionSession &compression, const void *source, uint32_t source_size, void *destination, uint32_t destination_capacity);
 
 }

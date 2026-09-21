@@ -2,6 +2,8 @@
 #include <bit>
 #include <chrono>
 
+
+
 namespace freegag
 {
 
@@ -11,9 +13,10 @@ uint32_t runtime_milliseconds() noexcept
     return static_cast<uint32_t>(milliseconds);
 }
 
+
 bool runtime_deadline_pending(uint32_t current_time, uint32_t deadline) noexcept
 {
     return std::bit_cast<int32_t>(current_time - deadline) < 0;
 }
 
-} // namespace freegag
+}

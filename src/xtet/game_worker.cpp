@@ -1,6 +1,8 @@
 #include "game_worker.h"
 #include <chrono>
 
+
+
 namespace xtet
 {
 
@@ -8,6 +10,7 @@ GameWorker::~GameWorker()
 {
     stop();
 }
+
 
 bool GameWorker::start(const std::function<uint32_t()> &interval_callback, const std::function<void()> &tick_callback, const std::function<void()> &failure_callback)
 {
@@ -33,6 +36,7 @@ bool GameWorker::start(const std::function<uint32_t()> &interval_callback, const
     return true;
 }
 
+
 void GameWorker::setEnabled(bool enabled)
 {
     {
@@ -41,6 +45,7 @@ void GameWorker::setEnabled(bool enabled)
     }
     condition_.notify_all();
 }
+
 
 void GameWorker::stop()
 {
@@ -58,6 +63,7 @@ void GameWorker::stop()
     failure_callback_ = {};
     stopping_ = false;
 }
+
 
 void GameWorker::run()
 {
@@ -83,4 +89,4 @@ void GameWorker::run()
     }
 }
 
-} // namespace xtet
+}

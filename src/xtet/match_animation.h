@@ -5,6 +5,8 @@
 #include "action_definitions.h"
 #include "gameplay_state.h"
 
+
+
 namespace xtet
 {
 
@@ -37,4 +39,4 @@ struct MatchAnimationPlan
 
 bool build_match_animation_plan(const FallingFigurine &first, const FallingFigurine &second, const ActionDefinition &action, bool expanded, MatchAnimationPlan &plan);
 
-} // namespace xtet
+}

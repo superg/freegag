@@ -1,6 +1,8 @@
 #include "legacy_gzip_codec.h"
 #include "legacy_gzip_shim.h"
 
+
+
 namespace freegag
 {
 
@@ -17,10 +19,12 @@ LegacyGzipCompressionSession::LegacyGzipCompressionSession()
     freegag_legacy_gzip_begin_compression();
 }
 
+
 uint32_t LegacyGzipCompressionSession::compress(const void *source, uint32_t source_size, void *destination, uint32_t destination_capacity)
 {
     return freegag_legacy_gzip_compress(source, source_size, destination, destination_capacity);
 }
+
 
 int legacy_gzip_decompress(const void *source, uint32_t source_size, void *destination, uint32_t destination_capacity, bool accept_full_output)
 {

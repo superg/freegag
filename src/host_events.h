@@ -5,6 +5,8 @@
 #include <variant>
 #include <vector>
 
+
+
 namespace freegag
 {
 
@@ -93,22 +95,31 @@ using HostEventHandler = HostEventResult (*)(const HostEvent &event, HostEventCo
 
 void initialize_host_events(HostEventWake wake, void *wake_context, HostEventHandler handler, void *handler_context);
 
+
 void close_host_events();
+
 
 void post_host_event(HostEvent event);
 
+
 HostEventResult send_host_event(HostEvent event);
+
 
 void post_application_event(uint32_t command, HostApplicationPayload payload = {});
 
+
 void post_application_event(HostApplicationCommand command, HostApplicationPayload payload = {});
+
 
 HostEventResult send_application_event(uint32_t command, HostApplicationPayload payload = {});
 
+
 HostEventResult send_application_event(HostApplicationCommand command, HostApplicationPayload payload = {});
+
 
 void acknowledge_host_event(HostEventCompletion *completion, HostEventResult result = uint32_t{});
 
+
 void drain_host_events();
 
-} // namespace freegag
+}

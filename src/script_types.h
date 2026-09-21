@@ -3,8 +3,11 @@
 #include "application_types.h"
 #include "runtime_services.h"
 
+
+
 namespace freegag
 {
+
 inline constexpr uint32_t SCRIPT_PARSE_END = 0xffffffff;
 
 inline constexpr int32_t SCRIPT_INTEGER_INVALID = 0x7fffffff;
@@ -395,4 +398,4 @@ struct RuntimeResourceObject
     intptr_t callback_position;
 };
 
-} // namespace freegag
+}

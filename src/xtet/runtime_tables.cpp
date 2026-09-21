@@ -2,6 +2,8 @@
 #include <new>
 #include <utility>
 
+
+
 namespace xtet
 {
 
@@ -24,6 +26,7 @@ bool RuntimeTables::initialize(size_t slot_count)
     }
 }
 
+
 void RuntimeTables::clear()
 {
     for(std::vector<void *> &table : tables_)
@@ -31,15 +34,18 @@ void RuntimeTables::clear()
     slot_count_ = 0;
 }
 
+
 size_t RuntimeTables::slotCount() const
 {
     return slot_count_;
 }
 
+
 const std::array<std::vector<void *>, kRuntimeTableCount> &RuntimeTables::tables() const
 {
     return tables_;
 }
+
 
 bool RuntimeTables::set(size_t table_index, size_t slot_index, void *value)
 {
@@ -49,6 +55,7 @@ bool RuntimeTables::set(size_t table_index, size_t slot_index, void *value)
     return true;
 }
 
+
 void RuntimeTables::clearValue(const void *value)
 {
     for(std::vector<void *> &table : tables_)
@@ -57,4 +64,4 @@ void RuntimeTables::clearValue(const void *value)
                 slot = nullptr;
 }
 
-} // namespace xtet
+}

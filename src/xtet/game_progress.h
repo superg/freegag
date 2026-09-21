@@ -3,6 +3,8 @@
 #include <functional>
 #include <stdint.h>
 
+
+
 namespace xtet
 {
 
@@ -25,4 +27,4 @@ using ProgressUpdateCallback = std::function<void(const GameProgress &, const Pr
 
 ProgressUpdate update_progress_after_figurine_removal(GameProgress &progress);
 
-} // namespace xtet
+}

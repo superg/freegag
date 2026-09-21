@@ -3,8 +3,11 @@
 #include <cctype>
 #include <cstddef>
 
+
+
 namespace freegag
 {
+
 inline int compare_ascii_case_insensitive(const char *left, const char *right)
 {
     if(left == nullptr || right == nullptr)
@@ -23,6 +26,7 @@ inline int compare_ascii_case_insensitive(const char *left, const char *right)
     return *left == '\0' ? -1 : 1;
 }
 
+
 inline int compare_ascii_case_insensitive(const char *left, const char *right, size_t count)
 {
     for(size_t index = 0; index < count; ++index)
@@ -38,4 +42,5 @@ inline int compare_ascii_case_insensitive(const char *left, const char *right, s
     }
     return 0;
 }
-} // namespace freegag
+
+}

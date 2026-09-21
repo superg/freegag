@@ -6,14 +6,18 @@
 #include <utility>
 #include "portable_string.h"
 
+
+
 namespace freegag
 {
+
 inline std::filesystem::path normalize_host_path(const std::filesystem::path &path)
 {
     std::string text = path.string();
     std::replace(text.begin(), text.end(), '\\', static_cast<char>(std::filesystem::path::preferred_separator));
     return std::filesystem::path(text);
 }
+
 
 inline bool resolve_existing_host_path_case_insensitive(const std::filesystem::path &requested_path, std::filesystem::path *resolved_path)
 {
@@ -72,4 +76,5 @@ inline bool resolve_existing_host_path_case_insensitive(const std::filesystem::p
     *resolved_path = current;
     return true;
 }
-} // namespace freegag
+
+}

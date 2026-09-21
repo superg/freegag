@@ -12,6 +12,8 @@
 #include "resource.h"
 #include "shared_binary_file.h"
 
+
+
 namespace freegag
 {
 
@@ -54,6 +56,7 @@ bool signature_equals(const char *left, const char *right)
     return true;
 }
 
+
 void seek_archive(CdfArchive *archive, uint32_t offset)
 {
     if(archive->archive_input_record != nullptr)
@@ -64,6 +67,7 @@ void seek_archive(CdfArchive *archive, uint32_t offset)
     if(archive->shared_file != nullptr && offset <= archive->shared_file->size())
         archive->file_offset = offset;
 }
+
 
 void read_archive(CdfArchive *archive, void *destination, uint32_t size, uint32_t *bytes_read)
 {
@@ -76,10 +80,12 @@ void read_archive(CdfArchive *archive, void *destination, uint32_t size, uint32_
     archive->file_offset += *bytes_read;
 }
 
+
 uint32_t archive_input_size(CdfArchive *archive)
 {
     return archive->archive_input_record != nullptr ? get_async_file_size(archive->archive_input_record) : archive->shared_file->size();
 }
+
 
 bool seek_archive_output(CdfArchive *archive, uint32_t offset)
 {
@@ -87,6 +93,7 @@ bool seek_archive_output(CdfArchive *archive, uint32_t offset)
     archive->output.seekp(static_cast<std::streamoff>(offset), std::ios::beg);
     return static_cast<bool>(archive->output);
 }
+
 
 uint32_t archive_output_position(CdfArchive *archive)
 {
@@ -96,11 +103,13 @@ uint32_t archive_output_position(CdfArchive *archive)
     return static_cast<uint32_t>(position);
 }
 
+
 bool write_archive_output(CdfArchive *archive, const void *source, uint32_t size)
 {
     archive->output.write(static_cast<const char *>(source), static_cast<std::streamsize>(size));
     return static_cast<bool>(archive->output);
 }
+
 
 void close_archive_handles(CdfArchive *archive)
 {
@@ -184,12 +193,14 @@ CdfArchive *open_cdf_archive(const char *path, intptr_t alternate_stream)
     return archive;
 }
 
+
 const char *get_cdf_entry_name_by_index(CdfArchive *archive, uint32_t index)
 {
     if(archive == nullptr)
         return nullptr;
     return archive->entries[index]->name;
 }
+
 
 uint8_t get_cdf_entry_flags(CdfArchive *archive, const char *name)
 {
@@ -201,6 +212,7 @@ uint8_t get_cdf_entry_flags(CdfArchive *archive, const char *name)
             return archive->entries[index]->flags;
     return 0;
 }
+
 
 uint32_t get_cdf_entry_size(CdfArchive *archive, uint8_t selector, const char *name)
 {
@@ -215,6 +227,7 @@ uint32_t get_cdf_entry_size(CdfArchive *archive, uint8_t selector, const char *n
     }
     return 0;
 }
+
 
 int read_uncompressed_cdf_entry(CdfArchive *archive, uint16_t entry_index, void *destination)
 {
@@ -231,6 +244,7 @@ int read_uncompressed_cdf_entry(CdfArchive *archive, uint16_t entry_index, void 
     archive->error = CDF_ERROR_NONE;
     return 1;
 }
+
 
 int read_compressed_cdf_entry(CdfArchive *archive, uint16_t entry_index, void *destination)
 {
@@ -287,6 +301,7 @@ int read_compressed_cdf_entry(CdfArchive *archive, uint16_t entry_index, void *d
     return result;
 }
 
+
 int read_cdf_entry(CdfArchive *archive, uint8_t selector, const char *name, void *destination)
 {
     if(archive == nullptr)
@@ -307,6 +322,7 @@ int read_cdf_entry(CdfArchive *archive, uint8_t selector, const char *name, void
     return 0;
 }
 
+
 uint32_t close_cdf_archive(CdfArchive *archive)
 {
     if(archive == nullptr)
@@ -317,6 +333,7 @@ uint32_t close_cdf_archive(CdfArchive *archive)
     delete archive;
     return 1;
 }
+
 
 int initialize_cdf_index(CdfArchive *archive)
 {
@@ -450,6 +467,7 @@ int initialize_cdf_index(CdfArchive *archive)
     return result;
 }
 
+
 uint32_t write_uncompressed_cdf_entry(CdfArchive *archive, const void *data)
 {
     CdfEntry *entry = archive->entries[archive->write_entry_index];
@@ -472,6 +490,7 @@ uint32_t write_uncompressed_cdf_entry(CdfArchive *archive, const void *data)
     }
     return 1;
 }
+
 
 uint32_t write_compressed_cdf_index(CdfArchive *archive)
 {
@@ -524,6 +543,7 @@ uint32_t write_compressed_cdf_index(CdfArchive *archive)
     return result;
 }
 
+
 uint32_t write_compressed_cdf_entry(CdfArchive *archive, const void *data)
 {
     CdfEntry *entry = archive->entries[archive->write_entry_index];
@@ -572,6 +592,7 @@ uint32_t write_compressed_cdf_entry(CdfArchive *archive, const void *data)
     return result;
 }
 
+
 uint32_t finalize_cdf_writer(CdfArchive *archive)
 {
     if(archive == nullptr)
@@ -587,6 +608,7 @@ uint32_t finalize_cdf_writer(CdfArchive *archive)
     delete archive;
     return 0;
 }
+
 
 uint32_t append_cdf_writer_entry(CdfArchive *archive, const char *name, const void *data, uint32_t size, int compressed)
 {
@@ -611,6 +633,7 @@ uint32_t append_cdf_writer_entry(CdfArchive *archive, const char *name, const vo
     archive->index_data_size += size;
     return result;
 }
+
 
 CdfArchive *create_cdf_writer(const char *path, uint32_t capacity)
 {
@@ -656,10 +679,12 @@ CdfArchive *create_cdf_writer(const char *path, uint32_t capacity)
     return archive;
 }
 
+
 uint32_t get_cdf_error(CdfArchive *archive)
 {
     return archive == nullptr ? cdf_last_error : archive->error;
 }
+
 
 void *open_cdf_entry_async_record(CdfArchive *archive, AsyncFileHost *host, const char *name)
 {
@@ -677,6 +702,7 @@ void *open_cdf_entry_async_record(CdfArchive *archive, AsyncFileHost *host, cons
     }
     return nullptr;
 }
+
 
 uint32_t write_comment_cdf_package(const char *path, const void *comment, const void *bitmap, const ScriptTextBuffer *configuration)
 {
@@ -721,6 +747,4 @@ uint32_t write_comment_cdf_package(const char *path, const void *comment, const 
     return CDF_ERROR_NONE;
 }
 
-
-
-} // namespace freegag
+}
