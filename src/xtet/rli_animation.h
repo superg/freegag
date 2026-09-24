@@ -46,8 +46,6 @@ struct RliAnimation
 };
 
 bool decode_rli_animation(const std::string &path, const std::vector<uint8_t> &bytes, RliAnimation &animation);
-
-
 bool load_rli_animations(const SfsArchive &archive, const std::vector<std::string> &paths, std::vector<RliAnimation> &animations);
 
 }

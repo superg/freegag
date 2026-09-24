@@ -102,7 +102,7 @@ bool read_padded_name(const uint8_t *source, size_t capacity, std::string &name)
     const uint8_t *terminator = std::find(source, source + capacity, 0);
     if(terminator == source + capacity || std::any_of(terminator + 1, source + capacity, [](uint8_t value) { return value != 0; }))
         return false;
-    name.assign(reinterpret_cast<const char *>(source), static_cast<size_t>(terminator - source));
+    name.assign((const char *)source, (size_t)(terminator - source));
     return !name.empty();
 }
 
@@ -112,7 +112,7 @@ bool read_padded_string(const uint8_t *source, size_t capacity, std::string &val
     const uint8_t *terminator = std::find(source, source + capacity, 0);
     if(terminator == source + capacity || std::any_of(terminator + 1, source + capacity, [](uint8_t byte) { return byte != 0; }))
         return false;
-    value.assign(reinterpret_cast<const char *>(source), static_cast<size_t>(terminator - source));
+    value.assign((const char *)source, (size_t)(terminator - source));
     return true;
 }
 
@@ -288,10 +288,10 @@ bool SfsArchive::decode_block(size_t block_index, std::vector<uint8_t> &bytes) c
     if(encoding != 8)
         return false;
     bytes.resize(kAllocationBlockSize);
-    const int decoded_size = freegag::legacy_gzip_decompress(source + 3, static_cast<uint32_t>(source_size - 3), bytes.data(), static_cast<uint32_t>(bytes.size()), true);
+    const int decoded_size = freegag::legacy_gzip_decompress(source + 3, (uint32_t)(source_size - 3), bytes.data(), (uint32_t)bytes.size(), true);
     if(decoded_size < 0)
         return false;
-    bytes.resize(static_cast<size_t>(decoded_size));
+    bytes.resize((size_t)decoded_size);
     return true;
 }
 
@@ -392,7 +392,7 @@ bool SfsArchive::read_catalog(std::vector<SfsCatalogEntry> &catalog, SfsArchiveM
         catalog_entry.creation_time = read_u64(virtual_data.data() + metadata_offset + 0x104);
         catalog_entry.access_time = read_u64(virtual_data.data() + metadata_offset + 0x10c);
         catalog_entry.write_time = read_u64(virtual_data.data() + metadata_offset + 0x114);
-        maximum_path_length = std::max(maximum_path_length, static_cast<uint32_t>(catalog_entry.name.size()));
+        maximum_path_length = std::max(maximum_path_length, (uint32_t)catalog_entry.name.size());
     }
 
     uint64_t virtual_position = kCatalogAreaSize;
@@ -438,7 +438,7 @@ bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArc
         if(catalog_entry.name.empty() || catalog_entry.name.size() > 0xe3 || catalog_entry.name.find('\0') != std::string::npos || marker != (ordinal == 0 || ordinal + 1 == catalog.size())
             || (marker && !catalog_entry.content.empty()) || catalog_entry.content.size() > std::numeric_limits<uint32_t>::max())
             return false;
-        maximum_path_length = std::max(maximum_path_length, static_cast<uint32_t>(catalog_entry.name.size()));
+        maximum_path_length = std::max(maximum_path_length, (uint32_t)catalog_entry.name.size());
         if(!marker)
         {
             virtual_size += catalog_entry.content.size();
@@ -446,8 +446,7 @@ bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArc
                 return false;
         }
         const std::array<uint32_t, 2> hash = hash_path(catalog_entry.name);
-        entries[ordinal] = { hash[0], hash[1], static_cast<uint32_t>(ordinal), kCatalogAreaSize, static_cast<uint32_t>(catalog_entry.content.size()), 2, marker ? kDirectoryFlag : kFileFlag,
-            byte_sum(catalog_entry.content) };
+        entries[ordinal] = { hash[0], hash[1], (uint32_t)ordinal, kCatalogAreaSize, (uint32_t)catalog_entry.content.size(), 2, marker ? kDirectoryFlag : kFileFlag, byte_sum(catalog_entry.content) };
     }
 
     std::vector<size_t> directory_order(catalog.size());
@@ -467,11 +466,11 @@ bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArc
     const uint64_t block_count_wide = (virtual_size + kAllocationBlockSize - 1) / kAllocationBlockSize;
     if(block_count_wide > std::numeric_limits<uint32_t>::max())
         return false;
-    const uint32_t block_count = static_cast<uint32_t>(block_count_wide);
+    const uint32_t block_count = (uint32_t)block_count_wide;
     const uint64_t padded_virtual_size = block_count_wide * kAllocationBlockSize;
     if(padded_virtual_size > std::numeric_limits<size_t>::max())
         return false;
-    std::vector<uint8_t> virtual_data(static_cast<size_t>(padded_virtual_size));
+    std::vector<uint8_t> virtual_data((size_t)padded_virtual_size);
     std::vector<size_t> directory_positions(catalog.size());
     for(size_t position = 0; position < directory_order.size(); ++position)
         directory_positions[directory_order[position]] = position;
@@ -479,7 +478,7 @@ bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArc
     {
         const SfsCatalogEntry &catalog_entry = catalog[ordinal];
         const size_t metadata_offset = ordinal * kCatalogEntrySize;
-        write_u32(virtual_data, metadata_offset, static_cast<uint32_t>(directory_positions[ordinal]));
+        write_u32(virtual_data, metadata_offset, (uint32_t)directory_positions[ordinal]);
         std::memcpy(virtual_data.data() + metadata_offset + 4, catalog_entry.name.data(), catalog_entry.name.size());
         write_u64(virtual_data, metadata_offset + 0x104, catalog_entry.creation_time);
         write_u64(virtual_data, metadata_offset + 0x10c, catalog_entry.access_time);
@@ -490,20 +489,20 @@ bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArc
     }
 
     const uint32_t directory_offset = kHeaderSize;
-    const uint32_t allocation_map_offset = directory_offset + static_cast<uint32_t>(entries.size() * kDirectoryEntrySize);
+    const uint32_t allocation_map_offset = directory_offset + (uint32_t)(entries.size() * kDirectoryEntrySize);
     const uint64_t data_offset_wide = allocation_map_offset + (block_count_wide + 1) * sizeof(uint32_t);
     if(data_offset_wide > std::numeric_limits<uint32_t>::max())
         return false;
-    const uint32_t data_offset = static_cast<uint32_t>(data_offset_wide);
+    const uint32_t data_offset = (uint32_t)data_offset_wide;
     bytes.resize(data_offset);
     std::memcpy(bytes.data(), "SFS\0", 4);
     write_u32(bytes, 0x04, kVersion);
-    write_u32(bytes, 0x0c, static_cast<uint32_t>(entries.size()));
+    write_u32(bytes, 0x0c, (uint32_t)entries.size());
     write_u32(bytes, 0x10, directory_offset);
     write_u32(bytes, 0x14, allocation_map_offset);
     write_u32(bytes, 0x18, data_offset);
-    write_u32(bytes, 0x1c, static_cast<uint32_t>(virtual_size));
-    write_u16(bytes, 0x20, static_cast<uint16_t>(maximum_path_length));
+    write_u32(bytes, 0x1c, (uint32_t)virtual_size);
+    write_u16(bytes, 0x20, (uint16_t)maximum_path_length);
     std::memcpy(bytes.data() + kHeaderCommentOffset, metadata.header_comment.data(), metadata.header_comment.size());
 
     for(size_t position = 0; position < directory_order.size(); ++position)
@@ -526,9 +525,9 @@ bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArc
     {
         if(bytes.size() > std::numeric_limits<uint32_t>::max() - kAllocationBlockSize)
             return false;
-        write_u32(bytes, allocation_map_offset + block_index * sizeof(uint32_t), static_cast<uint32_t>(bytes.size()));
-        const uint8_t *source = virtual_data.data() + static_cast<size_t>(block_index) * kAllocationBlockSize;
-        const uint32_t compressed_size = compression.compress(source, kAllocationBlockSize, compressed.data(), static_cast<uint32_t>(compressed.size()));
+        write_u32(bytes, allocation_map_offset + block_index * sizeof(uint32_t), (uint32_t)bytes.size());
+        const uint8_t *source = virtual_data.data() + (size_t)block_index * kAllocationBlockSize;
+        const uint32_t compressed_size = compression.compress(source, kAllocationBlockSize, compressed.data(), (uint32_t)compressed.size());
         if(compressed_size != 0 && compressed_size + 3 < kAllocationBlockSize)
         {
             bytes.push_back(2);
@@ -541,7 +540,7 @@ bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArc
     }
     if(bytes.size() > std::numeric_limits<uint32_t>::max())
         return false;
-    write_u32(bytes, allocation_map_offset + block_count * sizeof(uint32_t), static_cast<uint32_t>(bytes.size()));
+    write_u32(bytes, allocation_map_offset + block_count * sizeof(uint32_t), (uint32_t)bytes.size());
 
     uint32_t header_checksum = 0;
     for(size_t offset = 0; offset < kHeaderSize; ++offset)

@@ -1,15 +1,15 @@
 #include "application.h"
 #include <SDL3/SDL.h>
-#include <cstdio>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <map>
-#include <memory>
 #include <mutex>
 #include <new>
 #include <optional>
+#include <stdexcept>
 #include <string>
-#include "application_paths.h"
+#include <vector>
 #include "cdf_archive.h"
 #include "host_events.h"
 #include "portable_path.h"
@@ -22,10 +22,28 @@
 namespace freegag
 {
 
-uint32_t host_event_type{};
-RuntimeHeap save_capture_heap;
+bool resolve_application_archive_path(const ApplicationState *state, std::string_view requested_archive, std::string *resolved_path)
+{
+    if(state == nullptr || requested_archive.empty() || resolved_path == nullptr)
+        return false;
 
-bool validate_and_select_application_archive(ApplicationState *state, const char *requested_archive, bool report_missing_archive);
+    std::filesystem::path requested_path = requested_archive;
+    if(requested_path.is_relative())
+        requested_path = std::filesystem::path(state->game_data_directory) / requested_path;
+    std::filesystem::path resolved_archive;
+    std::error_code error;
+    if(!resolve_existing_host_path_case_insensitive(requested_path, &resolved_archive) || !std::filesystem::is_regular_file(resolved_archive, error))
+        return false;
+
+    *resolved_path = resolved_archive.generic_string();
+    return true;
+}
+
+
+std::string get_startup_runtime_resource_path(const ApplicationState *state)
+{
+    return (std::filesystem::path(state->game_data_directory) / state->startup_cdf).generic_string();
+}
 
 
 void synchronize_runtime_subtitle_preference(const ApplicationState *state)
@@ -34,11 +52,12 @@ void synchronize_runtime_subtitle_preference(const ApplicationState *state)
 }
 
 
-bool wake_host_event_loop(void *)
+bool wake_host_event_loop(void *context)
 {
+    auto *state = (ApplicationState *)context;
     SDL_Event event{};
-    event.type = application_host_event_type();
-    return event.type != UINT32_MAX && SDL_PushEvent(&event);
+    event.type = state->host_event_type;
+    return SDL_PushEvent(&event);
 }
 
 
@@ -63,7 +82,7 @@ HostEventResult handle_application_host_event(const HostApplicationEvent &event,
     uint32_t script_boolean_value;
     if(handle_scripted_save_load_message(event.command, state))
         return uint32_t{};
-    const auto command = static_cast<HostApplicationCommand>(event.command);
+    const auto command = (HostApplicationCommand)event.command;
     switch(command)
     {
     case HostApplicationCommand::INITIALIZE_RUNTIME_FLAGS:
@@ -71,30 +90,24 @@ HostEventResult handle_application_host_event(const HostApplicationEvent &event,
         break;
     case HostApplicationCommand::AUTORUN_QUERY_INSTALL_AVAILABLE:
     case HostApplicationCommand::AUTORUN_QUERY_PLAY_AVAILABLE:
-        if(state->autorun_mode && query != nullptr)
+        if(query != nullptr)
         {
             script_boolean_value = command == HostApplicationCommand::AUTORUN_QUERY_PLAY_AVAILABLE ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
             resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
         }
         break;
     case HostApplicationCommand::AUTORUN_PLAY:
-        if(state->autorun_mode)
-        {
-            acknowledge_host_event(completion, uint32_t{ 1 });
-            state->autorun_mode = false;
-            copy_string(state->startup_config, "START.CFG");
-            state->flags |= APPLICATION_LOCKED;
-            clear_runtime_active_flag(state);
-            while(!validate_and_select_application_archive(state, state->executable_directory, true))
-            {
-            }
-            graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
-        }
+        acknowledge_host_event(completion, uint32_t{ 1 });
+        copy_string(state->startup_config, "START.CFG");
+        state->flags |= APPLICATION_LOCKED;
+        clear_runtime_active_flag(state);
+        state->pending_runtime_resource_path.clear();
+        graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
         break;
     case HostApplicationCommand::QUERY_LOAD_DISABLED:
         if(query != nullptr)
         {
-            script_boolean_value = (state->saved_flags & APPLICATION_LOAD_DISABLED) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
+            script_boolean_value = state->snapshot && (state->snapshot->flags & APPLICATION_LOAD_DISABLED) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
             resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
         }
         break;
@@ -106,7 +119,7 @@ HostEventResult handle_application_host_event(const HostApplicationEvent &event,
             const uint32_t mask = command == HostApplicationCommand::QUERY_SAVE_DISABLED
                                     ? APPLICATION_SAVE_DISABLED
                                     : (command == HostApplicationCommand::QUERY_RESUME_DISABLED ? APPLICATION_RESUME_DISABLED : APPLICATION_NEW_GAME_DISABLED);
-            script_boolean_value = (state->saved_flags & mask) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
+            script_boolean_value = state->snapshot && (state->snapshot->flags & mask) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
             resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
         }
         break;
@@ -155,33 +168,25 @@ HostEventResult handle_application_host_event(const HostApplicationEvent &event,
         dispatch_application_action(state, ApplicationAction::TOGGLE_COMMENTS);
         break;
     case HostApplicationCommand::CAPTURE_STATE_SNAPSHOT:
-        if((state->flags & APPLICATION_SNAPSHOT_ACTIVE) == 0)
+        if(!state->snapshot)
         {
+            ApplicationSnapshot &snapshot = state->snapshot.emplace();
             if((state->flags & APPLICATION_SAVE_DISABLED) == 0)
             {
-                state->saved_memory = capture_save_game_bitmap(nullptr, 1);
-                state->script_state = reinterpret_cast<uintptr_t>(serialize_current_runtime_state());
+                snapshot.preview = capture_save_game_bitmap(true);
+                state->script_state = serialize_current_runtime_state();
             }
-            state->saved_flags = state->flags;
-            state->flags = (state->flags & ~APPLICATION_PREFERENCES_CHANGED) | APPLICATION_SNAPSHOT_ACTIVE;
+            snapshot.flags = state->flags;
+            state->flags &= ~APPLICATION_PREFERENCES_CHANGED;
         }
         else
         {
-            state->saved_flags = (state->saved_flags & ~(APPLICATION_LOAD_DISABLED | APPLICATION_RESUME_DISABLED)) | (state->flags & (APPLICATION_LOAD_DISABLED | APPLICATION_RESUME_DISABLED));
+            state->snapshot->flags = (state->snapshot->flags & ~(APPLICATION_LOAD_DISABLED | APPLICATION_RESUME_DISABLED)) | (state->flags & (APPLICATION_LOAD_DISABLED | APPLICATION_RESUME_DISABLED));
         }
-        state->saved_flags &= ~APPLICATION_NEW_GAME_DISABLED;
+        state->snapshot->flags &= ~APPLICATION_NEW_GAME_DISABLED;
         break;
     case HostApplicationCommand::RELEASE_STATE_SNAPSHOT:
-        if((state->flags & APPLICATION_SNAPSHOT_ACTIVE) != 0)
-        {
-            if(state->saved_memory != nullptr)
-            {
-                free_heap_memory(state->saved_memory);
-                state->saved_memory = nullptr;
-            }
-            state->flags &= ~APPLICATION_SNAPSHOT_ACTIVE;
-            state->saved_flags = 0;
-        }
+        state->snapshot.reset();
         break;
     case HostApplicationCommand::QUERY_PREFERENCES_CHANGED:
         if(query != nullptr)
@@ -215,33 +220,42 @@ HostEventResult handle_application_host_event(const HostApplicationEvent &event,
         if((state->flags & APPLICATION_EXIT_REQUESTED) == 0)
         {
             clear_runtime_display();
-            construct_runtime_resource(state->installed_version, 0, 0, 0, 0, 0, 0, 0x200);
+            std::string runtime_resource_path = state->pending_runtime_resource_path.empty() ? get_startup_runtime_resource_path(state) : state->pending_runtime_resource_path;
+            state->pending_runtime_resource_path.clear();
+            construct_runtime_resource(runtime_resource_path.data(), 0, 0, 0, 0, 0, 0, 0x200);
             synchronize_runtime_subtitle_preference(state);
             construct_runtime_resource(state->startup_config, 0, 0, 0, 0, 0, 0, 0);
             synchronize_runtime_subtitle_preference(state);
-            state->flags &= ~APPLICATION_SNAPSHOT_ACTIVE;
+            state->snapshot.reset();
             runtime_command_state = 0;
             break;
         }
-        if(!state->autorun_mode && state->script_state != 0)
+        if(!strings_equal(state->startup_config, "AUTORUN.CFG") && state->script_state != nullptr)
         {
-            std::string auto_save_path = (std::filesystem::path(state->installation_path) / get_save_file_naming_policy(state).auto_save_file_name).string();
-            const bool saved = write_synchronized_cdf_package(auto_save_path.data(), nullptr, nullptr, reinterpret_cast<void *>(state->script_state));
+            std::string auto_save_path = (std::filesystem::path(state->user_data_directory) / get_save_file_naming_policy(state).auto_save_file_name).string();
+            const bool saved = write_synchronized_cdf_package(auto_save_path.c_str(), nullptr, nullptr, state->script_state);
             (void)saved;
         }
         save_runtime_settings(state);
         state->shutdown_complete = true;
-        shutdown_graphics_host();
-        close_host_events();
         runtime_command_state = 0;
         break;
     case HostApplicationCommand::VALIDATE_RESOURCE_PATH:
         if(const auto *path = std::get_if<std::string>(&event.payload))
         {
-            char validated_path[0x104]{};
-            copy_string(validated_path, path->c_str());
-            validate_and_select_application_archive(state, validated_path, false);
-            return std::string(state->installed_version);
+            std::string resolved_path;
+            if(resolve_application_archive_path(state, *path, &resolved_path))
+                return resolved_path;
+        }
+        break;
+    case HostApplicationCommand::RESOLVE_GAME_DATA_PATH:
+        if(const auto *path = std::get_if<std::string>(&event.payload))
+        {
+            const std::filesystem::path requested_path = std::filesystem::path(state->game_data_directory) / std::filesystem::path(*path).filename();
+            std::filesystem::path resolved_path;
+            if(resolve_existing_host_path_case_insensitive(requested_path, &resolved_path))
+                return resolved_path.generic_string();
+            return requested_path.generic_string();
         }
         break;
     case HostApplicationCommand::EXTRACT_FILE_NAME:
@@ -271,7 +285,7 @@ HostEventResult handle_application_host_event(const HostApplicationEvent &event,
 
 HostEventResult handle_host_event(const HostEvent &event, HostEventCompletion *completion, void *context)
 {
-    auto *state = static_cast<ApplicationState *>(context);
+    auto *state = (ApplicationState *)context;
     if(const auto *application_event = std::get_if<HostApplicationEvent>(&event))
         return handle_application_host_event(*application_event, completion, state);
     if(std::holds_alternative<HostPresentPendingFramesEvent>(event))
@@ -284,38 +298,30 @@ HostEventResult handle_host_event(const HostEvent &event, HostEventCompletion *c
 }
 
 
-uint32_t application_host_event_type()
-{
-    if(host_event_type == 0)
-        host_event_type = SDL_RegisterEvents(1);
-    return host_event_type;
-}
-
-
 void set_runtime_script_property(ScriptRuntimeProperty property, RuntimeGenericResourceNode *value)
 {
     switch(property)
     {
     case ScriptRuntimeProperty::PALETTE_TRANSITION_STEP:
-        runtime_palette_transition_step = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(value));
+        runtime_palette_transition_step = (uint32_t)(uintptr_t)value;
         break;
     case ScriptRuntimeProperty::RECTANGLE_TRANSITION_STEP_SIZE:
-        runtime_rectangle_transition_step_size = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(value));
+        runtime_rectangle_transition_step_size = (uint32_t)(uintptr_t)value;
         break;
     case ScriptRuntimeProperty::AVAILABLE_SCENE_TRANSITIONS:
-        runtime_available_scene_transitions = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(value)) & RUNTIME_SCENE_TRANSITION_AVAILABILITY_MASK;
+        runtime_available_scene_transitions = (uint32_t)(uintptr_t)value & RUNTIME_SCENE_TRANSITION_AVAILABILITY_MASK;
         break;
     case ScriptRuntimeProperty::RESOURCE_PATH:
-        select_runtime_resource(reinterpret_cast<char *>(value));
+        select_runtime_resource((char *)value);
         break;
     case ScriptRuntimeProperty::RELEASE_RESOURCE:
-        release_runtime_memory_resource(reinterpret_cast<char *>(value));
+        release_runtime_memory_resource((char *)value);
         break;
     case ScriptRuntimeProperty::SHARED_VALUE:
-        runtime_property_value = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(value));
+        runtime_property_value = (uint32_t)(uintptr_t)value;
         break;
     case ScriptRuntimeProperty::RESOURCE_STREAM_RATE_BYTES_PER_MILLISECOND:
-        runtime_resource_stream_rate_bytes_per_millisecond = static_cast<int32_t>(reinterpret_cast<intptr_t>(value));
+        runtime_resource_stream_rate_bytes_per_millisecond = (int32_t)(intptr_t)value;
         break;
     case ScriptRuntimeProperty::BEGIN_SUSPENDED_TRANSITION:
     {
@@ -386,13 +392,13 @@ void get_runtime_script_property(ScriptRuntimeProperty property, void **value, v
     switch(property)
     {
     case ScriptRuntimeProperty::PALETTE_TRANSITION_STEP:
-        *static_cast<uint32_t *>(result) = runtime_palette_transition_step;
+        *(uint32_t *)result = runtime_palette_transition_step;
         break;
     case ScriptRuntimeProperty::RECTANGLE_TRANSITION_STEP_SIZE:
-        *static_cast<uint32_t *>(result) = runtime_rectangle_transition_step_size;
+        *(uint32_t *)result = runtime_rectangle_transition_step_size;
         break;
     case ScriptRuntimeProperty::AVAILABLE_SCENE_TRANSITIONS:
-        *static_cast<uint32_t *>(result) = runtime_available_scene_transitions;
+        *(uint32_t *)result = runtime_available_scene_transitions;
         break;
     case ScriptRuntimeProperty::RESOURCE_PATH:
     {
@@ -401,31 +407,31 @@ void get_runtime_script_property(ScriptRuntimeProperty property, void **value, v
         HostEventResult event_result = send_application_event(HostApplicationCommand::EXTRACT_FILE_NAME, std::string(path));
         if(const auto *file_name = std::get_if<std::string>(&event_result))
             copy_string(path, file_name->c_str());
-        copy_string(static_cast<char *>(result), path);
+        copy_string((char *)result, path);
         break;
     }
     case ScriptRuntimeProperty::RESOURCE_DATA:
     {
         void *data;
         int32_t storage;
-        load_runtime_resource(static_cast<const char *>(*value), &data, static_cast<uint32_t *>(result), &storage, 0x20000000);
+        load_runtime_resource((const char *)*value, &data, (uint32_t *)result, &storage, 0x20000000);
         *value = data;
         break;
     }
     case ScriptRuntimeProperty::SHARED_VALUE:
-        *static_cast<uint32_t *>(result) = runtime_property_value;
+        *(uint32_t *)result = runtime_property_value;
         break;
     case ScriptRuntimeProperty::POINTER_X:
-        *static_cast<int32_t *>(result) = runtime_pointer_x;
+        *(int32_t *)result = runtime_pointer_x;
         break;
     case ScriptRuntimeProperty::POINTER_Y:
-        *static_cast<int32_t *>(result) = runtime_pointer_y;
+        *(int32_t *)result = runtime_pointer_y;
         break;
     case ScriptRuntimeProperty::RESOURCE_FRAME:
-        *static_cast<uint32_t *>(result) = query_runtime_resource_frame_number(*value);
+        *(uint32_t *)result = query_runtime_resource_frame_number(*value);
         break;
     case ScriptRuntimeProperty::RESOURCE_STREAM_RATE_BYTES_PER_MILLISECOND:
-        *static_cast<int32_t *>(result) = runtime_resource_stream_rate_bytes_per_millisecond;
+        *(int32_t *)result = runtime_resource_stream_rate_bytes_per_millisecond;
         break;
     case ScriptRuntimeProperty::RELEASE_RESOURCE:
     case ScriptRuntimeProperty::BEGIN_SUSPENDED_TRANSITION:
@@ -466,8 +472,8 @@ bool initialize_graphics_host(int16_t width, uint16_t height, const char *window
 
     if(initialized)
     {
-        runtime_game_host_context.width = static_cast<uint16_t>(width + 3) & 0xfffc;
-        runtime_game_host_context.height = static_cast<uint16_t>(height);
+        runtime_game_host_context.width = (uint16_t)(width + 3) & 0xfffc;
+        runtime_game_host_context.height = (uint16_t)height;
     }
 
     if(initialized)
@@ -515,7 +521,11 @@ uint32_t shutdown_graphics_host()
         shutdown_sdl_presenter();
         if(subsystem_result != 0)
         {
-            result = subsystem_result & static_cast<uint32_t>(destroy_runtime_heap(runtime_resource_heap));
+            const uint32_t resource_heap_result = destroy_runtime_heap(runtime_resource_heap);
+            const uint32_t script_heap_result = destroy_runtime_heap(graphics_script_runtime_root.heap);
+            runtime_resource_heap = nullptr;
+            graphics_script_runtime_root.heap = nullptr;
+            result = subsystem_result & resource_heap_result & script_heap_result;
             if(result != 0)
             {
                 runtime_display_context = {};
@@ -524,7 +534,7 @@ uint32_t shutdown_graphics_host()
                 std::memset(runtime_session_reset_storage, 0, sizeof(runtime_session_reset_storage));
                 runtime_game_host_context = {};
                 graphics_script_runtime_root = {};
-                runtime_scene_control_flags &= ~RUNTIME_HOST_INITIALIZED;
+                script_runtime_root = nullptr;
             }
         }
     }
@@ -549,14 +559,14 @@ void disable_unavailable_saved_game_actions(ApplicationState *state)
 {
     std::error_code error;
     const SaveFileNamingPolicy &naming = get_save_file_naming_policy(state);
-    const std::filesystem::path installation_path = state->installation_path[0] == '\0' ? std::filesystem::path(".") : std::filesystem::path(state->installation_path);
+    const std::filesystem::path user_data_directory = state->user_data_directory.empty() ? std::filesystem::path(".") : std::filesystem::path(state->user_data_directory);
     std::filesystem::path resolved_auto_save;
-    if(!resolve_existing_host_path_case_insensitive(installation_path / naming.auto_save_file_name, &resolved_auto_save))
+    if(!resolve_existing_host_path_case_insensitive(user_data_directory / naming.auto_save_file_name, &resolved_auto_save))
         state->flags |= APPLICATION_RESUME_DISABLED;
 
     bool found_save = false;
     error.clear();
-    for(std::filesystem::directory_iterator entry(installation_path, error), end; !error && entry != end; entry.increment(error))
+    for(std::filesystem::directory_iterator entry(user_data_directory, error), end; !error && entry != end; entry.increment(error))
     {
         const std::string file_name = entry->path().filename().string();
         if(entry->is_regular_file(error) && parse_manual_save_file_name(file_name.c_str(), naming, nullptr))
@@ -570,132 +580,72 @@ void disable_unavailable_saved_game_actions(ApplicationState *state)
 }
 
 
-bool validate_and_select_application_archive(ApplicationState *state, const char *requested_archive, bool report_missing_archive)
+void initialize_gag_application(ApplicationState &state, std::string_view user_data_directory, std::string_view game_data_directory, std::string_view startup_cdf, std::string_view startup_script)
 {
-    std::filesystem::path requested_path = requested_archive;
-    if(requested_path.is_relative() && state->installation_path[0] != '\0')
-        requested_path = std::filesystem::path(state->installation_path) / requested_path;
-    std::filesystem::path resolved_archive;
-    if(state->archive_context == nullptr)
-    {
-        if(!resolve_existing_host_path_case_insensitive(requested_path, &resolved_archive))
-        {
-            if(report_missing_archive)
-                std::fputs("GAG: Unable to open data file...\n\nMake sure you insert one of the CD's\ninto your CD drive!\n", stderr);
-            return false;
-        }
-    }
-    else
-        state->installed_version[0] = '\0';
-
-    const std::string selected_archive = resolved_archive.empty() ? requested_path.string() : resolved_archive.string();
-    if(selected_archive.size() >= sizeof(state->installed_version))
-        return false;
-    copy_string(state->installed_version, selected_archive.c_str());
-    return true;
-}
-
-
-bool initialize_application_file_root(ApplicationState *state, const char *requested_archive)
-{
-    const char *base_path = SDL_GetBasePath();
-    std::error_code error;
-    const std::filesystem::path working_directory = std::filesystem::current_path(error);
-    ApplicationFileRootSelection selection;
-    if(!select_application_file_root(base_path == nullptr ? std::filesystem::path{} : std::filesystem::path(base_path), error ? std::filesystem::path{} : working_directory,
-           requested_archive == nullptr ? std::filesystem::path{} : std::filesystem::path(requested_archive), &selection))
-    {
-        if(requested_archive == nullptr)
-            std::fputs("GAG: Unable to open data file...\n\nMake sure you insert one of the CD's\ninto your CD drive!\n", stderr);
-        else
-            std::fprintf(stderr, "GAG: Unable to open selected CDF: %s\n", requested_archive);
-        return false;
-    }
-    if(requested_archive != nullptr)
-    {
-        const std::string selected_path = selection.archive.string();
-        CdfArchive *archive = open_cdf_archive(selected_path.c_str(), 0);
-        if(archive == nullptr)
-        {
-            std::fprintf(stderr, "GAG: Invalid selected CDF: %s\n", requested_archive);
-            return false;
-        }
-        close_cdf_archive(archive);
-    }
-
-    std::string directory = selection.directory.string();
-    if(directory.empty() || directory.back() != std::filesystem::path::preferred_separator)
-        directory.push_back(std::filesystem::path::preferred_separator);
-    const std::string archive = selection.archive.string();
-    if(directory.size() + 0x1f >= sizeof(state->installation_path) || archive.size() >= sizeof(state->executable_directory))
-    {
-        std::fputs("GAG: The selected data directory path is too long.\n", stderr);
-        return false;
-    }
-
-    copy_string(state->installation_path, directory.c_str());
-    copy_string(state->executable_directory, archive.c_str());
-    state->gary = selection.gary;
-    return true;
-}
-
-
-ApplicationState *initialize_gag_application(int width, int height, const char *requested_archive)
-{
-    std::unique_ptr<ApplicationState> owned_state(new (std::nothrow) ApplicationState{});
-    ApplicationState *state = owned_state.get();
-    if(state == nullptr)
-        return nullptr;
+    state = {};
     desktop_presentation_state = {};
     desktop_fullscreen_toggle_latched = false;
 
-    state->width = width;
-    state->height = height;
-    state->flags |= APPLICATION_CURSOR_OUTSIDE;
-    if(!initialize_application_file_root(state, requested_archive))
-        return nullptr;
-    load_local_preferences(state);
-    disable_unavailable_saved_game_actions(state);
-    if(!validate_and_select_application_archive(state, state->executable_directory, true))
-        return nullptr;
+    state.width = 640;
+    state.height = 480;
+    state.flags |= APPLICATION_CURSOR_OUTSIDE;
 
-    if(!initialize_graphics_host(static_cast<int16_t>(width), static_cast<uint16_t>(height), state->gary ? "Gary" : "GAG"))
+    state.user_data_directory = user_data_directory;
+    state.game_data_directory = game_data_directory;
+    state.startup_cdf = startup_cdf;
+    state.gary = startup_cdf == "GARY.CDF";
+
+    load_local_preferences(&state);
+    disable_unavailable_saved_game_actions(&state);
+    std::string resolved_startup_cdf;
+    if(!resolve_application_archive_path(&state, state.startup_cdf, &resolved_startup_cdf))
     {
-        close_host_events();
-        return nullptr;
+        const std::string startup_cdf_path = (std::filesystem::path(state.game_data_directory) / state.startup_cdf).generic_string();
+        throw std::runtime_error(std::format("unable to resolve startup CDF: {}", startup_cdf_path));
     }
+    const std::filesystem::path resolved_startup_path(resolved_startup_cdf);
+    if(!resolved_startup_path.parent_path().empty())
+        state.game_data_directory = resolved_startup_path.parent_path().generic_string();
+    state.startup_cdf = resolved_startup_path.filename().generic_string();
+
+    if(!initialize_graphics_host((int16_t)state.width, (uint16_t)state.height, state.gary ? "Gary" : "GAG"))
+        throw std::runtime_error("unable to initialize graphics host");
+    state.host_event_type = SDL_RegisterEvents(1);
+    if(state.host_event_type == 0)
+        throw std::runtime_error(std::format("unable to register SDL host event: {}", SDL_GetError()));
     PortableRectangle saved_rectangle{};
-    if(load_saved_window_rectangle(state, width, height, &saved_rectangle))
+    if(load_saved_window_rectangle(&state, state.width, state.height, &saved_rectangle))
         set_sdl_presenter_window_rectangle({ saved_rectangle.left, saved_rectangle.top, saved_rectangle.right, saved_rectangle.bottom });
     else
         center_sdl_presenter_window();
-    if((state->flags & APPLICATION_WINDOWED) == 0)
+    if((state.flags & APPLICATION_WINDOWED) == 0)
         set_sdl_presenter_fullscreen(true);
     if(!show_sdl_presenter())
-    {
-        shutdown_graphics_host();
-        close_host_events();
-        return nullptr;
-    }
-    application_host_event_type();
-    initialize_host_events(wake_host_event_loop, nullptr, handle_host_event, state);
-    state->flags |= APPLICATION_FULLSCREEN_AVAILABLE;
+        throw std::runtime_error(std::format("unable to show application window: {}", SDL_GetError()));
+    initialize_host_events(wake_host_event_loop, &state, handle_host_event, &state);
+    state.flags |= APPLICATION_FULLSCREEN_AVAILABLE;
     if(!initialize_runtime_graphics())
-    {
-        shutdown_graphics_host();
-        close_host_events();
-        return nullptr;
-    }
+        throw std::runtime_error("unable to initialize runtime graphics");
 
-    update_application_window_layout(state);
-    if((state->flags & APPLICATION_SOUND_MUTED) != 0)
+    update_application_window_layout(&state);
+    if((state.flags & APPLICATION_SOUND_MUTED) != 0)
         enable_runtime_subsystem();
-    if(!state->low_color_resources)
+    if(!state.low_color_resources)
         set_runtime_resource_variant(1);
-    copy_string(state->startup_config, "Start.cfg");
-    if(state->archive_context != nullptr && detect_runtime_resource_type(state->installed_version) == RUNTIME_MEDIA_DATA_CONFIGURATION)
-        copy_string(state->startup_config, state->installed_version);
-    return owned_state.release();
+    copy_string(state.startup_config, std::string(startup_script).c_str());
+}
+
+
+void destroy_gag_application(ApplicationState &state)
+{
+    close_host_events();
+    const bool resources_destroyed = shutdown_graphics_host() != 0;
+    desktop_presentation_state = {};
+    desktop_fullscreen_toggle_latched = false;
+    state = {};
+
+    if(!resources_destroyed)
+        throw std::runtime_error("unable to destroy application resources");
 }
 
 
@@ -748,7 +698,13 @@ uint32_t shutdown_runtime_generic_backend()
 uint32_t shutdown_runtime_media_backend()
 {
     if(!runtime_media_backend_initialized)
-        return 0;
+    {
+        destroy_runtime_heap(runtime_media_backend_heap);
+        runtime_media_backend_heap = nullptr;
+        delete runtime_media_backend_mutex;
+        runtime_media_backend_mutex = nullptr;
+        return 1;
+    }
     RuntimeMediaBackend *backend = acquire_runtime_media_backend(runtime_media_backend_head);
     if(backend != nullptr)
     {
@@ -756,6 +712,7 @@ uint32_t shutdown_runtime_media_backend()
         return 0;
     }
     destroy_runtime_heap(runtime_media_backend_heap);
+    runtime_media_backend_heap = nullptr;
     delete runtime_media_backend_mutex;
     runtime_media_backend_mutex = nullptr;
     runtime_media_backend_initialized = false;
@@ -775,7 +732,7 @@ uint32_t initialize_async_file_subsystem()
 
 void set_script_runtime_root_if_valid(ScriptRuntimeRoot *root)
 {
-    if(root != reinterpret_cast<ScriptRuntimeRoot *>(static_cast<intptr_t>(-1)))
+    if(root != (ScriptRuntimeRoot *)(intptr_t)-1)
         script_runtime_root = root;
 }
 
@@ -828,9 +785,7 @@ void dispatch_application_action(ApplicationState *state, ApplicationAction acti
         copy_string(state->startup_config, "NewGame.cfg");
         state->flags |= APPLICATION_LOCKED;
         clear_runtime_active_flag(state);
-        while(!validate_and_select_application_archive(state, state->executable_directory, true))
-        {
-        }
+        state->pending_runtime_resource_path.clear();
         graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
         return;
     }
@@ -839,12 +794,8 @@ void dispatch_application_action(ApplicationState *state, ApplicationAction acti
         state->flags |= APPLICATION_RESUME_DISABLED;
         state->flags |= APPLICATION_LOCKED;
         clear_runtime_active_flag(state);
-        while(!validate_and_select_application_archive(state, state->executable_directory, true))
-        {
-        }
         copy_string(state->startup_config, "START.CFG");
-        const std::string auto_save_path = (std::filesystem::path(state->installation_path) / get_save_file_naming_policy(state).auto_save_file_name).string();
-        copy_string(state->installed_version, auto_save_path.c_str());
+        state->pending_runtime_resource_path = (std::filesystem::path(state->user_data_directory) / get_save_file_naming_policy(state).auto_save_file_name).generic_string();
         graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
         return;
     }
@@ -852,9 +803,7 @@ void dispatch_application_action(ApplicationState *state, ApplicationAction acti
     {
         state->flags |= APPLICATION_LOCKED;
         clear_runtime_active_flag(state);
-        while(!validate_and_select_application_archive(state, state->executable_directory, true))
-        {
-        }
+        state->pending_runtime_resource_path.clear();
         set_runtime_paths_once("Credits.cfg", "CREDITS");
         return;
     }
@@ -902,9 +851,9 @@ constexpr char window_preferences_section[] = "Window";
 
 std::filesystem::path get_application_file_path(const ApplicationState *state, const char *file_name)
 {
-    if(state == nullptr || state->installation_path[0] == '\0')
+    if(state == nullptr || state->user_data_directory.empty())
         return file_name;
-    return std::filesystem::path(state->installation_path) / file_name;
+    return std::filesystem::path(state->user_data_directory) / file_name;
 }
 
 using PreferenceKey = std::pair<std::string, std::string>;
@@ -981,7 +930,7 @@ bool read_preference_number(const Preferences &preferences, const char *section,
     char *end = nullptr;
     const char *value = found->second.c_str();
     const long long parsed = std::strtoll(value, &end, 0);
-    while(end != nullptr && std::isspace(static_cast<unsigned char>(*end)))
+    while(end != nullptr && std::isspace((unsigned char)*end))
         ++end;
     if(errno == ERANGE || end == value || end == nullptr || *end != '\0' || parsed < minimum || parsed > maximum)
         return false;
@@ -1008,7 +957,7 @@ ApplicationPreferences read_preferences(const ApplicationState *state)
         && read_preference_number(parsed, window_preferences_section, "Right", INT32_MIN, INT32_MAX, &right)
         && read_preference_number(parsed, window_preferences_section, "Bottom", INT32_MIN, INT32_MAX, &bottom))
     {
-        preferences.window_rectangle = PortableRectangle{ static_cast<int32_t>(left), static_cast<int32_t>(top), static_cast<int32_t>(right), static_cast<int32_t>(bottom) };
+        preferences.window_rectangle = PortableRectangle{ (int32_t)left, (int32_t)top, (int32_t)right, (int32_t)bottom };
     }
     return preferences;
 }
@@ -1062,8 +1011,8 @@ void update_preferences_from_state(ApplicationPreferences *preferences, const Ap
 
 bool window_rectangle_is_valid(const PortableRectangle &rectangle, int32_t minimum_width, int32_t minimum_height)
 {
-    const int64_t width = static_cast<int64_t>(rectangle.right) - rectangle.left;
-    const int64_t height = static_cast<int64_t>(rectangle.bottom) - rectangle.top;
+    const int64_t width = (int64_t)rectangle.right - rectangle.left;
+    const int64_t height = (int64_t)rectangle.bottom - rectangle.top;
     return width >= minimum_width && height >= minimum_height && is_sdl_presenter_rectangle_visible({ rectangle.left, rectangle.top, rectangle.right, rectangle.bottom });
 }
 
@@ -1082,8 +1031,7 @@ void save_runtime_settings(ApplicationState *state)
     {
         preferences.window_rectangle.reset();
     }
-    if(state->archive_context == nullptr)
-        write_preferences(state, preferences);
+    write_preferences(state, preferences);
 }
 
 
@@ -1216,18 +1164,18 @@ void process_state_activation(ApplicationState *state, RuntimeTreeNode *tree)
     if(status == 0)
     {
         uint32_t previous_flags = state->flags;
-        if((previous_flags & APPLICATION_SNAPSHOT_ACTIVE) == 0)
+        if(!state->snapshot)
             state->flags = previous_flags | APPLICATION_NEW_GAME_DISABLED | APPLICATION_SAVE_DISABLED;
         return;
     }
     uint32_t previous_flags = state->flags;
-    if((previous_flags & APPLICATION_SNAPSHOT_ACTIVE) == 0)
+    if(!state->snapshot)
     {
         if((tree->flags & RUNTIME_TREE_NO_SAVE) == 0 && (status & RUNTIME_RESOURCE_TYPE_ANIMATION) == 0)
         {
             state->flags = previous_flags & ~(APPLICATION_NEW_GAME_DISABLED | APPLICATION_SAVE_DISABLED);
             if((status & RUNTIME_RESOURCE_VISUAL_TYPE_MASK) != 0)
-                state->script_state = reinterpret_cast<uintptr_t>(serialize_current_runtime_state());
+                state->script_state = serialize_current_runtime_state();
         }
         else
         {
@@ -1245,7 +1193,7 @@ void finish_application_state_load(ApplicationState *state, const char *path)
 {
     if(state == nullptr || path == nullptr)
         return;
-    copy_string(state->installed_version, path);
+    state->pending_runtime_resource_path = path;
     state->flags |= APPLICATION_RESUME_DISABLED;
     copy_string(state->startup_config, "START.CFG");
     switch_runtime_scene(nullptr);
@@ -1262,12 +1210,12 @@ bool finish_synchronized_state_operation(int result)
 }
 
 
-bool write_synchronized_cdf_package(void *path, void *comment, void *unused, void *script_state)
+bool write_synchronized_cdf_package(const char *path, const char *comment, const uint8_t *bitmap, const ScriptTextBuffer *script_state)
 {
     if((graphics_host_flags & RUNTIME_HOST_INITIALIZED) == 0)
         return false;
     lock_runtime_mutex(&runtime_display_context.resource_mutex);
-    return finish_synchronized_state_operation(write_comment_cdf_package(static_cast<const char *>(path), comment, unused, static_cast<const ScriptTextBuffer *>(script_state)));
+    return finish_synchronized_state_operation(write_comment_cdf_package(path, comment, bitmap, script_state));
 }
 
 
@@ -1293,7 +1241,7 @@ uint8_t expand_masked_channel(uint32_t pixel, uint32_t mask)
         ++shift;
     }
     const uint32_t value = (pixel >> shift) & mask;
-    return static_cast<uint8_t>((value * 255 + mask / 2) / mask);
+    return (uint8_t)((value * 255 + mask / 2) / mask);
 }
 
 
@@ -1303,14 +1251,14 @@ uint8_t find_nearest_palette_entry(uint8_t red, uint8_t green, uint8_t blue, con
     uint8_t best_index = 0;
     for(uint32_t index = 0; index < 256; ++index)
     {
-        const int32_t red_difference = static_cast<int32_t>(red) - palette[index].peRed;
-        const int32_t green_difference = static_cast<int32_t>(green) - palette[index].peGreen;
-        const int32_t blue_difference = static_cast<int32_t>(blue) - palette[index].peBlue;
-        const uint32_t distance = static_cast<uint32_t>(red_difference * red_difference + green_difference * green_difference + blue_difference * blue_difference);
+        const int32_t red_difference = (int32_t)red - palette[index].peRed;
+        const int32_t green_difference = (int32_t)green - palette[index].peGreen;
+        const int32_t blue_difference = (int32_t)blue - palette[index].peBlue;
+        const uint32_t distance = (uint32_t)(red_difference * red_difference + green_difference * green_difference + blue_difference * blue_difference);
         if(distance < best_distance)
         {
             best_distance = distance;
-            best_index = static_cast<uint8_t>(index);
+            best_index = (uint8_t)index;
             if(distance == 0)
                 break;
         }
@@ -1319,76 +1267,70 @@ uint8_t find_nearest_palette_entry(uint8_t red, uint8_t green, uint8_t blue, con
 }
 
 
-void *create_indexed_display_bitmap(const DisplayBitmapCaptureSource *source, uint32_t *size, int half_resolution)
+std::vector<uint8_t> create_indexed_display_bitmap(const DisplayBitmapCaptureSource &source, bool half_resolution)
 {
-    if(size != nullptr)
-        *size = 0;
-    if(source == nullptr || source->pixels == nullptr || source->palette_entries == nullptr || source->width == 0 || source->height == 0)
-        return nullptr;
-    const uint32_t bytes_per_pixel = source->bits_per_pixel >> 3;
-    if((source->bits_per_pixel != 8 && source->bits_per_pixel != 16 && source->bits_per_pixel != 24 && source->bits_per_pixel != 32) || source->width > UINT32_MAX / bytes_per_pixel
-        || source->stride < source->width * bytes_per_pixel || (source->bits_per_pixel != 8 && (source->red_mask == 0 || source->green_mask == 0 || source->blue_mask == 0)))
+    if(source.pixels == nullptr || source.palette_entries == nullptr || source.width == 0 || source.height == 0)
+        return {};
+    const uint32_t bytes_per_pixel = source.bits_per_pixel >> 3;
+    if((source.bits_per_pixel != 8 && source.bits_per_pixel != 16 && source.bits_per_pixel != 24 && source.bits_per_pixel != 32) || source.width > UINT32_MAX / bytes_per_pixel
+        || source.stride < source.width * bytes_per_pixel || (source.bits_per_pixel != 8 && (source.red_mask == 0 || source.green_mask == 0 || source.blue_mask == 0)))
     {
-        return nullptr;
+        return {};
     }
-    const uint32_t sample_step = half_resolution == 0 ? 1 : 2;
-    const uint32_t width = source->width / sample_step;
-    const uint32_t height = source->height / sample_step;
+    const uint32_t sample_step = half_resolution ? 2 : 1;
+    const uint32_t width = source.width / sample_step;
+    const uint32_t height = source.height / sample_step;
     if(width == 0 || height == 0 || width > UINT32_MAX - 3)
-        return nullptr;
+        return {};
     const uint32_t destination_stride = (width + 3) & ~3u;
     constexpr uint32_t palette_offset = sizeof(BitmapFileHeader) + sizeof(BitmapInfoHeader);
     constexpr uint32_t pixel_offset = palette_offset + 256 * sizeof(BitmapColor);
     if(height > (UINT32_MAX - pixel_offset) / destination_stride)
-        return nullptr;
+        return {};
     const uint32_t bitmap_size = pixel_offset + destination_stride * height;
-    auto *bitmap = static_cast<uint8_t *>(save_capture_heap.allocate(bitmap_size, true));
-    if(bitmap == nullptr)
-        return nullptr;
+    std::vector<uint8_t> bitmap(bitmap_size);
     const BitmapFileHeader file_header{ 0x4d42, bitmap_size, 0, 0, pixel_offset };
-    const BitmapInfoHeader info_header{ sizeof(BitmapInfoHeader), static_cast<int32_t>(width), static_cast<int32_t>(height), 1, 8, 0, destination_stride * height, 0, 0, 256, 256 };
-    encode_bitmap_file_header(bitmap, file_header);
-    encode_bitmap_info_header(bitmap + sizeof(BitmapFileHeader), info_header);
-    auto *colors = reinterpret_cast<BitmapColor *>(bitmap + palette_offset);
-    uint8_t *pixels = bitmap + pixel_offset;
+    const BitmapInfoHeader info_header{ sizeof(BitmapInfoHeader), (int32_t)width, (int32_t)height, 1, 8, 0, destination_stride * height, 0, 0, 256, 256 };
+    encode_bitmap_file_header(bitmap.data(), file_header);
+    encode_bitmap_info_header(bitmap.data() + sizeof(BitmapFileHeader), info_header);
+    auto *colors = (BitmapColor *)(bitmap.data() + palette_offset);
+    uint8_t *pixels = bitmap.data() + pixel_offset;
     for(uint32_t index = 0; index < 256; ++index)
-        colors[index] = { source->palette_entries[index].peBlue, source->palette_entries[index].peGreen, source->palette_entries[index].peRed, 0 };
+        colors[index] = { source.palette_entries[index].peBlue, source.palette_entries[index].peGreen, source.palette_entries[index].peRed, 0 };
     for(uint32_t destination_y = 0; destination_y < height; ++destination_y)
     {
-        const uint32_t source_y = source->height - 1 - destination_y * sample_step;
-        const uint8_t *source_row = source->pixels + static_cast<size_t>(source_y) * source->stride;
-        uint8_t *destination_row = pixels + static_cast<size_t>(destination_y) * destination_stride;
+        const uint32_t source_y = source.height - 1 - destination_y * sample_step;
+        const uint8_t *source_row = source.pixels + (size_t)source_y * source.stride;
+        uint8_t *destination_row = pixels + (size_t)destination_y * destination_stride;
         for(uint32_t destination_x = 0; destination_x < width; ++destination_x)
         {
-            const uint8_t *source_pixel = source_row + static_cast<size_t>(destination_x * sample_step) * bytes_per_pixel;
-            if(source->bits_per_pixel == 8)
+            const uint8_t *source_pixel = source_row + (size_t)(destination_x * sample_step) * bytes_per_pixel;
+            if(source.bits_per_pixel == 8)
             {
                 destination_row[destination_x] = *source_pixel;
                 continue;
             }
             uint32_t pixel = 0;
             std::memcpy(&pixel, source_pixel, bytes_per_pixel);
-            destination_row[destination_x] = find_nearest_palette_entry(expand_masked_channel(pixel, source->red_mask), expand_masked_channel(pixel, source->green_mask),
-                expand_masked_channel(pixel, source->blue_mask), source->palette_entries);
+            destination_row[destination_x] = find_nearest_palette_entry(expand_masked_channel(pixel, source.red_mask), expand_masked_channel(pixel, source.green_mask),
+                expand_masked_channel(pixel, source.blue_mask), source.palette_entries);
         }
     }
-    if(size != nullptr)
-        *size = bitmap_size;
     return bitmap;
 }
 
 
-void *capture_save_game_bitmap(uint32_t *size, int half_resolution)
+std::vector<uint8_t> capture_save_game_bitmap(bool half_resolution)
 {
     if(runtime_display_scene_identifier == 0)
-        return nullptr;
-    const auto *scene = reinterpret_cast<const DisplaySceneNode *>(static_cast<uintptr_t>(runtime_display_scene_identifier));
+        return {};
+    const auto *scene = (const DisplaySceneNode *)(uintptr_t)runtime_display_scene_identifier;
     if(scene->width <= 0 || scene->height <= 0 || scene->sync_secondary_position <= 0)
-        return nullptr;
-    const DisplayBitmapCaptureSource source{ static_cast<uint32_t>(scene->width), static_cast<uint32_t>(scene->height), static_cast<uint32_t>(scene->sync_secondary_position),
-        scene->rectangle_callback_format.bits_per_pixel, scene->rectangle_callback_format.red_mask, scene->rectangle_callback_format.green_mask, scene->rectangle_callback_format.blue_mask,
-        reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(scene->callback_first_position)), display_palette_entries };
-    return create_indexed_display_bitmap(&source, size, half_resolution);
+        return {};
+    const DisplayBitmapCaptureSource source{ (uint32_t)scene->width, (uint32_t)scene->height, (uint32_t)scene->sync_secondary_position, scene->rectangle_callback_format.bits_per_pixel,
+        scene->rectangle_callback_format.red_mask, scene->rectangle_callback_format.green_mask, scene->rectangle_callback_format.blue_mask, (const uint8_t *)(uintptr_t)scene->callback_first_position,
+        display_palette_entries };
+    return create_indexed_display_bitmap(source, half_resolution);
 }
 
 
@@ -1407,13 +1349,6 @@ void clear_application_lock_flag(ApplicationState *state)
     state->flags = previous_flags & ~APPLICATION_LOCKED;
     if((previous_flags & APPLICATION_RUNTIME_ACTIVE) == 0)
         state->flags &= ~APPLICATION_CURSOR_OUTSIDE;
-}
-
-
-void free_heap_memory(void *memory)
-{
-    if(memory != nullptr)
-        save_capture_heap.release(memory);
 }
 
 

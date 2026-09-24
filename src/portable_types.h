@@ -73,29 +73,29 @@ static_assert(sizeof(BitmapColor) == 4);
 
 inline uint16_t read_little_endian_u16(const uint8_t *bytes)
 {
-    return static_cast<uint16_t>(bytes[0] | static_cast<uint16_t>(bytes[1]) << 8);
+    return (uint16_t)(bytes[0] | (uint16_t)bytes[1] << 8);
 }
 
 
 inline uint32_t read_little_endian_u32(const uint8_t *bytes)
 {
-    return static_cast<uint32_t>(bytes[0]) | static_cast<uint32_t>(bytes[1]) << 8 | static_cast<uint32_t>(bytes[2]) << 16 | static_cast<uint32_t>(bytes[3]) << 24;
+    return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
 }
 
 
 inline void write_little_endian_u16(uint8_t *bytes, uint16_t value)
 {
-    bytes[0] = static_cast<uint8_t>(value);
-    bytes[1] = static_cast<uint8_t>(value >> 8);
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
 }
 
 
 inline void write_little_endian_u32(uint8_t *bytes, uint32_t value)
 {
-    bytes[0] = static_cast<uint8_t>(value);
-    bytes[1] = static_cast<uint8_t>(value >> 8);
-    bytes[2] = static_cast<uint8_t>(value >> 16);
-    bytes[3] = static_cast<uint8_t>(value >> 24);
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
+    bytes[2] = (uint8_t)(value >> 16);
+    bytes[3] = (uint8_t)(value >> 24);
 }
 
 
@@ -107,9 +107,9 @@ inline BitmapFileHeader decode_bitmap_file_header(const uint8_t *bytes)
 
 inline BitmapInfoHeader decode_bitmap_info_header(const uint8_t *bytes)
 {
-    return { read_little_endian_u32(bytes), static_cast<int32_t>(read_little_endian_u32(bytes + 4)), static_cast<int32_t>(read_little_endian_u32(bytes + 8)), read_little_endian_u16(bytes + 12),
-        read_little_endian_u16(bytes + 14), read_little_endian_u32(bytes + 16), read_little_endian_u32(bytes + 20), static_cast<int32_t>(read_little_endian_u32(bytes + 24)),
-        static_cast<int32_t>(read_little_endian_u32(bytes + 28)), read_little_endian_u32(bytes + 32), read_little_endian_u32(bytes + 36) };
+    return { read_little_endian_u32(bytes), (int32_t)read_little_endian_u32(bytes + 4), (int32_t)read_little_endian_u32(bytes + 8), read_little_endian_u16(bytes + 12),
+        read_little_endian_u16(bytes + 14), read_little_endian_u32(bytes + 16), read_little_endian_u32(bytes + 20), (int32_t)read_little_endian_u32(bytes + 24),
+        (int32_t)read_little_endian_u32(bytes + 28), read_little_endian_u32(bytes + 32), read_little_endian_u32(bytes + 36) };
 }
 
 
@@ -126,14 +126,14 @@ inline void encode_bitmap_file_header(uint8_t *bytes, const BitmapFileHeader &he
 inline void encode_bitmap_info_header(uint8_t *bytes, const BitmapInfoHeader &header)
 {
     write_little_endian_u32(bytes, header.biSize);
-    write_little_endian_u32(bytes + 4, static_cast<uint32_t>(header.biWidth));
-    write_little_endian_u32(bytes + 8, static_cast<uint32_t>(header.biHeight));
+    write_little_endian_u32(bytes + 4, (uint32_t)header.biWidth);
+    write_little_endian_u32(bytes + 8, (uint32_t)header.biHeight);
     write_little_endian_u16(bytes + 12, header.biPlanes);
     write_little_endian_u16(bytes + 14, header.biBitCount);
     write_little_endian_u32(bytes + 16, header.biCompression);
     write_little_endian_u32(bytes + 20, header.biSizeImage);
-    write_little_endian_u32(bytes + 24, static_cast<uint32_t>(header.biXPelsPerMeter));
-    write_little_endian_u32(bytes + 28, static_cast<uint32_t>(header.biYPelsPerMeter));
+    write_little_endian_u32(bytes + 24, (uint32_t)header.biXPelsPerMeter);
+    write_little_endian_u32(bytes + 28, (uint32_t)header.biYPelsPerMeter);
     write_little_endian_u32(bytes + 32, header.biClrUsed);
     write_little_endian_u32(bytes + 36, header.biClrImportant);
 }

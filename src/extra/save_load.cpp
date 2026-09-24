@@ -1,11 +1,13 @@
 #include "save_load.h"
 #include <algorithm>
 #include <bit>
-#include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <limits>
 #include <new>
+#include <span>
+#include <string>
 #include <vector>
 #include "application.h"
 #include "cdf_archive.h"
@@ -59,15 +61,13 @@ struct ScriptedSaveLoadController
     RuntimeTreeSceneLink *caption_layer;
     ArchiveCommentCollection saves;
     uint32_t selection;
-    char directory[0x104];
+    std::string directory;
     char current_name[0x104];
     bool editing;
     bool completion_requested;
     InputCompletion input_completion;
-    void *snapshot;
-    uint32_t snapshot_size;
-    bool owns_snapshot;
-    uintptr_t script_state;
+    std::span<const uint8_t> snapshot;
+    ScriptTextBuffer *script_state;
 };
 
 bool save_file_exists(const char *path)
@@ -107,7 +107,7 @@ bool parse_manual_save_file_name(const char *file_name, const SaveFileNamingPoli
     {
         if(file_name[index] < '0' || file_name[index] > '9')
             return false;
-        const uint32_t digit = static_cast<uint32_t>(file_name[index] - '0');
+        const uint32_t digit = (uint32_t)(file_name[index] - '0');
         if(value > (std::numeric_limits<uint32_t>::max() - digit) / 10)
             return false;
         value = value * 10 + digit;
@@ -151,10 +151,10 @@ void prepare_caption_layer(RuntimeTreeSceneLink *link)
 {
     if(link == nullptr || link->scene_identifier == 0)
         return;
-    auto *scene = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(link->scene_identifier));
+    auto *scene = (DisplaySceneNode *)(uintptr_t)link->scene_identifier;
     const PaletteEntry *palette = get_display_palette_entries();
     if(palette != nullptr)
-        configure_display_scene_palette(scene, reinterpret_cast<const uint32_t *>(palette), 256);
+        configure_display_scene_palette(scene, (const uint32_t *)palette, 256);
     activate_scripted_layer(link);
 }
 
@@ -173,15 +173,14 @@ bool validate_preview(const uint8_t *data, uint32_t size, DecodedPreview *previe
     constexpr uint32_t palette_offset = sizeof(BitmapFileHeader) + sizeof(BitmapInfoHeader);
     constexpr uint32_t palette_bytes = 256 * sizeof(BitmapColor);
     constexpr uint32_t pixel_bytes = preview_width * preview_height;
-    if(file_header.bfType != 0x4d42 || info_header.biSize != sizeof(BitmapInfoHeader) || info_header.biWidth != static_cast<int32_t>(preview_width)
-        || info_header.biHeight != static_cast<int32_t>(preview_height) || info_header.biPlanes != 1 || info_header.biBitCount != 8 || info_header.biCompression != 0
-        || file_header.bfOffBits < palette_offset + palette_bytes || file_header.bfOffBits > size || pixel_bytes > size - file_header.bfOffBits
-        || (file_header.bfSize != 0 && (file_header.bfSize > size || file_header.bfSize < file_header.bfOffBits + pixel_bytes)))
+    if(file_header.bfType != 0x4d42 || info_header.biSize != sizeof(BitmapInfoHeader) || info_header.biWidth != (int32_t)preview_width || info_header.biHeight != (int32_t)preview_height
+        || info_header.biPlanes != 1 || info_header.biBitCount != 8 || info_header.biCompression != 0 || file_header.bfOffBits < palette_offset + palette_bytes || file_header.bfOffBits > size
+        || pixel_bytes > size - file_header.bfOffBits || (file_header.bfSize != 0 && (file_header.bfSize > size || file_header.bfSize < file_header.bfOffBits + pixel_bytes)))
     {
         return false;
     }
 
-    preview->palette = reinterpret_cast<const BitmapColor *>(data + palette_offset);
+    preview->palette = (const BitmapColor *)(data + palette_offset);
     preview->pixels = data + file_header.bfOffBits;
     return true;
 }
@@ -190,22 +189,19 @@ bool validate_preview(const uint8_t *data, uint32_t size, DecodedPreview *previe
 void prepare_preview_palette(const DecodedPreview &preview, uint32_t *palette)
 {
     for(uint32_t index = 0; index < 256; ++index)
-    {
-        palette[index] =
-            static_cast<uint32_t>(preview.palette[index].rgbRed) | (static_cast<uint32_t>(preview.palette[index].rgbGreen) << 8) | (static_cast<uint32_t>(preview.palette[index].rgbBlue) << 16);
-    }
+        palette[index] = (uint32_t)preview.palette[index].rgbRed | ((uint32_t)preview.palette[index].rgbGreen << 8) | ((uint32_t)preview.palette[index].rgbBlue << 16);
 }
 
 
 bool copy_preview_pixels(const DecodedPreview &preview, DisplaySceneNode *scene)
 {
-    if(scene == nullptr || scene->width != static_cast<int32_t>(preview_width) || scene->height != static_cast<int32_t>(preview_height))
+    if(scene == nullptr || scene->width != (int32_t)preview_width || scene->height != (int32_t)preview_height)
         return false;
 
     const uint32_t destination_bits = scene->rectangle_callback_format.bits_per_pixel;
     if(destination_bits == 8)
     {
-        auto *destination = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(scene->callback_first_position));
+        auto *destination = (uint8_t *)(uintptr_t)scene->callback_first_position;
         for(uint32_t y = 0; y < preview_height; ++y)
         {
             const uint8_t *source = preview.pixels + (preview_height - y - 1) * preview_width;
@@ -218,12 +214,12 @@ bool copy_preview_pixels(const DecodedPreview &preview, DisplaySceneNode *scene)
     {
         uint32_t mapping[256];
         for(uint32_t index = 0; index < 256; ++index)
-            mapping[index] = 0xff000000u | static_cast<uint32_t>(preview.palette[index].rgbRed) << 16 | static_cast<uint32_t>(preview.palette[index].rgbGreen) << 8 | preview.palette[index].rgbBlue;
-        auto *destination = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(scene->callback_first_position));
+            mapping[index] = 0xff000000u | (uint32_t)preview.palette[index].rgbRed << 16 | (uint32_t)preview.palette[index].rgbGreen << 8 | preview.palette[index].rgbBlue;
+        auto *destination = (uint8_t *)(uintptr_t)scene->callback_first_position;
         for(uint32_t y = 0; y < preview_height; ++y)
         {
             const uint8_t *source = preview.pixels + (preview_height - y - 1) * preview_width;
-            auto *row = reinterpret_cast<uint32_t *>(destination + y * scene->sync_secondary_position);
+            auto *row = (uint32_t *)(destination + y * scene->sync_secondary_position);
             for(uint32_t x = 0; x < preview_width; ++x)
                 row[x] = mapping[source[x]];
         }
@@ -237,14 +233,14 @@ void clear_scene(RuntimeTreeSceneLink *link)
 {
     if(link == nullptr || link->scene_identifier == 0)
         return;
-    auto *scene = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(link->scene_identifier));
+    auto *scene = (DisplaySceneNode *)(uintptr_t)link->scene_identifier;
     const uint32_t begin_result = begin_display_scene_update(link->scene_identifier);
     if(begin_result != 0)
         return;
-    std::memset(reinterpret_cast<void *>(static_cast<uintptr_t>(scene->callback_first_position)), 0, static_cast<size_t>(scene->sync_secondary_position) * static_cast<size_t>(scene->height));
+    std::memset((void *)(uintptr_t)scene->callback_first_position, 0, (size_t)scene->sync_secondary_position * (size_t)scene->height);
     DisplayRectangle rectangle{ 0, 0, scene->width, scene->height };
-    DisplaySceneDescriptor descriptor{ 0, 0, static_cast<int16_t>(scene->width), static_cast<int16_t>(scene->height), scene->callback_first_position };
-    const DisplayRectangleTransform transform{ descriptor.x, descriptor.y, static_cast<uint16_t>(descriptor.width), static_cast<uint16_t>(descriptor.height) };
+    DisplaySceneDescriptor descriptor{ 0, 0, (int16_t)scene->width, (int16_t)scene->height, scene->callback_first_position };
+    const DisplayRectangleTransform transform{ descriptor.x, descriptor.y, (uint16_t)descriptor.width, (uint16_t)descriptor.height };
     end_display_scene_update(link->scene_identifier, &transform, &rectangle);
 }
 
@@ -253,10 +249,10 @@ void render_preview_data(const uint8_t *data, uint32_t size)
 {
     if(controller.preview_layer == nullptr || controller.preview_layer->scene_identifier == 0)
         return;
-    auto *scene = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(controller.preview_layer->scene_identifier));
+    auto *scene = (DisplaySceneNode *)(uintptr_t)controller.preview_layer->scene_identifier;
     DecodedPreview preview{};
     const bool valid = validate_preview(data, size, &preview);
-    if(!valid || scene->width != static_cast<int32_t>(preview_width) || scene->height != static_cast<int32_t>(preview_height))
+    if(!valid || scene->width != (int32_t)preview_width || scene->height != (int32_t)preview_height)
         return;
     if(scene->rectangle_callback_format.bits_per_pixel == 8)
     {
@@ -273,8 +269,8 @@ void render_preview_data(const uint8_t *data, uint32_t size)
     if(copied)
     {
         DisplayRectangle rectangle{ 0, 0, scene->width, scene->height };
-        DisplaySceneDescriptor descriptor{ 0, 0, static_cast<int16_t>(scene->width), static_cast<int16_t>(scene->height), scene->callback_first_position };
-        const DisplayRectangleTransform transform{ descriptor.x, descriptor.y, static_cast<uint16_t>(descriptor.width), static_cast<uint16_t>(descriptor.height) };
+        DisplaySceneDescriptor descriptor{ 0, 0, (int16_t)scene->width, (int16_t)scene->height, scene->callback_first_position };
+        const DisplayRectangleTransform transform{ descriptor.x, descriptor.y, (uint16_t)descriptor.width, (uint16_t)descriptor.height };
         end_display_scene_update(controller.preview_layer->scene_identifier, &transform, &rectangle);
     }
     else
@@ -291,14 +287,7 @@ void render_preview()
         return;
     if(controller.mode == SaveLoadScreenMode::SAVE)
     {
-        uint32_t size = controller.snapshot_size;
-        if(controller.snapshot != nullptr && size == 0)
-        {
-            BitmapFileHeader header;
-            std::memcpy(&header, controller.snapshot, sizeof(header));
-            size = header.bfSize;
-        }
-        render_preview_data(static_cast<const uint8_t *>(controller.snapshot), size);
+        render_preview_data(controller.snapshot.data(), (uint32_t)controller.snapshot.size());
         return;
     }
     if(controller.selection >= controller.saves.count)
@@ -324,7 +313,7 @@ void render_preview()
 void prepare_display_name(const char *source, char *display)
 {
     const size_t length = std::strlen(source);
-    const size_t displayed_length = std::min(length, static_cast<size_t>(max_save_name_characters));
+    const size_t displayed_length = std::min(length, (size_t)max_save_name_characters);
     std::memcpy(display, source, displayed_length);
     size_t display_length = displayed_length;
     if(length > max_save_name_characters)
@@ -368,11 +357,11 @@ void render_caption()
     }
     if(begin_display_scene_update(controller.caption_layer->scene_identifier) == 0)
     {
-        auto *scene = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(controller.caption_layer->scene_identifier));
-        DisplaySceneDescriptor descriptor{ 0, 0, static_cast<int16_t>(caption_width), static_cast<int16_t>(caption_height), scene->callback_first_position };
+        auto *scene = (DisplaySceneNode *)(uintptr_t)controller.caption_layer->scene_identifier;
+        DisplaySceneDescriptor descriptor{ 0, 0, (int16_t)caption_width, (int16_t)caption_height, scene->callback_first_position };
         draw_runtime_standalone_text(&text_state, &descriptor);
         DisplayRectangle rectangle{ 0, 0, scene->width, scene->height };
-        const DisplayRectangleTransform transform{ descriptor.x, descriptor.y, static_cast<uint16_t>(descriptor.width), static_cast<uint16_t>(descriptor.height) };
+        const DisplayRectangleTransform transform{ descriptor.x, descriptor.y, (uint16_t)descriptor.width, (uint16_t)descriptor.height };
         end_display_scene_update(controller.caption_layer->scene_identifier, &transform, &rectangle);
     }
     release_runtime_lock_record(font_record);
@@ -408,8 +397,6 @@ void update_current_name_from_selection()
 void reset_controller()
 {
     destroy_archive_comment_collection(&controller.saves);
-    if(controller.owns_snapshot && controller.snapshot != nullptr)
-        free_heap_memory(controller.snapshot);
     controller = {};
 }
 
@@ -418,8 +405,8 @@ bool change_selection(int32_t delta)
 {
     if(controller.saves.count == 0)
         return false;
-    const int32_t count = static_cast<int32_t>(controller.saves.count);
-    controller.selection = static_cast<uint32_t>((static_cast<int32_t>(controller.selection) + delta + count) % count);
+    const int32_t count = (int32_t)controller.saves.count;
+    controller.selection = (uint32_t)(((int32_t)controller.selection + delta + count) % count);
     update_current_name_from_selection();
     if(controller.mode == SaveLoadScreenMode::LOAD)
         render_selection();
@@ -438,7 +425,7 @@ bool parse_automatic_save_number(const char *name, uint64_t *number)
     {
         if(name[index] < '0' || name[index] > '9')
             return false;
-        const uint32_t digit = static_cast<uint32_t>(name[index] - '0');
+        const uint32_t digit = (uint32_t)(name[index] - '0');
         if(value > (std::numeric_limits<uint64_t>::max() - digit) / 10)
             return false;
         value = value * 10 + digit;
@@ -459,8 +446,11 @@ bool prepare_automatic_save_name(char *name)
     }
     if(maximum == std::numeric_limits<uint64_t>::max())
         return false;
-    const int length = std::snprintf(name, 0x104, "save%llu", static_cast<unsigned long long>(maximum + 1));
-    return length > 0 && length < 0x104;
+    const std::string formatted_name = std::format("save{}", maximum + 1);
+    if(formatted_name.size() >= 0x104)
+        return false;
+    copy_string(name, formatted_name.c_str());
+    return true;
 }
 
 
@@ -478,11 +468,13 @@ bool prepare_new_save_path(char *path)
     uint32_t identifier = controller.saves.next_identifier;
     for(;;)
     {
-        char file_name[0x20];
-        const int file_length = std::snprintf(file_name, sizeof(file_name), "%s%03u%s", controller.naming.manual_save_prefix, identifier, controller.naming.manual_save_extension);
-        const int path_length = std::snprintf(path, 0x104, "%s%s", controller.directory, file_name);
-        if(file_length <= 0 || file_length >= static_cast<int>(sizeof(file_name)) || path_length <= 0 || path_length >= 0x104)
+        const std::string file_name = std::format("{}{:03}{}", controller.naming.manual_save_prefix, identifier, controller.naming.manual_save_extension);
+        if(file_name.size() >= 0x20)
             return false;
+        const std::string save_path = (std::filesystem::path(controller.directory) / file_name).string();
+        if(save_path.empty() || save_path.size() >= 0x104)
+            return false;
+        copy_string(path, save_path.c_str());
         if(!save_file_exists(path))
             return true;
         if(identifier == runtime_infinite_wait)
@@ -509,7 +501,7 @@ bool save_current_state(ApplicationState *state, const char *requested_name)
         return false;
 
     copy_string(controller.current_name, name);
-    if(!write_synchronized_cdf_package(path, controller.current_name, controller.snapshot, reinterpret_cast<void *>(controller.script_state)))
+    if(!write_synchronized_cdf_package(path, controller.current_name, controller.snapshot.empty() ? nullptr : controller.snapshot.data(), controller.script_state))
     {
         render_caption();
         return false;
@@ -674,8 +666,8 @@ bool request_scripted_save_load_screen(SaveLoadScreenMode mode, ApplicationState
     controller.input_completion = ScriptedSaveLoadController::InputCompletion::submit;
     controller.naming = get_save_file_naming_policy(state);
     if(state != nullptr)
-        copy_string(controller.directory, state->installation_path);
-    const uint32_t enumeration_result = enumerate_archive_comment_entries(controller.directory, controller.naming, &controller.saves);
+        controller.directory = state->user_data_directory;
+    const uint32_t enumeration_result = enumerate_archive_comment_entries(controller.directory.c_str(), controller.naming, &controller.saves);
     if(mode == SaveLoadScreenMode::LOAD && enumeration_result != ARCHIVE_COMMENT_ENUMERATION_SUCCESS)
     {
         controller.pending = false;
@@ -698,25 +690,13 @@ bool request_scripted_save_load_screen(SaveLoadScreenMode mode, ApplicationState
             reset_controller();
             return false;
         }
-        if((state->flags & APPLICATION_SNAPSHOT_ACTIVE) != 0)
+        if(!state->snapshot)
         {
-            controller.script_state = state->script_state;
-            if(state->saved_memory != nullptr)
-            {
-                controller.snapshot = state->saved_memory;
-            }
-            else
-            {
-                controller.snapshot = capture_save_game_bitmap(&controller.snapshot_size, 1);
-                controller.owns_snapshot = controller.snapshot != nullptr;
-            }
+            reset_controller();
+            return false;
         }
-        else
-        {
-            controller.snapshot = capture_save_game_bitmap(&controller.snapshot_size, 1);
-            controller.owns_snapshot = controller.snapshot != nullptr;
-            controller.script_state = reinterpret_cast<uintptr_t>(serialize_current_runtime_state());
-        }
+        controller.snapshot = std::span<const uint8_t>(state->snapshot->preview);
+        controller.script_state = state->script_state;
     }
     set_runtime_paths_once("SAVELOAD.CFG", save_load_screen_section(mode));
     return true;

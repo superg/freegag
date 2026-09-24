@@ -42,8 +42,6 @@ struct WavePcm
 
 
 bool decode_indexed_bitmap(const std::vector<uint8_t> &bytes, IndexedBitmap &bitmap);
-
-
 bool decode_wave_pcm(const std::vector<uint8_t> &bytes, WavePcm &wave);
 
 }

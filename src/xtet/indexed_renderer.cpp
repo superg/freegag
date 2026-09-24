@@ -18,7 +18,7 @@ bool framebuffer_valid(XrgbFramebuffer framebuffer)
 uint32_t xrgb_pixel(uint8_t index, const std::array<PaletteColor, 256> &palette)
 {
     const PaletteColor color = palette[index];
-    return (index == 0 ? 0u : 0xff000000u) | static_cast<uint32_t>(color.red) << 16 | static_cast<uint32_t>(color.green) << 8 | color.blue;
+    return (index == 0 ? 0u : 0xff000000u) | (uint32_t)color.red << 16 | (uint32_t)color.green << 8 | color.blue;
 }
 
 
@@ -418,7 +418,7 @@ bool render_match_animation_plan(const MatchAnimationPlan &plan, const std::vect
     };
     std::vector<uint32_t> background((size_t)framebuffer.width * framebuffer.height);
     for(uint32_t row = 0; row < framebuffer.height; ++row)
-        std::memcpy(background.data() + (size_t)row * framebuffer.width, framebuffer.pixels + (size_t)row * framebuffer.stride, static_cast<size_t>(framebuffer.width) * sizeof(uint32_t));
+        std::memcpy(background.data() + (size_t)row * framebuffer.width, framebuffer.pixels + (size_t)row * framebuffer.stride, (size_t)framebuffer.width * sizeof(uint32_t));
     std::vector<Layer> layers;
     const int64_t plan_left = std::max<int64_t>(0, std::min<int64_t>((int64_t)plan.man.x + origin_x, (int64_t)plan.woman.x + origin_x));
     const int64_t plan_top = std::max<int64_t>(0, std::min<int64_t>((int64_t)plan.man.y + origin_y, (int64_t)plan.woman.y + origin_y));
@@ -434,7 +434,7 @@ bool render_match_animation_plan(const MatchAnimationPlan &plan, const std::vect
             layers.push_back({ participant.temporary_slots[index], animation, &animation->frame_records[participant.first_frame + index], &participant });
             std::sort(layers.begin(), layers.end(), [](const Layer &first, const Layer &second) { return first.slot < second.slot; });
             for(uint32_t row = 0; row < framebuffer.height; ++row)
-                std::memcpy(framebuffer.pixels + (size_t)row * framebuffer.stride, background.data() + (size_t)row * framebuffer.width, static_cast<size_t>(framebuffer.width) * sizeof(uint32_t));
+                std::memcpy(framebuffer.pixels + (size_t)row * framebuffer.stride, background.data() + (size_t)row * framebuffer.width, (size_t)framebuffer.width * sizeof(uint32_t));
             for(const Layer &layer : layers)
                 if(!blit_rli_frame_canvas(*layer.frame, (uint32_t)layer.animation->width, (uint32_t)layer.animation->height, framebuffer, layer.participant->x + origin_x,
                        layer.participant->y + origin_y, layer.participant->mirror_horizontal, layer.participant->mirror_vertical))
@@ -458,11 +458,11 @@ bool render_match_blink_sequence(const FallingFigurine &first, const FallingFigu
         return false;
     std::vector<uint32_t> background((size_t)framebuffer.width * framebuffer.height);
     for(uint32_t row = 0; row < framebuffer.height; ++row)
-        std::memcpy(background.data() + (size_t)row * framebuffer.width, framebuffer.pixels + (size_t)row * framebuffer.stride, static_cast<size_t>(framebuffer.width) * sizeof(uint32_t));
+        std::memcpy(background.data() + (size_t)row * framebuffer.width, framebuffer.pixels + (size_t)row * framebuffer.stride, (size_t)framebuffer.width * sizeof(uint32_t));
     const auto restore_background = [&]()
     {
         for(uint32_t row = 0; row < framebuffer.height; ++row)
-            std::memcpy(framebuffer.pixels + (size_t)row * framebuffer.stride, background.data() + (size_t)row * framebuffer.width, static_cast<size_t>(framebuffer.width) * sizeof(uint32_t));
+            std::memcpy(framebuffer.pixels + (size_t)row * framebuffer.stride, background.data() + (size_t)row * framebuffer.width, (size_t)framebuffer.width * sizeof(uint32_t));
     };
     const auto render_plan = [&](const MatchAnimationPlan &plan)
     {

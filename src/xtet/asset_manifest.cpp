@@ -16,7 +16,7 @@ bool tokenize_asset_manifest(const std::vector<uint8_t> &bytes, std::vector<std:
     size_t offset = 0;
     while(offset < bytes.size())
     {
-        while(offset < bytes.size() && (bytes[offset] == DOS_TEXT_END || std::isspace(static_cast<unsigned char>(bytes[offset])) != 0))
+        while(offset < bytes.size() && (bytes[offset] == DOS_TEXT_END || std::isspace((unsigned char)bytes[offset]) != 0))
             ++offset;
         if(offset == bytes.size())
             break;
@@ -32,8 +32,7 @@ bool tokenize_asset_manifest(const std::vector<uint8_t> &bytes, std::vector<std:
             continue;
         }
         const size_t start = offset;
-        while(offset < bytes.size() && bytes[offset] != DOS_TEXT_END && std::isspace(static_cast<unsigned char>(bytes[offset])) == 0 && bytes[offset] != '{' && bytes[offset] != '}'
-              && bytes[offset] != ';')
+        while(offset < bytes.size() && bytes[offset] != DOS_TEXT_END && std::isspace((unsigned char)bytes[offset]) == 0 && bytes[offset] != '{' && bytes[offset] != '}' && bytes[offset] != ';')
             ++offset;
         if(start == offset)
             return false;

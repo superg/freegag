@@ -14,8 +14,8 @@ inline int compare_ascii_case_insensitive(const char *left, const char *right)
         return left == right ? 0 : (left == nullptr ? -1 : 1);
     while(*left != '\0' && *right != '\0')
     {
-        const int left_character = std::tolower(static_cast<unsigned char>(*left));
-        const int right_character = std::tolower(static_cast<unsigned char>(*right));
+        const int left_character = std::tolower((unsigned char)*left);
+        const int right_character = std::tolower((unsigned char)*right);
         if(left_character != right_character)
             return left_character < right_character ? -1 : 1;
         ++left;
@@ -31,8 +31,8 @@ inline int compare_ascii_case_insensitive(const char *left, const char *right, s
 {
     for(size_t index = 0; index < count; ++index)
     {
-        const unsigned char left_character = static_cast<unsigned char>(left[index]);
-        const unsigned char right_character = static_cast<unsigned char>(right[index]);
+        const unsigned char left_character = (unsigned char)left[index];
+        const unsigned char right_character = (unsigned char)right[index];
         const int left_folded = std::tolower(left_character);
         const int right_folded = std::tolower(right_character);
         if(left_folded != right_folded)

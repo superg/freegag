@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -68,7 +67,7 @@ inline DisplayPresenterHostState display_presenter_host_state;
 
 inline DisplayRectangleTransform display_rectangle_transform(const DisplaySceneDescriptor &descriptor)
 {
-    return { descriptor.x, descriptor.y, static_cast<uint16_t>(descriptor.width), static_cast<uint16_t>(descriptor.height) };
+    return { descriptor.x, descriptor.y, (uint16_t)descriptor.width, (uint16_t)descriptor.height };
 }
 inline uint32_t &display_palette_flags = display_presenter_host_state.flags;
 inline int32_t &display_palette_width = display_presenter_host_state.width;
@@ -173,8 +172,8 @@ inline void enqueue_runtime_pointer_event()
 {
     uintptr_t record[16]{};
     record[0] = runtime_pointer_state_mask;
-    record[1] = reinterpret_cast<uintptr_t>(runtime_pointer_state_owner);
-    record[2] = reinterpret_cast<uintptr_t>(runtime_pointer_event_state_object);
+    record[1] = (uintptr_t)runtime_pointer_state_owner;
+    record[2] = (uintptr_t)runtime_pointer_event_state_object;
     std::memcpy(record + 3, runtime_pointer_event_record, 13 * sizeof(uintptr_t));
     enqueue_runtime_event_record(record);
 }
@@ -235,11 +234,7 @@ inline bool async_file_enabled;
 inline AsyncFileHost *async_file_hosts;
 inline RuntimeMutex async_file_global_mutex;
 bool strings_equal(const char *left, const char *right);
-
-
 void copy_directory_from_path(char *destination, const char *source);
-
-
 inline void enter_runtime_byte_queue_lock()
 {
     lock_runtime_mutex(&runtime_display_context.byte_queue_mutex);
@@ -266,8 +261,7 @@ inline void leave_runtime_input_queue_lock()
 // RuntimeCommandBounds fields are output pointers in mode 0x10000.
 inline int begin_runtime_target_from_bounds_fields(uint32_t pixels, uint32_t rectangle, uint32_t pitch)
 {
-    return static_cast<int>(begin_display_target(reinterpret_cast<void **>(static_cast<uintptr_t>(pixels)), reinterpret_cast<DisplayRectangle *>(static_cast<uintptr_t>(rectangle)),
-        reinterpret_cast<uint32_t *>(static_cast<uintptr_t>(pitch))));
+    return (int)begin_display_target((void **)(uintptr_t)pixels, (DisplayRectangle *)(uintptr_t)rectangle, (uint32_t *)(uintptr_t)pitch);
 }
 
 inline uint32_t runtime_session_reset_storage[0x1d3]{};

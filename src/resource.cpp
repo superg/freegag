@@ -91,9 +91,9 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
             RuntimeMediaBackend *backend = create_runtime_bitmap_backend(0, 0, data);
             if(backend != nullptr && backend->error_state == 0)
             {
-                const auto *format = static_cast<const int32_t *>(backend->format_data);
-                const uint32_t source_width = static_cast<uint32_t>(format[1]);
-                const uint32_t source_height = static_cast<uint32_t>(format[2] < 0 ? -format[2] : format[2]);
+                const auto *format = (const int32_t *)backend->format_data;
+                const uint32_t source_width = (uint32_t)format[1];
+                const uint32_t source_height = (uint32_t)(format[2] < 0 ? -format[2] : format[2]);
                 if((flags & RUNTIME_RESOURCE_HALF_SIZE) != 0)
                 {
                     if(width == 0)
@@ -101,7 +101,7 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
                     if(height == 0)
                         height = source_height >> 1;
                 }
-                resource = static_cast<RuntimeResourceObject *>(allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject)));
+                resource = (RuntimeResourceObject *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject));
                 if(resource != nullptr)
                 {
                     backend->extension_data = resource;
@@ -120,12 +120,12 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
                     resource->output_height = source_height;
                     resource->scene_role = plan.scene_role;
                     const DisplayPixelFormatDescriptor *scene_format = plan.scene_role == RuntimeResourceSceneRole::XRGB_COMPOSITION ? &default_display_pixel_format : &indexed_source_pixel_format;
-                    resource->scene_identifier = reinterpret_cast<intptr_t>(
-                        acquire_display_scene_node(scene_identifier, x, y, source_width, source_height, scene_flags, reinterpret_cast<intptr_t>(resource), &resource->scene_descriptor, scene_format));
+                    resource->scene_identifier =
+                        (intptr_t)acquire_display_scene_node(scene_identifier, x, y, source_width, source_height, scene_flags, (intptr_t)resource, &resource->scene_descriptor, scene_format);
                     if(resource->scene_identifier != 0)
                     {
                         resource->callback_position = resource->scene_descriptor.pixels;
-                        DisplayRectangle source_rectangle{ 0, 0, static_cast<int32_t>(source_width), static_cast<int32_t>(source_height) };
+                        DisplayRectangle source_rectangle{ 0, 0, (int32_t)source_width, (int32_t)source_height };
                         if((flags & (RUNTIME_RESOURCE_HALF_SIZE | RUNTIME_RESOURCE_HIDDEN)) == 0)
                             ++runtime_resource_count;
                         if((flags & RUNTIME_RESOURCE_PRIMARY) != 0)
@@ -177,19 +177,19 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
         load_runtime_resource(path, &data, &data_size, &storage, 0x20000000);
         if(data != nullptr)
         {
-            auto *wave_file = static_cast<RuntimePcmWaveFile *>(data);
+            auto *wave_file = (RuntimePcmWaveFile *)data;
             const uint32_t sound = create_runtime_sound_handle(&wave_file->format);
             if(sound != 0)
             {
-                auto *wave = reinterpret_cast<RuntimeRiffChunk *>(wave_file + 1);
+                auto *wave = (RuntimeRiffChunk *)(wave_file + 1);
                 constexpr char wave_data_chunk_id[4]{ 'd', 'a', 't', 'a' };
                 while(!fixed_dword_memory_equal(wave->identifier, wave_data_chunk_id, sizeof(wave_data_chunk_id)))
-                    wave = reinterpret_cast<RuntimeRiffChunk *>(reinterpret_cast<uint8_t *>(wave) + 1);
-                resource = static_cast<RuntimeResourceObject *>(allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject)));
+                    wave = (RuntimeRiffChunk *)((uint8_t *)wave + 1);
+                resource = (RuntimeResourceObject *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject));
                 if(resource != nullptr)
                 {
                     resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_SOUND;
-                    resource->backend = reinterpret_cast<void *>(static_cast<uintptr_t>(sound));
+                    resource->backend = (void *)(uintptr_t)sound;
                     resource->data = data;
                     pause_runtime_sound(sound, 1);
                     queue_runtime_sound_data(sound, wave->data, wave->size, 1);
@@ -225,7 +225,7 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
                 if(scale_or_loop != 0)
                     flags |= RUNTIME_RESOURCE_LOOP;
                 const bool half_size = (flags & RUNTIME_RESOURCE_HALF_SIZE) != 0;
-                const auto *format = static_cast<const RuntimeAnimationFileHeader *>(backend->base.format_data);
+                const auto *format = (const RuntimeAnimationFileHeader *)backend->base.format_data;
                 const uint32_t source_width = format->width;
                 const uint32_t source_height = format->height;
                 if(half_size)
@@ -246,7 +246,7 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
                 }
                 const uint32_t output_width = half_size ? source_width : source_width * width;
                 const uint32_t output_height = half_size ? source_height : source_height * height;
-                resource = static_cast<RuntimeResourceObject *>(allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject)));
+                resource = (RuntimeResourceObject *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject));
                 if(resource != nullptr)
                 {
                     backend->base.extension_data = resource;
@@ -268,8 +268,8 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
                     resource->scene_role = plan.scene_role;
                     const DisplayPixelFormatDescriptor *scene_format =
                         resource->scene_role == RuntimeResourceSceneRole::XRGB_COMPOSITION ? &default_display_pixel_format : &indexed_source_pixel_format;
-                    resource->scene_identifier = reinterpret_cast<intptr_t>(acquire_display_scene_node(scene_identifier, x, y, output_width, output_height, plan.scene_flags,
-                        reinterpret_cast<intptr_t>(resource), &resource->scene_descriptor, scene_format));
+                    resource->scene_identifier =
+                        (intptr_t)acquire_display_scene_node(scene_identifier, x, y, output_width, output_height, plan.scene_flags, (intptr_t)resource, &resource->scene_descriptor, scene_format);
                     if(resource->scene_identifier != 0)
                     {
                         resource->callback_position = resource->scene_descriptor.pixels;
@@ -306,7 +306,7 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
                     if(storage_flags == RUNTIME_MEDIA_MEMORY_BACKED)
                         release_runtime_memory_resource(path);
                     else if(storage_flags == RUNTIME_MEDIA_STREAM_BACKED)
-                        release_runtime_streamed_resource(static_cast<AsyncFileRecord *>(resource->data));
+                        release_runtime_streamed_resource((AsyncFileRecord *)resource->data);
                     free_runtime_heap(runtime_process_heap(), 0, resource);
                 }
                 resource = nullptr;
@@ -329,11 +329,11 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
         load_runtime_resource(path, &data, &size, &storage, 0x20000000);
         if(data != nullptr)
         {
-            RuntimeGenericBackend *backend = create_runtime_generic_backend(reinterpret_cast<uintptr_t>(data), size);
+            RuntimeGenericBackend *backend = create_runtime_generic_backend((uintptr_t)data, size);
             result = backend;
             if(backend != nullptr)
             {
-                resource = static_cast<RuntimeResourceObject *>(allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject)));
+                resource = (RuntimeResourceObject *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject));
                 if(resource != nullptr)
                 {
                     resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_GENERIC;
@@ -360,7 +360,7 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
         result = open_cdf_archive(full_path, runtime_resource_archive_alternate_stream);
         if(result != nullptr)
         {
-            runtime_resource_archive = static_cast<CdfArchive *>(result);
+            runtime_resource_archive = (CdfArchive *)result;
             copy_string(runtime_graphics_resource_directory, path);
             runtime_display_context.flags |= RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN;
             if((flags & RUNTIME_RESOURCE_ONE_STEP) == 0)
@@ -380,7 +380,7 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
             RuntimeResourceVisibilityCallbackContext context{};
             context.resource_flags = resource->type_flags;
             copy_string(context.resource_name, path);
-            add_display_scene_callback(resource->scene_identifier, reinterpret_cast<int (*)(DisplayTraversalState *)>(update_runtime_resource_visibility), &context, sizeof(context), 0);
+            add_display_scene_callback(resource->scene_identifier, (int (*)(DisplayTraversalState *))update_runtime_resource_visibility, &context, sizeof(context), 0);
         }
         runtime_display_context.flags &= ~RUNTIME_HOST_RESOURCE_LOAD_ACTIVE;
         unlock_runtime_mutex(&runtime_resource_mutex);
@@ -391,12 +391,12 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
 
 uint32_t update_runtime_resource_visibility(DisplayTraversalState *state)
 {
-    auto *context = static_cast<RuntimeResourceVisibilityCallbackContext *>(state->callback_context);
-    constexpr uint32_t hidden_initializing_bitmap_flags = static_cast<uint32_t>(RUNTIME_MEDIA_INITIALIZING) | static_cast<uint32_t>(RUNTIME_RESOURCE_TYPE_BITMAP);
+    auto *context = (RuntimeResourceVisibilityCallbackContext *)state->callback_context;
+    constexpr uint32_t hidden_initializing_bitmap_flags = (uint32_t)RUNTIME_MEDIA_INITIALIZING | (uint32_t)RUNTIME_RESOURCE_TYPE_BITMAP;
     uint32_t visible = (context->resource_flags & hidden_initializing_bitmap_flags) != hidden_initializing_bitmap_flags;
     if(visible != 0 && (context->resource_flags & RUNTIME_RESOURCE_TYPE_ANIMATION) != 0)
     {
-        const auto *rectangle = static_cast<const DisplayRectangle *>(state->data);
+        const auto *rectangle = (const DisplayRectangle *)state->data;
         visible = rectangle->left < rectangle->right && rectangle->top < rectangle->bottom;
     }
     uint32_t result = 0;
@@ -411,8 +411,8 @@ uint32_t update_runtime_resource_visibility(DisplayTraversalState *state)
         visible &= (runtime_scene_control_flags & RUNTIME_HOST_PALETTE_STATE) >> 15;
         if(visible != 0)
         {
-            auto *source = static_cast<const uint8_t *>(reinterpret_cast<const void *>(state->first_position));
-            auto *destination = static_cast<uint8_t *>(reinterpret_cast<void *>(state->current_position));
+            auto *source = (const uint8_t *)(const void *)state->first_position;
+            auto *destination = (uint8_t *)(void *)state->current_position;
             uint8_t row_mask = 0xff;
             uint32_t rows = state->height;
             do
@@ -422,9 +422,9 @@ uint32_t update_runtime_resource_visibility(DisplayTraversalState *state)
                 do
                 {
                     *destination++ = *source++ & mask;
-                    mask = static_cast<uint8_t>(~mask);
+                    mask = (uint8_t)~mask;
                 } while(--columns != 0);
-                row_mask = static_cast<uint8_t>(~row_mask);
+                row_mask = (uint8_t)~row_mask;
             } while(--rows != 0);
             context->resource_flags |= RUNTIME_MEDIA_INITIALIZING;
         }
@@ -438,7 +438,7 @@ uint32_t update_runtime_resource_visibility(DisplayTraversalState *state)
 
 void request_runtime_resource_destruction(void *identity)
 {
-    auto *resource = reinterpret_cast<RuntimeResourceObject *>(acquire_runtime_lock_record(identity));
+    auto *resource = (RuntimeResourceObject *)acquire_runtime_lock_record(identity);
     if(resource == nullptr)
         return;
     const uint32_t flags = resource->type_flags;
@@ -455,8 +455,8 @@ void request_runtime_resource_destruction(void *identity)
         destroy_runtime_resource(identity);
         return;
     }
-    static_cast<RuntimeMediaBackend *>(resource->backend)->media_flags |= RUNTIME_MEDIA_STOP_REQUESTED;
-    release_runtime_lock_record(reinterpret_cast<RuntimeLockRecord *>(resource));
+    ((RuntimeMediaBackend *)resource->backend)->media_flags |= RUNTIME_MEDIA_STOP_REQUESTED;
+    release_runtime_lock_record((RuntimeLockRecord *)resource);
 }
 
 
@@ -485,24 +485,24 @@ void drain_runtime_resource_destructions()
 
 uint32_t query_runtime_resource_frame_limit(void *identity)
 {
-    auto *resource = reinterpret_cast<RuntimeResourceObject *>(acquire_runtime_lock_record(identity));
+    auto *resource = (RuntimeResourceObject *)acquire_runtime_lock_record(identity);
     if(resource == nullptr)
         return 0;
     const uint32_t result = resource->frame_limit;
-    release_runtime_lock_record(reinterpret_cast<RuntimeLockRecord *>(resource));
+    release_runtime_lock_record((RuntimeLockRecord *)resource);
     return result;
 }
 
 
 uint16_t query_runtime_resource_frame_number(void *identity)
 {
-    auto *resource = reinterpret_cast<RuntimeResourceObject *>(acquire_runtime_lock_record(identity));
+    auto *resource = (RuntimeResourceObject *)acquire_runtime_lock_record(identity);
     uint16_t result = 0;
     if(resource != nullptr)
     {
         if((resource->type_flags & RUNTIME_RESOURCE_VISUAL_TYPE_MASK) == RUNTIME_RESOURCE_TYPE_ANIMATION && resource->backend != nullptr)
-            result = static_cast<RuntimeMediaBackend *>(resource->backend)->frame_number;
-        release_runtime_lock_record(reinterpret_cast<RuntimeLockRecord *>(resource));
+            result = ((RuntimeMediaBackend *)resource->backend)->frame_number;
+        release_runtime_lock_record((RuntimeLockRecord *)resource);
     }
     return result;
 }
@@ -510,6 +510,13 @@ uint16_t query_runtime_resource_frame_number(void *identity)
 
 void select_runtime_resource(char *path)
 {
+    if(path == nullptr)
+        return;
+    HostEventResult event_result = send_application_event(HostApplicationCommand::VALIDATE_RESOURCE_PATH, std::string(path));
+    auto *validated_path = std::get_if<std::string>(&event_result);
+    if(validated_path == nullptr)
+        return;
+
     lock_runtime_mutex(&runtime_resource_mutex);
     if((runtime_scene_control_flags & RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN) != 0)
     {
@@ -519,34 +526,28 @@ void select_runtime_resource(char *path)
         runtime_graphics_resource_directory[0] = '\0';
     }
     unlock_runtime_mutex(&runtime_resource_mutex);
-    if(path != nullptr)
-    {
-        HostEventResult event_result = send_application_event(HostApplicationCommand::VALIDATE_RESOURCE_PATH, std::string(path));
-        if(const auto *validated_path = std::get_if<std::string>(&event_result))
-            copy_string(path, validated_path->c_str());
-        construct_runtime_resource(path, 0, 0, 0, 0, 0, 0, 0x200);
-    }
+    construct_runtime_resource(validated_path->data(), 0, 0, 0, 0, 0, 0, 0x200);
 }
 
 
 uint32_t query_runtime_resource_playback_flags(void *identity)
 {
-    auto *resource = reinterpret_cast<RuntimeResourceObject *>(acquire_runtime_lock_record(identity));
+    auto *resource = (RuntimeResourceObject *)acquire_runtime_lock_record(identity);
     if(resource == nullptr)
         return 0;
     uint32_t result = 0;
     const uint32_t type = resource->type_flags & RUNTIME_RESOURCE_TYPE_MASK;
     if(type == 0x1000 || type == 0x2000)
     {
-        result = static_cast<RuntimeMediaBackend *>(resource->backend)->media_flags;
+        result = ((RuntimeMediaBackend *)resource->backend)->media_flags;
     }
     else if(type == 0x8000)
     {
         result = RUNTIME_MEDIA_MEMORY_BACKED;
         RuntimeSoundStatus status{};
-        if(query_runtime_sound_status(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(resource->backend)), &status) == 0)
+        if(query_runtime_sound_status((uint32_t)(uintptr_t)resource->backend, &status) == 0)
         {
-            release_runtime_lock_record(reinterpret_cast<RuntimeLockRecord *>(resource));
+            release_runtime_lock_record((RuntimeLockRecord *)resource);
             return 0;
         }
         if(status.control_state != 0)
@@ -556,14 +557,14 @@ uint32_t query_runtime_resource_playback_flags(void *identity)
         if(status.infinite_loop != 0)
             result |= 0x400;
     }
-    release_runtime_lock_record(reinterpret_cast<RuntimeLockRecord *>(resource));
+    release_runtime_lock_record((RuntimeLockRecord *)resource);
     return result;
 }
 
 
 uint32_t destroy_runtime_resource(void *identity)
 {
-    auto *record = reinterpret_cast<RuntimeResourceObject *>(acquire_runtime_lock_record(identity));
+    auto *record = (RuntimeResourceObject *)acquire_runtime_lock_record(identity);
     uint32_t result = 0;
     if(record == nullptr)
     {
@@ -592,11 +593,11 @@ uint32_t destroy_runtime_resource(void *identity)
         if(storage == 0x01000000)
             result = result != 0 && release_runtime_memory_resource_by_data(record->data);
         else if(storage == 0x02000000)
-            result &= release_runtime_streamed_resource(static_cast<AsyncFileRecord *>(record->data));
+            result &= release_runtime_streamed_resource((AsyncFileRecord *)record->data);
     }
     else if(type == 0x8000)
     {
-        destroy_runtime_sound_handle(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(record->backend)));
+        destroy_runtime_sound_handle((uint32_t)(uintptr_t)record->backend);
         result = release_runtime_memory_resource_by_data(record->data);
     }
     else if(type == 0x10000)
@@ -609,7 +610,7 @@ uint32_t destroy_runtime_resource(void *identity)
         release_scene = false;
     }
     if(release_scene)
-        result &= release_display_scene_node(0, reinterpret_cast<intptr_t>(identity)) == 0;
+        result &= release_display_scene_node(0, (intptr_t)identity) == 0;
     if(current_runtime_resource == identity)
         current_runtime_resource = nullptr;
     lock_runtime_mutex(&runtime_named_lock_mutex);
@@ -635,10 +636,10 @@ void destroy_runtime_tree_resources(void *identity)
         reset_runtime_display_state();
     }
 
-    auto *primary_tail = static_cast<RuntimeTreePrimaryResourceLink *>(find_last_runtime_primary_resource_link_by_identity(identity));
+    auto *primary_tail = (RuntimeTreePrimaryResourceLink *)find_last_runtime_primary_resource_link_by_identity(identity);
     if(primary_tail != nullptr)
     {
-        auto *link = static_cast<RuntimeTreePrimaryResourceLink *>(root->primary_resource_link_head);
+        auto *link = (RuntimeTreePrimaryResourceLink *)root->primary_resource_link_head;
         for(;;)
         {
             if(link->resource_identity != nullptr)
@@ -667,10 +668,10 @@ void destroy_runtime_tree_resources(void *identity)
         }
     }
 
-    auto *secondary_tail = static_cast<RuntimeTreeSecondaryResourceLink *>(find_last_runtime_secondary_resource_link_by_identity(identity));
+    auto *secondary_tail = (RuntimeTreeSecondaryResourceLink *)find_last_runtime_secondary_resource_link_by_identity(identity);
     if(secondary_tail != nullptr)
     {
-        auto *link = static_cast<RuntimeTreeSecondaryResourceLink *>(root->secondary_resource_link_head);
+        auto *link = (RuntimeTreeSecondaryResourceLink *)root->secondary_resource_link_head;
         for(;;)
         {
             if(link->resource_identity != nullptr)
@@ -684,10 +685,10 @@ void destroy_runtime_tree_resources(void *identity)
         }
     }
 
-    auto *scene_tail = static_cast<RuntimeTreeSceneLink *>(find_last_runtime_scene_link_by_identity(identity));
+    auto *scene_tail = (RuntimeTreeSceneLink *)find_last_runtime_scene_link_by_identity(identity);
     if(scene_tail != nullptr)
     {
-        auto *link = static_cast<RuntimeTreeSceneLink *>(root->scene_link_head);
+        auto *link = (RuntimeTreeSceneLink *)root->scene_link_head;
         for(;;)
         {
             if(link->scene_identifier != 0)
@@ -716,7 +717,7 @@ void finalize_runtime_resource_destruction(void *identity)
     RuntimeLockRecord *record = acquire_runtime_lock_record(identity);
     if(record != nullptr)
     {
-        auto *resource = reinterpret_cast<RuntimeResourceObject *>(record);
+        auto *resource = (RuntimeResourceObject *)record;
         uint32_t type_flags = resource->type_flags;
         uint32_t type = type_flags & RUNTIME_RESOURCE_TYPE_MASK;
         if(type == 0x1000)
@@ -724,8 +725,8 @@ void finalize_runtime_resource_destruction(void *identity)
             scene_identifier = resource->scene_identifier;
             x = resource->scene_descriptor.x;
             y = resource->scene_descriptor.y;
-            width = static_cast<int32_t>(resource->output_width);
-            height = static_cast<int32_t>(resource->output_height);
+            width = (int32_t)resource->output_width;
+            height = (int32_t)resource->output_height;
             destroy_runtime_resource(identity);
             if((type_flags & (RUNTIME_RESOURCE_HALF_SIZE | RUNTIME_RESOURCE_HIDDEN)) == 0)
                 --runtime_resource_count;
@@ -735,10 +736,10 @@ void finalize_runtime_resource_destruction(void *identity)
             scene_identifier = resource->scene_identifier;
             x = resource->scene_descriptor.x;
             y = resource->scene_descriptor.y;
-            width = static_cast<int32_t>(resource->output_width);
-            height = static_cast<int32_t>(resource->output_height);
+            width = (int32_t)resource->output_width;
+            height = (int32_t)resource->output_height;
             uint32_t target_count = runtime_resource_count - 1;
-            static_cast<RuntimeMediaBackend *>(resource->backend)->media_flags |= RUNTIME_MEDIA_STOP_REQUESTED;
+            ((RuntimeMediaBackend *)resource->backend)->media_flags |= RUNTIME_MEDIA_STOP_REQUESTED;
             release_runtime_lock_record(record);
             if((type_flags & RUNTIME_RESOURCE_HALF_SIZE) == 0)
             {
@@ -766,10 +767,10 @@ void update_runtime_resource_scene_region(intptr_t scene_identifier, int32_t x, 
     DisplaySceneNode *scene = lock_display_scene_node(scene_identifier);
     if(scene == nullptr)
         return;
-    RuntimeLockRecord *record = acquire_runtime_lock_record(reinterpret_cast<void *>(static_cast<uintptr_t>(scene->primary_owner)));
+    RuntimeLockRecord *record = acquire_runtime_lock_record((void *)(uintptr_t)scene->primary_owner);
     if(record != nullptr)
     {
-        auto *resource = reinterpret_cast<RuntimeResourceObject *>(record);
+        auto *resource = (RuntimeResourceObject *)record;
         if((resource->type_flags & RUNTIME_RESOURCE_VISUAL_TYPE_MASK) == RUNTIME_RESOURCE_TYPE_BITMAP && (scene->flags & DISPLAY_SCENE_OPAQUE) != 0)
         {
             rectangle.left -= scene->x + resource->x;
@@ -789,7 +790,7 @@ void update_runtime_resource_scene_region(intptr_t scene_identifier, int32_t x, 
             rectangle.top -= scene->y;
             rectangle.right -= scene->x;
             rectangle.bottom -= scene->y;
-            update_display_root_region(reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(scene_identifier)), &rectangle, 0);
+            update_display_root_region((DisplaySceneNode *)(uintptr_t)scene_identifier, &rectangle, 0);
         }
         release_runtime_lock_record(record);
     }
@@ -799,26 +800,26 @@ void update_runtime_resource_scene_region(intptr_t scene_identifier, int32_t x, 
 
 void copy_runtime_bitmap_region(RuntimeMediaBackend *backend, DisplayRectangle *rectangle)
 {
-    auto *format = static_cast<BitmapInfoHeader *>(backend->format_data);
+    auto *format = (BitmapInfoHeader *)backend->format_data;
     int32_t bitmap_width = format->biWidth;
     int32_t source_stride = (bitmap_width + 3) & ~3;
     if(backend->destination_bits_per_pixel == 32)
     {
-        const uint8_t *source_pixels = static_cast<const uint8_t *>(backend->source_data) + backend->bitmap_file.bfOffBits;
-        auto *destination_pixels = reinterpret_cast<uint32_t *>(backend->destination_pixels);
+        const uint8_t *source_pixels = (const uint8_t *)backend->source_data + backend->bitmap_file.bfOffBits;
+        auto *destination_pixels = (uint32_t *)backend->destination_pixels;
         const int32_t bitmap_height = format->biHeight < 0 ? -format->biHeight : format->biHeight;
         for(int32_t y = rectangle->top; y < rectangle->bottom; ++y)
         {
             const int32_t source_y = format->biHeight < 0 ? y : bitmap_height - y - 1;
-            const uint8_t *source_row = source_pixels + static_cast<size_t>(source_y) * source_stride;
-            uint32_t *destination_row = destination_pixels + static_cast<size_t>(backend->destination_y + y) * backend->destination_stride + backend->destination_x;
+            const uint8_t *source_row = source_pixels + (size_t)source_y * source_stride;
+            uint32_t *destination_row = destination_pixels + (size_t)(backend->destination_y + y) * backend->destination_stride + backend->destination_x;
             for(int32_t x = rectangle->left; x < rectangle->right; ++x)
             {
                 const uint8_t index = source_row[x];
                 const PaletteEntry color = backend->palette_entries[index];
-                destination_row[x] = (index == 0 ? 0u : 0xff000000u) | static_cast<uint32_t>(color.peRed) << 16 | static_cast<uint32_t>(color.peGreen) << 8 | color.peBlue;
+                destination_row[x] = (index == 0 ? 0u : 0xff000000u) | (uint32_t)color.peRed << 16 | (uint32_t)color.peGreen << 8 | color.peBlue;
                 if(backend->indexed_pixels != nullptr)
-                    backend->indexed_pixels[static_cast<size_t>(backend->indexed_origin_y + y) * backend->indexed_stride + backend->indexed_origin_x + x] = index;
+                    backend->indexed_pixels[(size_t)(backend->indexed_origin_y + y) * backend->indexed_stride + backend->indexed_origin_x + x] = index;
             }
         }
         return;
@@ -828,8 +829,8 @@ void copy_runtime_bitmap_region(RuntimeMediaBackend *backend, DisplayRectangle *
     int32_t source_skip = bitmap_width - source_stride + bitmap_width - copy_width;
     int32_t destination_stride = backend->destination_stride;
     int32_t destination_skip = destination_stride - copy_width;
-    uint8_t *source = static_cast<uint8_t *>(backend->source_data) + backend->bitmap_file.bfOffBits + rectangle->top * source_stride + rectangle->left;
-    uint8_t *destination = backend->destination_pixels + (static_cast<uint32_t>(backend->destination_y) + rectangle->top) * backend->destination_stride + backend->destination_x + rectangle->left;
+    uint8_t *source = (uint8_t *)backend->source_data + backend->bitmap_file.bfOffBits + rectangle->top * source_stride + rectangle->left;
+    uint8_t *destination = backend->destination_pixels + ((uint32_t)backend->destination_y + rectangle->top) * backend->destination_stride + backend->destination_x + rectangle->left;
     if(format->biHeight >= 0)
     {
         source += source_stride * (format->biHeight - rectangle->top - rectangle->top - copy_height);
@@ -858,7 +859,7 @@ uint32_t render_runtime_bitmap_backend_region(void *identity, DisplayRectangle *
             {
                 if(backend->type == 0xac)
                 {
-                    auto *format = static_cast<BitmapInfoHeader *>(backend->format_data);
+                    auto *format = (BitmapInfoHeader *)backend->format_data;
                     int32_t height = format->biHeight < 0 ? -format->biHeight : format->biHeight;
                     if(rectangle->left < 0)
                         rectangle->left = 0;
@@ -919,7 +920,7 @@ void select_runtime_scene_transition(uint32_t flags)
         apply_palette_runtime_scene_transition(runtime_palette_transition_step, flags);
         break;
     case 4:
-        apply_rectangle_runtime_scene_transition(static_cast<uint8_t>(runtime_rectangle_transition_step_size), flags);
+        apply_rectangle_runtime_scene_transition((uint8_t)runtime_rectangle_transition_step_size, flags);
         break;
     }
 }
@@ -945,7 +946,7 @@ void apply_immediate_runtime_scene_transition(uint32_t, uint32_t flags)
     RuntimeLockRecord *record = acquire_runtime_lock_record(current_runtime_resource);
     if(record == nullptr)
         return;
-    auto *resource = reinterpret_cast<RuntimeResourceObject *>(record);
+    auto *resource = (RuntimeResourceObject *)record;
     if((resource->type_flags & RUNTIME_RESOURCE_VISUAL_TYPE_MASK) == 0)
         return;
     if(acquire_display_lock(nullptr, nullptr, nullptr) == 0)
@@ -955,7 +956,7 @@ void apply_immediate_runtime_scene_transition(uint32_t, uint32_t flags)
         synchronize_display_region(&rectangle, 1);
         if((flags & RUNTIME_RESOURCE_HOST_MEMORY) != 0)
         {
-            auto *backend = static_cast<RuntimeMediaBackend *>(resource->backend);
+            auto *backend = (RuntimeMediaBackend *)resource->backend;
             apply_display_palette(backend->palette_entries, 0x10000);
             synchronize_display_region(&rectangle, 1);
         }
@@ -968,19 +969,19 @@ void apply_immediate_runtime_scene_transition(uint32_t, uint32_t flags)
 
 void apply_palette_runtime_scene_transition(uint32_t palette_step, uint32_t flags)
 {
-    uint8_t channel_step = static_cast<uint8_t>(palette_step);
+    uint8_t channel_step = (uint8_t)palette_step;
     uint8_t transition_active = 0;
     DisplayRectangle rectangle{};
     PaletteEntry temporary_palette[0xec];
     RuntimeLockRecord *record = acquire_runtime_lock_record(current_runtime_resource);
-    if(record == nullptr || (reinterpret_cast<RuntimeResourceObject *>(record)->type_flags & RUNTIME_RESOURCE_VISUAL_TYPE_MASK) == 0)
+    if(record == nullptr || (((RuntimeResourceObject *)record)->type_flags & RUNTIME_RESOURCE_VISUAL_TYPE_MASK) == 0)
     {
         apply_immediate_runtime_scene_transition(0, flags);
     }
     else
     {
-        auto *resource = reinterpret_cast<RuntimeResourceObject *>(record);
-        auto *backend = static_cast<RuntimeMediaBackend *>(resource->backend);
+        auto *resource = (RuntimeResourceObject *)record;
+        auto *backend = (RuntimeMediaBackend *)resource->backend;
         std::memcpy(&runtime_transition_palette[0], &backend->palette_version, sizeof(PaletteEntry));
         std::memcpy(&runtime_transition_palette[1], backend->palette_entries, sizeof(backend->palette_entries));
         const uint32_t type = flags & RUNTIME_RESOURCE_TYPE_MASK;
@@ -1003,9 +1004,9 @@ void apply_palette_runtime_scene_transition(uint32_t palette_step, uint32_t flag
                 for(size_t index = 0; index != 0xec; ++index)
                 {
                     const PaletteEntry source = runtime_transition_palette[index + 1];
-                    temporary_palette[index].peRed = static_cast<uint8_t>(source.peRed + 1);
-                    temporary_palette[index].peGreen = static_cast<uint8_t>(source.peGreen + 1);
-                    temporary_palette[index].peBlue = static_cast<uint8_t>(source.peBlue + 1);
+                    temporary_palette[index].peRed = (uint8_t)(source.peRed + 1);
+                    temporary_palette[index].peGreen = (uint8_t)(source.peGreen + 1);
+                    temporary_palette[index].peBlue = (uint8_t)(source.peBlue + 1);
                     temporary_palette[index].peFlags = 0xff;
                     runtime_transition_palette[index + 1] = PaletteEntry{ 0, 0, 0, 1 };
                 }
@@ -1050,8 +1051,8 @@ void apply_palette_runtime_scene_transition(uint32_t palette_step, uint32_t flag
                             ++completed;
                             continue;
                         }
-                        auto *temporary_channels = reinterpret_cast<uint8_t *>(&temporary);
-                        auto *destination_channels = reinterpret_cast<uint8_t *>(&destination);
+                        auto *temporary_channels = (uint8_t *)&temporary;
+                        auto *destination_channels = (uint8_t *)&destination;
                         for(size_t channel = 0; channel != 3; ++channel)
                             if(temporary_channels[channel] == 0)
                                 ++destination_channels[channel];
@@ -1083,12 +1084,12 @@ void apply_palette_runtime_scene_transition(uint32_t palette_step, uint32_t flag
             completed = 0;
             for(size_t reverse = 0xec; reverse != 0; --reverse)
             {
-                auto *channels = reinterpret_cast<uint8_t *>(&runtime_transition_palette[reverse]);
+                auto *channels = (uint8_t *)&runtime_transition_palette[reverse];
                 for(size_t channel = 0; channel != 3; ++channel)
                 {
                     if(channels[channel] > channel_step)
                     {
-                        channels[channel] = static_cast<uint8_t>(channels[channel] - channel_step);
+                        channels[channel] = (uint8_t)(channels[channel] - channel_step);
                     }
                     else
                     {
@@ -1114,7 +1115,7 @@ void apply_palette_runtime_scene_transition(uint32_t palette_step, uint32_t flag
 void apply_rectangle_runtime_scene_transition(uint8_t step_size, uint32_t flags)
 {
     RuntimeLockRecord *record = acquire_runtime_lock_record(current_runtime_resource);
-    if(record == nullptr || (reinterpret_cast<RuntimeResourceObject *>(record)->type_flags & RUNTIME_RESOURCE_VISUAL_TYPE_MASK) == 0)
+    if(record == nullptr || (((RuntimeResourceObject *)record)->type_flags & RUNTIME_RESOURCE_VISUAL_TYPE_MASK) == 0)
     {
         apply_immediate_runtime_scene_transition(0, flags);
         return;
@@ -1138,14 +1139,14 @@ void apply_rectangle_runtime_scene_transition(uint8_t step_size, uint32_t flags)
     const uint32_t type = flags & RUNTIME_RESOURCE_TYPE_MASK;
     if(type == 0x1000)
     {
-        DisplayRectangle clip{ 0, 0, static_cast<int32_t>(width), static_cast<int32_t>(height) };
+        DisplayRectangle clip{ 0, 0, (int32_t)width, (int32_t)height };
         if(acquire_display_lock(nullptr, nullptr, nullptr) == 0)
         {
             set_display_clip_rectangle(&clip);
             release_display_lock();
         }
         uint32_t deadline = runtime_milliseconds();
-        while((clip.bottom - clip.top) > static_cast<int32_t>(vertical_step * 2) || (clip.right - clip.left) > static_cast<int32_t>(horizontal_step * 2))
+        while((clip.bottom - clip.top) > (int32_t)(vertical_step * 2) || (clip.right - clip.left) > (int32_t)(horizontal_step * 2))
         {
             uint32_t now = runtime_milliseconds();
             if(runtime_deadline_pending(now, deadline))
@@ -1159,19 +1160,19 @@ void apply_rectangle_runtime_scene_transition(uint8_t step_size, uint32_t flags)
             const int32_t old_top = clip.top;
             const int32_t old_right = clip.right;
             const int32_t old_bottom = clip.bottom;
-            const int32_t next_right = old_right - static_cast<int32_t>(horizontal_step);
-            const int32_t next_bottom = old_bottom - static_cast<int32_t>(vertical_step);
+            const int32_t next_right = old_right - (int32_t)horizontal_step;
+            const int32_t next_bottom = old_bottom - (int32_t)vertical_step;
             DisplayRectangle strips[4]{
-                { old_left,   old_top,                                       next_right - old_left,                 static_cast<int32_t>(vertical_step)                            },
-                { next_right, old_top,                                       static_cast<int32_t>(horizontal_step), old_bottom - old_top                                           },
-                { old_left,   next_bottom,                                   next_right - old_left,                 static_cast<int32_t>(vertical_step)                            },
-                { old_left,   old_top + static_cast<int32_t>(vertical_step), static_cast<int32_t>(horizontal_step), old_bottom - old_top - static_cast<int32_t>(vertical_step * 2) },
+                { old_left,   old_top,                          next_right - old_left,    (int32_t)vertical_step                              },
+                { next_right, old_top,                          (int32_t)horizontal_step, old_bottom - old_top                                },
+                { old_left,   next_bottom,                      next_right - old_left,    (int32_t)vertical_step                              },
+                { old_left,   old_top + (int32_t)vertical_step, (int32_t)horizontal_step, old_bottom - old_top - (int32_t)(vertical_step * 2) },
             };
 
-            clip.left = std::min(old_left + static_cast<int32_t>(horizontal_step), static_cast<int32_t>((width >> 1) - horizontal_step));
-            clip.top = std::min(old_top + static_cast<int32_t>(vertical_step), static_cast<int32_t>((height >> 1) - vertical_step));
-            clip.right = std::max(next_right, static_cast<int32_t>((width >> 1) + horizontal_step));
-            clip.bottom = std::max(next_bottom, static_cast<int32_t>((height >> 1) + vertical_step));
+            clip.left = std::min(old_left + (int32_t)horizontal_step, (int32_t)((width >> 1) - horizontal_step));
+            clip.top = std::min(old_top + (int32_t)vertical_step, (int32_t)((height >> 1) - vertical_step));
+            clip.right = std::max(next_right, (int32_t)((width >> 1) + horizontal_step));
+            clip.bottom = std::max(next_bottom, (int32_t)((height >> 1) + vertical_step));
             if(acquire_display_lock(nullptr, nullptr, nullptr) == 0)
             {
                 set_display_clip_rectangle(&clip);
@@ -1193,20 +1194,15 @@ void apply_rectangle_runtime_scene_transition(uint8_t step_size, uint32_t flags)
     {
         DisplayRectangle clip;
         if(step_size == 0xff)
-        {
-            clip = { 0, 0, static_cast<int32_t>(width), static_cast<int32_t>(height) };
-        }
+            clip = { 0, 0, (int32_t)width, (int32_t)height };
         else
-        {
-            clip = { static_cast<int32_t>((width >> 1) - horizontal_step), static_cast<int32_t>((height >> 1) - vertical_step), static_cast<int32_t>((width >> 1) + horizontal_step),
-                static_cast<int32_t>((height >> 1) + vertical_step) };
-        }
+            clip = { (int32_t)((width >> 1) - horizontal_step), (int32_t)((height >> 1) - vertical_step), (int32_t)((width >> 1) + horizontal_step), (int32_t)((height >> 1) + vertical_step) };
         if(acquire_display_lock(nullptr, nullptr, nullptr) == 0)
         {
             if((flags & RUNTIME_RESOURCE_HOST_MEMORY) != 0)
             {
-                auto *resource = reinterpret_cast<RuntimeResourceObject *>(record);
-                auto *backend = static_cast<RuntimeMediaBackend *>(resource->backend);
+                auto *resource = (RuntimeResourceObject *)record;
+                auto *backend = (RuntimeMediaBackend *)resource->backend;
                 apply_display_palette(backend->palette_entries, 0x10000);
             }
             dispatch_display_scene_update(&clip, 0);
@@ -1214,7 +1210,7 @@ void apply_rectangle_runtime_scene_transition(uint8_t step_size, uint32_t flags)
             release_display_lock();
         }
         uint32_t deadline = runtime_milliseconds();
-        while((clip.right - clip.left) < static_cast<int32_t>(width) || (clip.bottom - clip.top) < static_cast<int32_t>(height))
+        while((clip.right - clip.left) < (int32_t)width || (clip.bottom - clip.top) < (int32_t)height)
         {
             uint32_t now = runtime_milliseconds();
             if(runtime_deadline_pending(now, deadline))
@@ -1227,10 +1223,10 @@ void apply_rectangle_runtime_scene_transition(uint8_t step_size, uint32_t flags)
             const int32_t old_top = clip.top;
             const int32_t old_right = clip.right;
             const int32_t old_bottom = clip.bottom;
-            clip.left = std::max(old_left - static_cast<int32_t>(horizontal_step), 0);
-            clip.top = std::max(old_top - static_cast<int32_t>(vertical_step), 0);
-            clip.right = std::min(old_right + static_cast<int32_t>(horizontal_step), static_cast<int32_t>(width));
-            clip.bottom = std::min(old_bottom + static_cast<int32_t>(vertical_step), static_cast<int32_t>(height));
+            clip.left = std::max(old_left - (int32_t)horizontal_step, 0);
+            clip.top = std::max(old_top - (int32_t)vertical_step, 0);
+            clip.right = std::min(old_right + (int32_t)horizontal_step, (int32_t)width);
+            clip.bottom = std::min(old_bottom + (int32_t)vertical_step, (int32_t)height);
             DisplayRectangle strips[4]{
                 { clip.left, clip.top,   old_right,  old_top     },
                 { old_right, clip.top,   clip.right, clip.bottom },
@@ -1260,16 +1256,16 @@ void set_runtime_resource_state(void *identity, uint32_t state)
         return;
     }
 
-    auto *resource = reinterpret_cast<RuntimeResourceObject *>(record);
+    auto *resource = (RuntimeResourceObject *)record;
     uint32_t type = resource->type_flags & RUNTIME_RESOURCE_TYPE_MASK;
     if(type == 0x1000)
     {
-        auto *backend = static_cast<RuntimeMediaBackend *>(resource->backend);
+        auto *backend = (RuntimeMediaBackend *)resource->backend;
         bool force_refresh = (state & 0x20000) != 0;
         if(force_refresh || (backend->media_flags & RUNTIME_MEDIA_RESOURCE_PENDING) != 0)
         {
             backend->media_flags |= RUNTIME_MEDIA_RESOURCE_PENDING;
-            DisplayRectangle rectangle{ 0, 0, static_cast<int32_t>(resource->output_width), static_cast<int32_t>(resource->output_height) };
+            DisplayRectangle rectangle{ 0, 0, (int32_t)resource->output_width, (int32_t)resource->output_height };
             begin_display_scene_update(resource->scene_identifier);
             finalize_runtime_media_backend(backend);
             configure_runtime_resource_palette(resource);
@@ -1290,7 +1286,7 @@ void set_runtime_resource_state(void *identity, uint32_t state)
     }
     else if(type == 0x2000)
     {
-        auto *backend = static_cast<RuntimeMediaBackend *>(resource->backend);
+        auto *backend = (RuntimeMediaBackend *)resource->backend;
         uint32_t transition_flag = backend->frame_number == 1 ? 0x20000000 : 0;
         backend->media_flags = (backend->media_flags & ~(RUNTIME_MEDIA_PAUSED | RUNTIME_MEDIA_ONE_STEP)) | state;
         if(current_runtime_resource == identity)
@@ -1304,7 +1300,7 @@ void set_runtime_resource_state(void *identity, uint32_t state)
     else if(type == 0x8000)
     {
         bool force_refresh = (state & 0x20000) != 0;
-        uint32_t handle = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(resource->backend));
+        uint32_t handle = (uint32_t)(uintptr_t)resource->backend;
         if(force_refresh)
         {
             restart_runtime_sound_data(handle);
@@ -1360,7 +1356,7 @@ RuntimeLockRecord *acquire_runtime_lock_record(void *child_identity)
         RuntimeNamedNode *node = find_runtime_named_child(runtime_named_lock_parent_identity, child_identity);
         if(node != nullptr)
         {
-            record = static_cast<RuntimeLockRecord *>(node->identity);
+            record = (RuntimeLockRecord *)node->identity;
             if(record->recursion_count == 0)
             {
                 record->recursion_count = 1;
@@ -1440,16 +1436,16 @@ void switch_runtime_scene(void *identity)
         return;
     }
     void *selected_identity = nullptr;
-    auto *previous = reinterpret_cast<RuntimeResourceObject *>(acquire_runtime_lock_record(current_runtime_scene_identity));
+    auto *previous = (RuntimeResourceObject *)acquire_runtime_lock_record(current_runtime_scene_identity);
     if(previous != nullptr)
     {
-        auto *backend = static_cast<RuntimeMediaBackend *>(previous->backend);
+        auto *backend = (RuntimeMediaBackend *)previous->backend;
         backend->media_flags |= RUNTIME_MEDIA_PAUSED;
         offset_display_scene_node(previous->scene_identifier, 10000 - previous->x, 10000 - previous->y);
         previous->x = 10000;
         previous->y = 10000;
     }
-    auto *selected = reinterpret_cast<RuntimeResourceObject *>(acquire_runtime_lock_record(identity));
+    auto *selected = (RuntimeResourceObject *)acquire_runtime_lock_record(identity);
     if(selected != nullptr)
     {
         uint32_t mode = selected->type_flags & RUNTIME_RESOURCE_TYPE_MASK;
@@ -1457,11 +1453,11 @@ void switch_runtime_scene(void *identity)
         {
             if(mode == 0x2000)
             {
-                auto *backend = static_cast<RuntimeMediaBackend *>(selected->backend);
+                auto *backend = (RuntimeMediaBackend *)selected->backend;
                 backend->media_flags &= ~(RUNTIME_MEDIA_PAUSED | RUNTIME_MEDIA_ONE_STEP);
             }
-            int32_t new_x = runtime_scene_x - static_cast<int32_t>(selected->requested_width);
-            int32_t new_y = runtime_scene_y - static_cast<int32_t>(selected->requested_height);
+            int32_t new_x = runtime_scene_x - (int32_t)selected->requested_width;
+            int32_t new_y = runtime_scene_y - (int32_t)selected->requested_height;
             offset_display_scene_node(selected->scene_identifier, new_x - selected->x, new_y - selected->y);
             selected->x = new_x;
             selected->y = new_y;
@@ -1470,9 +1466,9 @@ void switch_runtime_scene(void *identity)
     }
     current_runtime_scene_identity = selected_identity;
     if(selected != nullptr)
-        release_runtime_lock_record(reinterpret_cast<RuntimeLockRecord *>(selected));
+        release_runtime_lock_record((RuntimeLockRecord *)selected);
     if(previous != nullptr)
-        release_runtime_lock_record(reinterpret_cast<RuntimeLockRecord *>(previous));
+        release_runtime_lock_record((RuntimeLockRecord *)previous);
 }
 
 
@@ -1485,7 +1481,7 @@ void reset_runtime_display_state()
     reset_script_runtime_transient_indices();
     reset_runtime_byte_queue();
     reset_runtime_input_queue();
-    release_display_scene_node(0, reinterpret_cast<intptr_t>(&runtime_display_context));
+    release_display_scene_node(0, (intptr_t)&runtime_display_context);
     runtime_display_context.input_scene_identifier = 0;
     runtime_display_reset_byte = 0;
     saved_default_comment_scene_identity = nullptr;
@@ -1507,8 +1503,8 @@ uint32_t shutdown_runtime_display()
     if((graphics_host_flags & RUNTIME_HOST_DISPLAY_READY) == RUNTIME_HOST_DISPLAY_READY)
     {
         begin_sdl_presenter_shutdown();
-        auto *media_objects = static_cast<RuntimeNamedNode *>(get_or_create_runtime_named_node("MMediaObjectsList"));
-        auto *open_memory_files = static_cast<RuntimeNamedNode *>(get_or_create_runtime_named_node("OpenMemoryFilesList"));
+        auto *media_objects = (RuntimeNamedNode *)get_or_create_runtime_named_node("MMediaObjectsList");
+        auto *open_memory_files = (RuntimeNamedNode *)get_or_create_runtime_named_node("OpenMemoryFilesList");
         if(open_memory_files->status == 0 && media_objects->status == 0)
         {
             graphics_host_flags |= RUNTIME_HOST_SHUTDOWN_REQUESTED;
@@ -1537,6 +1533,18 @@ uint32_t shutdown_runtime_display()
     else if((graphics_host_flags & RUNTIME_HOST_MESSAGE_QUEUE_ENABLED) == 0)
     {
         result = 1;
+        if(runtime_display_scene_identifier != 0)
+        {
+            result &= release_display_scene_node(runtime_display_scene_identifier, 0) == DISPLAY_OPERATION_SUCCESS;
+            runtime_display_scene_identifier = 0;
+        }
+        if(runtime_display_host != nullptr)
+        {
+            result &= shutdown_display_scene_host() == DISPLAY_OPERATION_SUCCESS;
+            runtime_display_host = nullptr;
+        }
+        teardown_display_palette_surface();
+        runtime_display_context.display_pixel_format = {};
     }
     return result;
 }
@@ -1544,21 +1552,21 @@ uint32_t shutdown_runtime_display()
 
 void set_runtime_resource_loop_count(void *identity, uint32_t count)
 {
-    auto *record = reinterpret_cast<RuntimeResourceObject *>(acquire_runtime_lock_record(identity));
+    auto *record = (RuntimeResourceObject *)acquire_runtime_lock_record(identity);
     if(record == nullptr)
         return;
     if((record->type_flags & RUNTIME_RESOURCE_TYPE_MASK) == RUNTIME_RESOURCE_TYPE_SOUND)
     {
-        set_runtime_sound_loop_value(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(record->backend)), count);
+        set_runtime_sound_loop_value((uint32_t)(uintptr_t)record->backend, count);
     }
     else
     {
-        auto *backend = static_cast<RuntimeMediaBackend *>(record->backend);
+        auto *backend = (RuntimeMediaBackend *)record->backend;
         backend->media_flags |= RUNTIME_MEDIA_LOOP;
         record->frame_limit = count - 1;
         record->frames_remaining = count - 1;
     }
-    release_runtime_lock_record(reinterpret_cast<RuntimeLockRecord *>(record));
+    release_runtime_lock_record((RuntimeLockRecord *)record);
 }
 
 
@@ -1567,7 +1575,7 @@ uint32_t query_runtime_scene_flags(void *identity)
     RuntimeLockRecord *record = acquire_runtime_lock_record(identity);
     if(record == nullptr)
         return 0;
-    uint32_t flags = reinterpret_cast<RuntimeResourceObject *>(record)->type_flags;
+    uint32_t flags = ((RuntimeResourceObject *)record)->type_flags;
     release_runtime_lock_record(record);
     return flags;
 }
@@ -1585,7 +1593,7 @@ void wait_for_runtime_resource_count(uint32_t count)
 
 void update_runtime_scene_position(void *identity, int32_t x, int32_t y)
 {
-    auto *record = reinterpret_cast<RuntimeResourceObject *>(acquire_runtime_lock_record(identity));
+    auto *record = (RuntimeResourceObject *)acquire_runtime_lock_record(identity);
     if(record != nullptr)
     {
         record->previous_x = record->x;
@@ -1593,7 +1601,7 @@ void update_runtime_scene_position(void *identity, int32_t x, int32_t y)
         record->x = x;
         record->y = y;
         offset_display_scene_node(record->scene_identifier, x - record->previous_x, y - record->previous_y);
-        release_runtime_lock_record(reinterpret_cast<RuntimeLockRecord *>(record));
+        release_runtime_lock_record((RuntimeLockRecord *)record);
     }
 }
 
@@ -1688,12 +1696,12 @@ uint32_t detect_runtime_resource_type(const char *path)
             else
             {
                 uint8_t header[16];
-                file.read(reinterpret_cast<char *>(header), sizeof(header));
+                file.read((char *)header, sizeof(header));
                 if(file.gcount() == sizeof(header))
                 {
                     int16_t animation_marker;
                     std::memcpy(&animation_marker, header + 4, sizeof(animation_marker));
-                    if(animation_marker == static_cast<int16_t>(0xaf12))
+                    if(animation_marker == (int16_t)0xaf12)
                         type = RUNTIME_MEDIA_DATA_ANIMATION;
                     uint16_t bitmap_marker;
                     std::memcpy(&bitmap_marker, header, sizeof(bitmap_marker));
@@ -1792,10 +1800,10 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
                             {
                                 new_entry->size = resource_size;
                                 new_entry->data = resource_data;
-                                const auto *bytes = static_cast<const uint8_t *>(resource_data);
+                                const auto *bytes = (const uint8_t *)resource_data;
                                 int16_t animation_marker;
                                 std::memcpy(&animation_marker, bytes + 4, sizeof(animation_marker));
-                                if(animation_marker == static_cast<int16_t>(0xaf12))
+                                if(animation_marker == (int16_t)0xaf12)
                                     resource_type = RUNTIME_MEDIA_DATA_ANIMATION;
                                 uint16_t bitmap_marker;
                                 std::memcpy(&bitmap_marker, bytes, sizeof(bitmap_marker));
@@ -1870,7 +1878,7 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
                     {
                         new_entry->size = resource_size;
                         new_entry->data = resource_data;
-                        new_entry->flags_and_references = (static_cast<uint32_t>(selector & ~CDF_ENTRY_COMPRESSED) << 16) | 1;
+                        new_entry->flags_and_references = ((uint32_t)(selector & ~CDF_ENTRY_COMPRESSED) << 16) | 1;
                     }
                 }
             }
@@ -1935,7 +1943,7 @@ bool release_runtime_memory_resource_by_data(void *data)
 {
     bool result = false;
     lock_runtime_mutex(&runtime_resource_mutex);
-    auto *entry = reinterpret_cast<RuntimeResourceCacheEntry *>(find_runtime_named_child(runtime_resource_cache_parent_identity, data));
+    auto *entry = (RuntimeResourceCacheEntry *)find_runtime_named_child(runtime_resource_cache_parent_identity, data);
     if(entry != nullptr)
     {
         --entry->flags_and_references;
@@ -1990,12 +1998,12 @@ uint32_t extract_runtime_drive_prefix(char *destination, const char *source)
 void advance_async_host_read(AsyncFileHost *host, uint32_t bytes)
 {
     const uint32_t sector_size = host->bytes_per_sector;
-    const uint32_t aligned = (static_cast<uint32_t>(static_cast<uint8_t *>(host->secondary_cursor) - static_cast<uint8_t *>(host->buffer)) % sector_size + bytes);
+    const uint32_t aligned = ((uint32_t)((uint8_t *)host->secondary_cursor - (uint8_t *)host->buffer) % sector_size + bytes);
     host->available_bytes.fetch_add(aligned - aligned % sector_size, std::memory_order_release);
-    host->secondary_cursor = static_cast<uint8_t *>(host->secondary_cursor) + bytes;
+    host->secondary_cursor = (uint8_t *)host->secondary_cursor + bytes;
     host->current_offset += bytes;
-    if(static_cast<uint8_t *>(host->buffer) + host->buffer_size <= host->secondary_cursor)
-        host->secondary_cursor = static_cast<uint8_t *>(host->secondary_cursor) - host->buffer_size;
+    if((uint8_t *)host->buffer + host->buffer_size <= host->secondary_cursor)
+        host->secondary_cursor = (uint8_t *)host->secondary_cursor - host->buffer_size;
 }
 
 
@@ -2003,9 +2011,9 @@ void advance_async_host_write(AsyncFileHost *host, uint32_t bytes)
 {
     host->buffered_bytes += bytes;
     host->file_offset += bytes;
-    host->write_cursor = static_cast<uint8_t *>(host->write_cursor) + bytes;
+    host->write_cursor = (uint8_t *)host->write_cursor + bytes;
     host->available_bytes.fetch_sub(bytes, std::memory_order_release);
-    if(static_cast<uint8_t *>(host->buffer) + host->buffer_size <= host->write_cursor)
+    if((uint8_t *)host->buffer + host->buffer_size <= host->write_cursor)
         host->write_cursor = host->buffer;
 }
 
@@ -2042,7 +2050,7 @@ void position_async_host(AsyncFileHost *host, uint32_t offset)
         const uint32_t sector_size = host->bytes_per_sector;
         host->file_offset = offset / sector_size * sector_size;
         host->write_cursor = host->buffer;
-        host->secondary_cursor = static_cast<uint8_t *>(host->buffer) + offset % sector_size;
+        host->secondary_cursor = (uint8_t *)host->buffer + offset % sector_size;
         host->buffer_start_cursor = host->secondary_cursor;
         host->buffered_bytes = 0;
         host->available_bytes.store(host->buffer_size, std::memory_order_release);
@@ -2056,7 +2064,7 @@ void position_async_host(AsyncFileHost *host, uint32_t offset)
         uint32_t copied_bytes = record->next_offset - previous_offset;
         const uint32_t skipped_prefix = previous_offset < record->start_offset ? record->start_offset - previous_offset : 0;
         const uint32_t consumed_bytes = copied_bytes - record->buffered_bytes;
-        auto *buffer = static_cast<uint8_t *>(host->buffer);
+        auto *buffer = (uint8_t *)host->buffer;
         host->file_offset = record->next_offset;
         host->secondary_cursor = buffer + consumed_bytes;
         host->buffer_start_cursor = buffer + skipped_prefix;
@@ -2084,15 +2092,15 @@ void seek_async_host(AsyncFileHost *host, uint32_t offset)
     lock_runtime_mutex(host->primary_lock);
     if((host->flags & ASYNC_FILE_HOST_END_REACHED) == 0)
     {
-        if((host->flags & ASYNC_FILE_HOST_REPOSITION_PENDING) != 0 && 0 < static_cast<int32_t>(host->file_offset - offset))
+        if((host->flags & ASYNC_FILE_HOST_REPOSITION_PENDING) != 0 && 0 < (int32_t)(host->file_offset - offset))
         {
             uint32_t bytes_to_advance = host->start_offset % host->bytes_per_sector + (offset - host->start_offset);
-            auto *read_cursor = static_cast<uint8_t *>(host->read_cursor);
-            auto *secondary_cursor = static_cast<uint8_t *>(host->secondary_cursor);
+            auto *read_cursor = (uint8_t *)host->read_cursor;
+            auto *secondary_cursor = (uint8_t *)host->secondary_cursor;
             if(secondary_cursor <= read_cursor)
-                bytes_to_advance += static_cast<uint32_t>(read_cursor - secondary_cursor);
+                bytes_to_advance += (uint32_t)(read_cursor - secondary_cursor);
             else
-                bytes_to_advance += host->buffer_size - static_cast<uint32_t>(secondary_cursor - read_cursor);
+                bytes_to_advance += host->buffer_size - (uint32_t)(secondary_cursor - read_cursor);
             advance_async_host_read(host, bytes_to_advance);
         }
         else
@@ -2102,11 +2110,11 @@ void seek_async_host(AsyncFileHost *host, uint32_t offset)
     }
     else
     {
-        auto *cursor = static_cast<uint8_t *>(host->buffer_start_cursor) + (offset - host->start_offset);
-        auto *buffer_end = static_cast<uint8_t *>(host->buffer) + host->buffer_size;
+        auto *cursor = (uint8_t *)host->buffer_start_cursor + (offset - host->start_offset);
+        auto *buffer_end = (uint8_t *)host->buffer + host->buffer_size;
         host->secondary_cursor = cursor;
         if(buffer_end < cursor)
-            host->secondary_cursor = reinterpret_cast<void *>(reinterpret_cast<uintptr_t>(cursor) - reinterpret_cast<uintptr_t>(buffer_end));
+            host->secondary_cursor = (void *)((uintptr_t)cursor - (uintptr_t)buffer_end);
     }
     unlock_runtime_mutex(host->primary_lock);
     host->current_offset = offset;
@@ -2118,7 +2126,7 @@ uint32_t copy_async_host_bytes(AsyncFileHost *host, void *destination, uint32_t 
 {
     if(host->file_size < host->current_offset + bytes)
         bytes = host->file_size - host->current_offset;
-    auto *buffer_end = static_cast<uint8_t *>(host->buffer) + host->buffer_size;
+    auto *buffer_end = (uint8_t *)host->buffer + host->buffer_size;
     const uint32_t sector_size = host->bytes_per_sector;
     *total_bytes += bytes;
     if(bytes == 0)
@@ -2132,11 +2140,11 @@ uint32_t copy_async_host_bytes(AsyncFileHost *host, void *destination, uint32_t 
             used_bytes = host->buffer_size - host->available_bytes.load(std::memory_order_acquire);
         }
     }
-    auto *source = static_cast<uint8_t *>(host->secondary_cursor);
-    auto *output = static_cast<uint8_t *>(destination);
+    auto *source = (uint8_t *)host->secondary_cursor;
+    auto *output = (uint8_t *)destination;
     if(buffer_end < source + bytes)
     {
-        const uint32_t tail_bytes = static_cast<uint32_t>(buffer_end - source);
+        const uint32_t tail_bytes = (uint32_t)(buffer_end - source);
         std::memcpy(output, source, tail_bytes);
         advance_async_host_read(host, tail_bytes);
         bytes -= tail_bytes;
@@ -2178,7 +2186,7 @@ void activate_async_file_record(AsyncFileRecord *record)
     {
         uint32_t remaining = initial_read_size;
         uint32_t transferred = 0;
-        auto *output = static_cast<uint8_t *>(host->write_cursor);
+        auto *output = (uint8_t *)host->write_cursor;
         do
         {
             uint32_t bytes_to_read = remaining;
@@ -2201,7 +2209,7 @@ void activate_async_file_record(AsyncFileRecord *record)
 void handle_async_host_short_read(AsyncFileHost *host)
 {
     const uint32_t sector_size = host->bytes_per_sector;
-    const uint32_t value = host->end_offset - reinterpret_cast<uintptr_t>(host->buffer_start_cursor) % sector_size - host->file_offset + host->buffered_bytes;
+    const uint32_t value = host->end_offset - (uintptr_t)host->buffer_start_cursor % sector_size - host->file_offset + host->buffered_bytes;
     host->buffered_bytes = value;
     if(host->remaining_size <= host->buffer_size && host->remaining_size <= value)
     {
@@ -2211,7 +2219,7 @@ void handle_async_host_short_read(AsyncFileHost *host)
     }
     host->flags |= ASYNC_FILE_HOST_REPOSITION_PENDING;
     host->buffered_bytes = 0;
-    host->buffer_start_cursor = static_cast<uint8_t *>(host->write_cursor) + host->start_offset % sector_size;
+    host->buffer_start_cursor = (uint8_t *)host->write_cursor + host->start_offset % sector_size;
     host->read_cursor = host->write_cursor;
     host->file_offset = host->start_offset / sector_size * sector_size;
     runtime_sleep(0);
@@ -2220,7 +2228,7 @@ void handle_async_host_short_read(AsyncFileHost *host)
 
 void run_async_file_worker(AsyncFileHost *host)
 {
-    uint8_t *buffer_end = static_cast<uint8_t *>(host->buffer) + host->buffer_size;
+    uint8_t *buffer_end = (uint8_t *)host->buffer + host->buffer_size;
     const uint32_t sector_size = host->bytes_per_sector;
     const uint32_t maximum_read = 0xc000 / sector_size * sector_size;
     const uint32_t minimum_available = 0x4000 / sector_size * sector_size;
@@ -2261,9 +2269,9 @@ void run_async_file_worker(AsyncFileHost *host)
                 if(available_bytes <= maximum_read)
                     bytes_to_read = available_bytes;
                 next_target = bytes_to_read / rate + target_time;
-                if(buffer_end < static_cast<uint8_t *>(host->write_cursor) + bytes_to_read)
+                if(buffer_end < (uint8_t *)host->write_cursor + bytes_to_read)
                 {
-                    const uint32_t tail_bytes = static_cast<uint32_t>(buffer_end - static_cast<uint8_t *>(host->write_cursor));
+                    const uint32_t tail_bytes = (uint32_t)(buffer_end - (uint8_t *)host->write_cursor);
                     runtime_sleep(0);
                     const uint32_t bytes_read = host->file->read_at(host->file_offset, host->write_cursor, tail_bytes);
                     advance_async_host_write(host, bytes_read);
@@ -2295,16 +2303,16 @@ void run_async_file_worker(AsyncFileHost *host)
             const uint32_t requested_rate = host->mode;
             if(rate != requested_rate)
             {
-                int32_t adjustment = static_cast<int32_t>(requested_rate - rate) >> 1;
+                int32_t adjustment = (int32_t)(requested_rate - rate) >> 1;
                 if(adjustment == 0)
                     adjustment = 1;
                 rate += adjustment;
-                if(static_cast<int32_t>(requested_rate) < static_cast<int32_t>(rate))
+                if((int32_t)requested_rate < (int32_t)rate)
                     rate = requested_rate;
             }
             delay = delay - now + next_target;
             target_time = now;
-            if(0 < static_cast<int32_t>(delay))
+            if(0 < (int32_t)delay)
             {
                 runtime_sleep(delay);
                 target_time = delay + now;
@@ -2366,7 +2374,7 @@ AsyncFileHost *create_async_file_host(const char *root, uint32_t requested_bytes
         lock_runtime_mutex(&async_file_global_mutex);
         async_file_hosts = host->next;
         unlock_runtime_mutex(&async_file_global_mutex);
-        delete[] static_cast<uint8_t *>(host->buffer);
+        delete[] (uint8_t *)host->buffer;
         delete host->primary_lock;
         delete host->secondary_lock;
         delete host;
@@ -2448,7 +2456,7 @@ uint32_t destroy_async_file_host(AsyncFileHost *identity)
     delete current->primary_lock;
     delete current->secondary_lock;
     delete current->thread;
-    delete[] static_cast<uint8_t *>(current->buffer);
+    delete[] (uint8_t *)current->buffer;
     delete current;
     return 1;
 }
@@ -2457,7 +2465,7 @@ uint32_t destroy_async_file_host(AsyncFileHost *identity)
 uint32_t shutdown_async_file_subsystem()
 {
     if(!async_file_enabled)
-        return 0;
+        return 1;
     while(true)
     {
         while(async_file_hosts != nullptr)
@@ -2600,7 +2608,7 @@ uint32_t set_async_file_position(AsyncFileRecord *identity, uint32_t position)
             }
             else
             {
-                record->buffer_cursor = static_cast<uint8_t *>(record->buffer) + (position - record->previous_offset);
+                record->buffer_cursor = (uint8_t *)record->buffer + (position - record->previous_offset);
                 record->buffered_bytes = record->next_offset - position;
             }
         }
@@ -2751,7 +2759,7 @@ uint32_t close_async_file_record(AsyncFileRecord *identity)
                                 single_shared->flags &= ~ASYNC_FILE_RECORD_SHARED;
                         }
                         if(shared_count == 0)
-                            delete[] static_cast<uint8_t *>(record->buffer);
+                            delete[] (uint8_t *)record->buffer;
                         delete record;
                     }
                     finished = true;
@@ -2790,7 +2798,7 @@ uint32_t read_async_file_record(AsyncFileRecord *identity, void *destination, ui
         else
             activate_async_file_record(record);
         const uint32_t chunk_size = (host->buffer_size / host->bytes_per_sector >> 2) * host->bytes_per_sector;
-        auto *output = static_cast<uint8_t *>(destination);
+        auto *output = (uint8_t *)destination;
         while(bytes != 0)
         {
             uint32_t chunk = chunk_size;
@@ -2811,7 +2819,7 @@ uint32_t read_async_file_record(AsyncFileRecord *identity, void *destination, ui
     {
         uint32_t copied = 0;
         const uint32_t chunk_size = 0x8000 / host->bytes_per_sector * host->bytes_per_sector;
-        auto *output = static_cast<uint8_t *>(destination);
+        auto *output = (uint8_t *)destination;
         while(bytes != 0)
         {
             uint32_t chunk = record->buffered_bytes;
@@ -2820,7 +2828,7 @@ uint32_t read_async_file_record(AsyncFileRecord *identity, void *destination, ui
                 if(bytes < chunk)
                     chunk = bytes;
                 std::memcpy(output, record->buffer_cursor, chunk);
-                record->buffer_cursor = static_cast<uint8_t *>(record->buffer_cursor) + chunk;
+                record->buffer_cursor = (uint8_t *)record->buffer_cursor + chunk;
                 record->buffered_bytes -= chunk;
                 output += chunk;
                 bytes -= chunk;
@@ -2828,7 +2836,7 @@ uint32_t read_async_file_record(AsyncFileRecord *identity, void *destination, ui
             }
             if(bytes == 0)
                 break;
-            const uint32_t target_time = record->timestamp + chunk_size / host->mode;
+            const std::optional<uint32_t> target_time = record->timestamp ? std::optional(*record->timestamp + chunk_size / host->mode) : std::nullopt;
             runtime_sleep(0);
             uint32_t file_bytes = 0;
             if((record->flags & ASYNC_FILE_RECORD_BUFFER_INVALID) == 0)
@@ -2843,7 +2851,7 @@ uint32_t read_async_file_record(AsyncFileRecord *identity, void *destination, ui
                     invalidate_shared_async_records(record);
                 record->flags |= ASYNC_FILE_RECORD_BUFFER_INVALID;
                 const uint32_t prefix = record->current_offset % host->bytes_per_sector;
-                record->buffer_cursor = static_cast<uint8_t *>(record->buffer) + prefix;
+                record->buffer_cursor = (uint8_t *)record->buffer + prefix;
                 record->buffered_bytes = file_bytes - prefix;
             }
             else
@@ -2858,8 +2866,8 @@ uint32_t read_async_file_record(AsyncFileRecord *identity, void *destination, ui
             record->next_offset += file_bytes;
             const uint32_t now = runtime_milliseconds();
             record->timestamp = now;
-            if(runtime_deadline_pending(now, target_time))
-                runtime_sleep(target_time - now);
+            if(target_time && runtime_deadline_pending(now, *target_time))
+                runtime_sleep(*target_time - now);
         }
         record->current_offset += copied;
         *bytes_read = copied;

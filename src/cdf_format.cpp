@@ -10,14 +10,14 @@ int decode_cdf_block(const void *source, uint32_t source_size, void *destination
 {
     if(source == nullptr || destination == nullptr || source_size < 2)
         return -1;
-    const auto *input = static_cast<const uint8_t *>(source);
+    const auto *input = (const uint8_t *)source;
     if(input[0] == 0)
     {
         const uint32_t stored_size = source_size - 2;
         if(stored_size > destination_capacity)
             return -1;
         std::memcpy(destination, input + 2, stored_size);
-        return static_cast<int>(stored_size);
+        return (int)stored_size;
     }
     if(input[0] != 8)
         return -2;
@@ -29,7 +29,7 @@ uint32_t encode_cdf_block(LegacyGzipCompressionSession &compression, const void 
 {
     if((source == nullptr && source_size != 0) || destination == nullptr || destination_capacity < source_size + 2)
         return 0;
-    auto *output = static_cast<uint8_t *>(destination);
+    auto *output = (uint8_t *)destination;
     const uint32_t compressed_size = compression.compress(source, source_size, output + 2, destination_capacity - 2);
     if(compressed_size != 0 && compressed_size < source_size)
     {

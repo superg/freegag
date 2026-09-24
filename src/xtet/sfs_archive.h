@@ -54,20 +54,10 @@ class SfsArchive
 {
 public:
     bool mount(ResourceView resource);
-
-
     bool valid() const;
-
-
     const SfsEntry *find(std::string_view path) const;
-
-
     bool read(const SfsEntry &entry, std::vector<uint8_t> &bytes) const;
-
-
     bool read(std::string_view path, std::vector<uint8_t> &bytes) const;
-
-
     bool read_catalog(std::vector<SfsCatalogEntry> &catalog, SfsArchiveMetadata *metadata = nullptr) const;
 
 private:
@@ -80,8 +70,6 @@ private:
 };
 
 bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, std::vector<uint8_t> &bytes);
-
-
 bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArchiveMetadata &metadata, std::vector<uint8_t> &bytes);
 
 }

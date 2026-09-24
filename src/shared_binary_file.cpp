@@ -17,8 +17,8 @@ SharedBinaryFile::SharedBinaryFile(const char *path)
         return;
     stream_.seekg(0, std::ios::end);
     const std::streampos end = stream_.tellg();
-    if(end != std::streampos(-1) && end <= static_cast<std::streamoff>(UINT32_MAX))
-        size_ = static_cast<uint32_t>(end);
+    if(end != std::streampos(-1) && end <= (std::streamoff)UINT32_MAX)
+        size_ = (uint32_t)end;
     stream_.seekg(0, std::ios::beg);
 }
 
@@ -39,11 +39,11 @@ uint32_t SharedBinaryFile::read_at(uint32_t offset, void *destination, uint32_t 
 {
     std::lock_guard lock(mutex_);
     stream_.clear();
-    stream_.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+    stream_.seekg((std::streamoff)offset, std::ios::beg);
     if(!stream_)
         return 0;
-    stream_.read(static_cast<char *>(destination), static_cast<std::streamsize>(size));
-    return static_cast<uint32_t>(stream_.gcount());
+    stream_.read((char *)destination, (std::streamsize)size);
+    return (uint32_t)stream_.gcount();
 }
 
 }

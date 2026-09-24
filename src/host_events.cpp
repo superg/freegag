@@ -170,7 +170,7 @@ void post_application_event(uint32_t command, HostApplicationPayload payload)
 
 void post_application_event(HostApplicationCommand command, HostApplicationPayload payload)
 {
-    post_application_event(static_cast<uint32_t>(command), std::move(payload));
+    post_application_event((uint32_t)command, std::move(payload));
 }
 
 
@@ -182,7 +182,7 @@ HostEventResult send_application_event(uint32_t command, HostApplicationPayload 
 
 HostEventResult send_application_event(HostApplicationCommand command, HostApplicationPayload payload)
 {
-    return send_application_event(static_cast<uint32_t>(command), std::move(payload));
+    return send_application_event((uint32_t)command, std::move(payload));
 }
 
 

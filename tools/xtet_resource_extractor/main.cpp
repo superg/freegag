@@ -1,7 +1,8 @@
 #include <algorithm>
-#include <cstdio>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <iostream>
 #include <stddef.h>
 #include <stdexcept>
 #include <stdint.h>
@@ -292,7 +293,7 @@ int main(int argc, char **argv)
 {
     if(argc != 2)
     {
-        std::fputs("usage: xtet_resource_extractor XTETDLL.DLL\n", stderr);
+        std::cerr << "usage: xtet_resource_extractor XTETDLL.DLL\n";
 
         return 2;
     }
@@ -305,7 +306,7 @@ int main(int argc, char **argv)
     }
     catch(const std::exception &e)
     {
-        std::fprintf(stderr, "error: %s\n", e.what());
+        std::cerr << std::format("error: {}\n", e.what());
 
         return 1;
     }

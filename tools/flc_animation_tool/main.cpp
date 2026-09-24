@@ -6,8 +6,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
-#include <iomanip>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -237,13 +237,13 @@ uint16_t read_u16(const std::vector<uint8_t> &data, size_t offset)
 {
     if(offset > data.size() || data.size() - offset < 2)
         throw std::runtime_error("unexpected end of animation");
-    return static_cast<uint16_t>(data[offset] | static_cast<uint16_t>(data[offset + 1]) << 8);
+    return (uint16_t)(data[offset] | (uint16_t)data[offset + 1] << 8);
 }
 
 
 int16_t read_i16(const std::vector<uint8_t> &data, size_t offset)
 {
-    return static_cast<int16_t>(read_u16(data, offset));
+    return (int16_t)read_u16(data, offset);
 }
 
 
@@ -251,29 +251,29 @@ uint32_t read_u32(const std::vector<uint8_t> &data, size_t offset)
 {
     if(offset > data.size() || data.size() - offset < 4)
         throw std::runtime_error("unexpected end of animation");
-    return static_cast<uint32_t>(data[offset]) | static_cast<uint32_t>(data[offset + 1]) << 8 | static_cast<uint32_t>(data[offset + 2]) << 16 | static_cast<uint32_t>(data[offset + 3]) << 24;
+    return (uint32_t)data[offset] | (uint32_t)data[offset + 1] << 8 | (uint32_t)data[offset + 2] << 16 | (uint32_t)data[offset + 3] << 24;
 }
 
 
 int32_t read_i32(const std::vector<uint8_t> &data, size_t offset)
 {
-    return static_cast<int32_t>(read_u32(data, offset));
+    return (int32_t)read_u32(data, offset);
 }
 
 
 void append_u16(std::vector<uint8_t> &data, uint16_t value)
 {
-    data.push_back(static_cast<uint8_t>(value));
-    data.push_back(static_cast<uint8_t>(value >> 8));
+    data.push_back((uint8_t)value);
+    data.push_back((uint8_t)(value >> 8));
 }
 
 
 void append_u32(std::vector<uint8_t> &data, uint32_t value)
 {
-    data.push_back(static_cast<uint8_t>(value));
-    data.push_back(static_cast<uint8_t>(value >> 8));
-    data.push_back(static_cast<uint8_t>(value >> 16));
-    data.push_back(static_cast<uint8_t>(value >> 24));
+    data.push_back((uint8_t)value);
+    data.push_back((uint8_t)(value >> 8));
+    data.push_back((uint8_t)(value >> 16));
+    data.push_back((uint8_t)(value >> 24));
 }
 
 
@@ -281,8 +281,8 @@ void store_u16(std::vector<uint8_t> &data, size_t offset, uint16_t value)
 {
     if(offset > data.size() || data.size() - offset < 2)
         throw std::runtime_error("internal write bounds error");
-    data[offset] = static_cast<uint8_t>(value);
-    data[offset + 1] = static_cast<uint8_t>(value >> 8);
+    data[offset] = (uint8_t)value;
+    data[offset + 1] = (uint8_t)(value >> 8);
 }
 
 
@@ -290,10 +290,10 @@ void store_u32(std::vector<uint8_t> &data, size_t offset, uint32_t value)
 {
     if(offset > data.size() || data.size() - offset < 4)
         throw std::runtime_error("internal write bounds error");
-    data[offset] = static_cast<uint8_t>(value);
-    data[offset + 1] = static_cast<uint8_t>(value >> 8);
-    data[offset + 2] = static_cast<uint8_t>(value >> 16);
-    data[offset + 3] = static_cast<uint8_t>(value >> 24);
+    data[offset] = (uint8_t)value;
+    data[offset + 1] = (uint8_t)(value >> 8);
+    data[offset + 2] = (uint8_t)(value >> 16);
+    data[offset + 3] = (uint8_t)(value >> 24);
 }
 
 
@@ -322,12 +322,12 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path)
     if(!stream)
         throw std::runtime_error("could not open file: " + path.string());
     const std::streampos end = stream.tellg();
-    if(end < 0 || static_cast<uint64_t>(end) > std::numeric_limits<uint32_t>::max())
+    if(end < 0 || (uint64_t)end > std::numeric_limits<uint32_t>::max())
         throw std::runtime_error("file exceeds the animation format limit: " + path.string());
-    std::vector<uint8_t> result(static_cast<size_t>(end));
+    std::vector<uint8_t> result((size_t)end);
     stream.seekg(0);
     if(!result.empty())
-        stream.read(reinterpret_cast<char *>(result.data()), static_cast<std::streamsize>(result.size()));
+        stream.read((char *)result.data(), (std::streamsize)result.size());
     if(!stream)
         throw std::runtime_error("could not read file: " + path.string());
     return result;
@@ -363,7 +363,7 @@ void validate_flat_name(std::string_view name, std::string_view description)
     if(name.empty() || name == "." || name == ".." || name.size() > 255 || name.back() == ' ' || name.back() == '.')
         throw std::runtime_error("unsafe " + std::string(description) + ": " + std::string(name));
     for(unsigned char character : name)
-        if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find(static_cast<char>(character)) != std::string_view::npos)
+        if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find((char)character) != std::string_view::npos)
             throw std::runtime_error("unsafe " + std::string(description) + ": " + std::string(name));
 }
 
@@ -524,7 +524,7 @@ std::vector<std::string> fixed_string_segments(const uint8_t *data, size_t size)
                 throw std::runtime_error("prefix path contains non-printable data");
             ++end;
         }
-        result.emplace_back(reinterpret_cast<const char *>(data + start), end - start);
+        result.emplace_back((const char *)(data + start), end - start);
         start = end + 1;
     }
     return result;
@@ -579,10 +579,10 @@ Header decode_header(const std::vector<uint8_t> &data)
     result.update_user = read_i32(data, 34);
     result.aspect_x = read_u16(data, 38);
     result.aspect_y = read_u16(data, 40);
-    result.declared_size_adjustment = static_cast<int64_t>(data.size()) - read_u32(data, 0);
+    result.declared_size_adjustment = (int64_t)data.size() - read_u32(data, 0);
     if(result.width == 0 || result.height == 0 || result.bits_per_pixel != 8)
         throw std::runtime_error("only nonempty 8-bit indexed animations are supported");
-    const uint64_t pixel_count = static_cast<uint64_t>(result.width) * result.height;
+    const uint64_t pixel_count = (uint64_t)result.width * result.height;
     if(pixel_count > std::numeric_limits<uint32_t>::max())
         throw std::runtime_error("animation dimensions overflow");
     if(std::any_of(data.begin() + 42, data.begin() + 80, [](uint8_t value) { return value != 0; }) || std::any_of(data.begin() + 88, data.begin() + 128, [](uint8_t value) { return value != 0; }))
@@ -623,17 +623,17 @@ Prefix decode_prefix(const std::vector<uint8_t> &data, size_t *frame_offset)
         }
         if(read_u32(data, position) != 866 || read_u16(data, position + 4) != 3 || read_u16(data, position + 6) != 10)
             throw std::runtime_error("invalid Animator version-10 settings chunk");
-        std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(position), result.settings.settings.size(), result.settings.settings.begin());
+        std::copy_n(data.begin() + (std::ptrdiff_t)position, result.settings.settings.size(), result.settings.settings.begin());
         position += result.settings.settings.size();
         if(read_u32(data, position) != 126 || read_u16(data, position + 4) != 5 || read_u16(data, position + 6) != 0)
             throw std::runtime_error("invalid Animator slow-settings chunk");
         position += 8;
         for(auto &color : result.settings.menu_colors)
         {
-            std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(position), 3, color.begin());
+            std::copy_n(data.begin() + (std::ptrdiff_t)position, 3, color.begin());
             position += 3;
         }
-        std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(position), result.settings.ink_strengths.size(), result.settings.ink_strengths.begin());
+        std::copy_n(data.begin() + (std::ptrdiff_t)position, result.settings.ink_strengths.size(), result.settings.ink_strengths.begin());
         position += result.settings.ink_strengths.size();
         if(position != offset + size)
             throw std::runtime_error("invalid Animator settings prefix size");
@@ -651,7 +651,7 @@ Prefix decode_prefix(const std::vector<uint8_t> &data, size_t *frame_offset)
         result.cel.current_frame = read_i16(data, chunk + 22);
         result.cel.next_frame_offset = read_i32(data, chunk + 24);
         result.cel.transparent_color = read_i16(data, chunk + 28);
-        if(std::any_of(data.begin() + static_cast<std::ptrdiff_t>(chunk + 30), data.begin() + static_cast<std::ptrdiff_t>(chunk + 66), [](uint8_t value) { return value != 0; }))
+        if(std::any_of(data.begin() + (std::ptrdiff_t)(chunk + 30), data.begin() + (std::ptrdiff_t)(chunk + 66), [](uint8_t value) { return value != 0; }))
             throw std::runtime_error("CEL prefix contains nonzero reserved data");
     }
     else
@@ -711,26 +711,26 @@ std::optional<uint8_t> decode_byte_run(const std::vector<uint8_t> &data, size_t 
         while(x < image.width)
         {
             require_range(begin, 1, end, "byte-run packet");
-            const int8_t encoded = static_cast<int8_t>(data[begin++]);
+            const int8_t encoded = (int8_t)data[begin++];
             if(encoded == 0)
                 throw std::runtime_error("zero-length byte-run packet");
             if(encoded < 0)
             {
-                const uint32_t count = static_cast<uint32_t>(-encoded);
+                const uint32_t count = (uint32_t)-encoded;
                 require_range(begin, count, end, "byte-run literal");
                 if(count > image.width - x)
                     throw std::runtime_error("byte-run line overflows");
-                std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(begin), count, image.pixels.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(y) * image.width + x));
+                std::copy_n(data.begin() + (std::ptrdiff_t)begin, count, image.pixels.begin() + (std::ptrdiff_t)((size_t)y * image.width + x));
                 begin += count;
                 x += count;
             }
             else
             {
-                const uint32_t count = static_cast<uint8_t>(encoded);
+                const uint32_t count = (uint8_t)encoded;
                 require_range(begin, 1, end, "byte-run value");
                 if(count > image.width - x)
                     throw std::runtime_error("byte-run line overflows");
-                std::fill_n(image.pixels.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(y) * image.width + x), count, data[begin++]);
+                std::fill_n(image.pixels.begin() + (std::ptrdiff_t)((size_t)y * image.width + x), count, data[begin++]);
                 x += count;
             }
         }
@@ -749,9 +749,9 @@ std::optional<uint8_t> decode_delta(const std::vector<uint8_t> &data, size_t beg
     {
         require_range(begin, 2, end, "SS2 line control");
         int16_t control = read_i16(data, begin);
-        while(control < 0 && (static_cast<uint16_t>(control) & 0x4000) != 0)
+        while(control < 0 && ((uint16_t)control & 0x4000) != 0)
         {
-            y += static_cast<uint32_t>(-static_cast<int32_t>(control));
+            y += (uint32_t)(-(int32_t)control);
             begin += 2;
             if(y >= image.height)
                 throw std::runtime_error("SS2 line skip exceeds the image");
@@ -762,7 +762,7 @@ std::optional<uint8_t> decode_delta(const std::vector<uint8_t> &data, size_t beg
             throw std::runtime_error("SS2 writes beyond the image");
         if(control < 0)
         {
-            image.pixels[static_cast<size_t>(y) * image.width + image.width - 1] = static_cast<uint8_t>(control);
+            image.pixels[(size_t)y * image.width + image.width - 1] = (uint8_t)control;
             begin += 2;
             require_range(begin, 2, end, "SS2 packet count");
             control = read_i16(data, begin);
@@ -775,27 +775,27 @@ std::optional<uint8_t> decode_delta(const std::vector<uint8_t> &data, size_t beg
         {
             require_range(begin, 2, end, "SS2 packet");
             x += data[begin++];
-            const int8_t count = static_cast<int8_t>(data[begin++]);
+            const int8_t count = (int8_t)data[begin++];
             if(count >= 0)
             {
-                const uint32_t bytes = static_cast<uint32_t>(count) * 2;
+                const uint32_t bytes = (uint32_t)count * 2;
                 require_range(begin, bytes, end, "SS2 literal");
                 if(x > image.width || bytes > image.width - x)
                     throw std::runtime_error("SS2 line overflows at row " + std::to_string(y) + ", column " + std::to_string(x) + ", count " + std::to_string(bytes));
-                std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(begin), bytes, image.pixels.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(y) * image.width + x));
+                std::copy_n(data.begin() + (std::ptrdiff_t)begin, bytes, image.pixels.begin() + (std::ptrdiff_t)((size_t)y * image.width + x));
                 begin += bytes;
                 x += bytes;
             }
             else
             {
-                const uint32_t pairs = static_cast<uint32_t>(-count);
+                const uint32_t pairs = (uint32_t)-count;
                 require_range(begin, 2, end, "SS2 run");
                 if(x > image.width || pairs * 2 > image.width - x)
                     throw std::runtime_error("SS2 line overflows at row " + std::to_string(y) + ", column " + std::to_string(x) + ", count " + std::to_string(pairs * 2));
                 for(uint32_t pair = 0; pair < pairs; ++pair)
                 {
-                    image.pixels[static_cast<size_t>(y) * image.width + x++] = data[begin];
-                    image.pixels[static_cast<size_t>(y) * image.width + x++] = data[begin + 1];
+                    image.pixels[(size_t)y * image.width + x++] = data[begin];
+                    image.pixels[(size_t)y * image.width + x++] = data[begin + 1];
                 }
                 begin += 2;
             }
@@ -850,7 +850,7 @@ void decode_custom(const std::vector<uint8_t> &data, size_t begin, size_t end, I
                 require_range(begin, 1, end, "custom run");
                 if((count == 0 && !packet_counted) || x > width || count > width - x)
                     throw std::runtime_error("invalid custom run length");
-                std::fill_n(image.pixels.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(top + y) * image.width + left + x), count, data[begin++]);
+                std::fill_n(image.pixels.begin() + (std::ptrdiff_t)((size_t)(top + y) * image.width + left + x), count, data[begin++]);
             }
             else if(type == 1)
             {
@@ -858,7 +858,7 @@ void decode_custom(const std::vector<uint8_t> &data, size_t begin, size_t end, I
                 require_range(begin, count, end, "custom literal");
                 if((count == 0 && !packet_counted) || x > width || count > width - x)
                     throw std::runtime_error("invalid custom literal length");
-                std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(begin), count, image.pixels.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(top + y) * image.width + left + x));
+                std::copy_n(data.begin() + (std::ptrdiff_t)begin, count, image.pixels.begin() + (std::ptrdiff_t)((size_t)(top + y) * image.width + left + x));
                 begin += count;
             }
             else
@@ -879,7 +879,7 @@ void decode_custom(const std::vector<uint8_t> &data, size_t begin, size_t end, I
                 else
                 {
                     require_range(begin, 2, end, "custom long reference");
-                    const uint32_t value = control << 16 | static_cast<uint32_t>(data[begin]) << 8 | data[begin + 1];
+                    const uint32_t value = control << 16 | (uint32_t)data[begin] << 8 | data[begin + 1];
                     begin += 2;
                     count = value & 0x1f;
                     source_x = value >> 5 & 0x3ff;
@@ -891,7 +891,7 @@ void decode_custom(const std::vector<uint8_t> &data, size_t begin, size_t end, I
                 if((count == 0 && !packet_counted) || source_x > width || count > width - source_x || x > width || count > width - x)
                     throw std::runtime_error("custom reference exceeds its rectangle");
                 for(uint32_t index = 0; index < count; ++index)
-                    image.pixels[static_cast<size_t>(top + y) * image.width + left + x + index] = image.pixels[static_cast<size_t>(top + source_y) * image.width + left + source_x + index];
+                    image.pixels[(size_t)(top + y) * image.width + left + x + index] = image.pixels[(size_t)(top + source_y) * image.width + left + source_x + index];
             }
             x += count;
         } while(packet_counted ? packet_count != 0 : x < width);
@@ -949,11 +949,11 @@ std::optional<uint8_t> validate_postage_stamp(const std::vector<uint8_t> &data, 
     if(nested_type == kPostageStampChunk)
         return trailing_padding(data, offset + 18 + 256, end, "postage-stamp translation table");
     if(nested_type == kCopyChunk)
-        return trailing_padding(data, offset + 18 + static_cast<size_t>(width) * height, end, "postage-stamp literal");
+        return trailing_padding(data, offset + 18 + (size_t)width * height, end, "postage-stamp literal");
     Image stamp;
     stamp.width = width;
     stamp.height = height;
-    stamp.pixels.resize(static_cast<size_t>(width) * height);
+    stamp.pixels.resize((size_t)width * height);
     return decode_byte_run(data, offset + 18, end, stamp);
 }
 
@@ -967,7 +967,7 @@ std::string make_bitmap_name(std::string_view component_base, size_t frame_numbe
 PcmFormat decode_audio_format(const std::vector<uint8_t> &data, size_t begin, size_t end)
 {
     static constexpr std::array<uint8_t, 8> signature{ 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' };
-    if(end - begin != 28 || !std::equal(signature.begin(), signature.end(), data.begin() + static_cast<std::ptrdiff_t>(begin)))
+    if(end - begin != 28 || !std::equal(signature.begin(), signature.end(), data.begin() + (std::ptrdiff_t)begin))
         throw std::runtime_error("invalid animation PCM format chunk");
     PcmFormat result;
     result.length_marker = read_u32(data, begin + 8);
@@ -998,7 +998,7 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
     Image active;
     active.width = result.header.width;
     active.height = result.header.height;
-    active.pixels.resize(static_cast<size_t>(active.width) * active.height);
+    active.pixels.resize((size_t)active.width * active.height);
     uint32_t physical_frame = 0;
     while(position < data.size())
     {
@@ -1009,7 +1009,7 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
         if(signature != kFrameSignature || frame_size < 16)
             throw std::runtime_error("invalid FLC frame header");
         require_range(position, frame_size, data.size(), "frame");
-        if(std::any_of(data.begin() + static_cast<std::ptrdiff_t>(position + 8), data.begin() + static_cast<std::ptrdiff_t>(position + 16), [](uint8_t value) { return value != 0; }))
+        if(std::any_of(data.begin() + (std::ptrdiff_t)(position + 8), data.begin() + (std::ptrdiff_t)(position + 16), [](uint8_t value) { return value != 0; }))
             throw std::runtime_error("FLC frame contains nonzero reserved data");
         if(physical_frame == 0 && read_u32(data, 84) != position + frame_size)
             throw std::runtime_error("second-frame offset does not match the first frame");
@@ -1027,7 +1027,7 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
             {
                 if(chunk_count != 1 || chunk_index != 0 || disabled)
                     throw std::runtime_error("invalid disabled-frame layout");
-                std::vector<uint8_t> repaired(data.begin() + static_cast<std::ptrdiff_t>(chunk_position), data.begin() + static_cast<std::ptrdiff_t>(frame_end));
+                std::vector<uint8_t> repaired(data.begin() + (std::ptrdiff_t)chunk_position, data.begin() + (std::ptrdiff_t)frame_end);
                 if(result.header.width == 220 && result.header.height == 156 && repaired.size() == 30716 && read_u16(repaired, 6) == 151 && read_u16(repaired, 8) == 0 && read_u16(repaired, 10) == 1
                     && read_u16(repaired, 12) == 0)
                     repair_disabled_delta_controls(repaired);
@@ -1037,8 +1037,8 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
                 chunk_position = frame_end;
                 continue;
             }
-            const uint64_t literal_bytes = static_cast<uint64_t>(result.header.width) * result.header.height;
-            const uint32_t physical_size = type == kCopyChunk ? static_cast<uint32_t>(literal_bytes + 6) : stored_size;
+            const uint64_t literal_bytes = (uint64_t)result.header.width * result.header.height;
+            const uint32_t physical_size = type == kCopyChunk ? (uint32_t)(literal_bytes + 6) : stored_size;
             if(type == kCopyChunk && stored_size != literal_bytes + 4)
                 throw std::runtime_error("unsupported type-16 size-field variant");
             if(physical_size < 6)
@@ -1067,7 +1067,7 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
                 break;
             }
             case kCopyChunk:
-                std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(payload), decoded.pixels.size(), decoded.pixels.begin());
+                std::copy_n(data.begin() + (std::ptrdiff_t)payload, decoded.pixels.size(), decoded.pixels.begin());
                 break;
             case kCustomChunk:
                 decode_custom(data, payload, payload_end, decoded, false, &frame.custom_area);
@@ -1085,8 +1085,8 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
             }
             case kInitialAudioChunk:
             case kAudioChunk:
-                plan.audio_size = static_cast<uint32_t>(payload_end - payload);
-                result.audio.insert(result.audio.end(), data.begin() + static_cast<std::ptrdiff_t>(payload), data.begin() + static_cast<std::ptrdiff_t>(payload_end));
+                plan.audio_size = (uint32_t)(payload_end - payload);
+                result.audio.insert(result.audio.end(), data.begin() + (std::ptrdiff_t)payload, data.begin() + (std::ptrdiff_t)payload_end);
                 break;
             case kStopAudioChunk:
                 if(stored_size != 6)
@@ -1107,7 +1107,7 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
         position = frame_end;
         ++physical_frame;
     }
-    if(result.frames.size() != static_cast<size_t>(result.header.frame_count) + 1)
+    if(result.frames.size() != (size_t)result.header.frame_count + 1)
         throw std::runtime_error("physical frame count is not declared frame count plus its ring frame");
     result.frames.back().mode = FrameMode::Ring;
     if(result.audio_format.has_value() != !result.audio.empty())
@@ -1120,15 +1120,15 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
 
 std::vector<uint8_t> encode_bitmap(const Image &image)
 {
-    const uint32_t stride = (static_cast<uint32_t>(image.width) + 3) & ~3u;
-    const uint64_t pixel_bytes = static_cast<uint64_t>(stride) * image.height;
+    const uint32_t stride = ((uint32_t)image.width + 3) & ~3u;
+    const uint64_t pixel_bytes = (uint64_t)stride * image.height;
     const uint64_t total_size = 14 + 40 + 256 * 4 + pixel_bytes;
     if(total_size > std::numeric_limits<uint32_t>::max())
         throw std::runtime_error("BMP output is too large");
     std::vector<uint8_t> result;
-    result.reserve(static_cast<size_t>(total_size));
+    result.reserve((size_t)total_size);
     append_u16(result, 0x4d42);
-    append_u32(result, static_cast<uint32_t>(total_size));
+    append_u32(result, (uint32_t)total_size);
     append_u16(result, 0);
     append_u16(result, 0);
     append_u32(result, 14 + 40 + 256 * 4);
@@ -1138,7 +1138,7 @@ std::vector<uint8_t> encode_bitmap(const Image &image)
     append_u16(result, 1);
     append_u16(result, 8);
     append_u32(result, 0);
-    append_u32(result, static_cast<uint32_t>(pixel_bytes));
+    append_u32(result, (uint32_t)pixel_bytes);
     append_u32(result, 0);
     append_u32(result, 0);
     append_u32(result, 256);
@@ -1152,8 +1152,8 @@ std::vector<uint8_t> encode_bitmap(const Image &image)
     }
     for(uint32_t row = 0; row < image.height; ++row)
     {
-        const size_t source = static_cast<size_t>(image.height - 1 - row) * image.width;
-        result.insert(result.end(), image.pixels.begin() + static_cast<std::ptrdiff_t>(source), image.pixels.begin() + static_cast<std::ptrdiff_t>(source + image.width));
+        const size_t source = (size_t)(image.height - 1 - row) * image.width;
+        result.insert(result.end(), image.pixels.begin() + (std::ptrdiff_t)source, image.pixels.begin() + (std::ptrdiff_t)(source + image.width));
         result.insert(result.end(), stride - image.width, 0);
     }
     return result;
@@ -1166,12 +1166,12 @@ Image decode_bitmap(const std::vector<uint8_t> &data, uint16_t expected_width, u
         throw std::runtime_error("component is not an uncompressed 8-bit Windows BMP");
     const uint32_t width = read_u32(data, 18);
     const int32_t signed_height = read_i32(data, 22);
-    if(width != expected_width || (signed_height != expected_height && signed_height != -static_cast<int32_t>(expected_height)))
+    if(width != expected_width || (signed_height != expected_height && signed_height != -(int32_t)expected_height))
         throw std::runtime_error("BMP dimensions do not match the manifest header");
     const uint32_t palette_count = read_u32(data, 46) == 0 ? 256 : read_u32(data, 46);
     const uint32_t pixel_offset = read_u32(data, 10);
     const uint32_t stride = (width + 3) & ~3u;
-    if(palette_count != 256 || pixel_offset < 14 + 40 + 256 * 4 || static_cast<uint64_t>(pixel_offset) + static_cast<uint64_t>(stride) * expected_height > data.size())
+    if(palette_count != 256 || pixel_offset < 14 + 40 + 256 * 4 || (uint64_t)pixel_offset + (uint64_t)stride * expected_height > data.size())
         throw std::runtime_error("BMP does not contain a complete 256-color image");
     Image result;
     result.width = expected_width;
@@ -1182,12 +1182,11 @@ Image decode_bitmap(const std::vector<uint8_t> &data, uint16_t expected_width, u
         result.palette[index][1] = data[54 + index * 4 + 1];
         result.palette[index][2] = data[54 + index * 4];
     }
-    result.pixels.resize(static_cast<size_t>(expected_width) * expected_height);
+    result.pixels.resize((size_t)expected_width * expected_height);
     for(uint32_t row = 0; row < expected_height; ++row)
     {
         const uint32_t source_row = signed_height > 0 ? expected_height - 1 - row : row;
-        std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(pixel_offset + static_cast<size_t>(source_row) * stride), expected_width,
-            result.pixels.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(row) * expected_width));
+        std::copy_n(data.begin() + (std::ptrdiff_t)(pixel_offset + (size_t)source_row * stride), expected_width, result.pixels.begin() + (std::ptrdiff_t)((size_t)row * expected_width));
     }
     return result;
 }
@@ -1203,7 +1202,7 @@ std::vector<uint8_t> encode_wave(const PcmFormat &format, const std::vector<uint
     std::vector<uint8_t> result;
     result.reserve(28 + format.length_marker + pcm.size() + (pcm.size() & 1));
     result.insert(result.end(), { 'R', 'I', 'F', 'F' });
-    append_u32(result, static_cast<uint32_t>(riff_size));
+    append_u32(result, (uint32_t)riff_size);
     result.insert(result.end(), { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' });
     append_u32(result, format.length_marker);
     append_u16(result, format.format_tag);
@@ -1215,7 +1214,7 @@ std::vector<uint8_t> encode_wave(const PcmFormat &format, const std::vector<uint
     if(format.length_marker == 18)
         append_u16(result, 0);
     result.insert(result.end(), { 'd', 'a', 't', 'a' });
-    append_u32(result, static_cast<uint32_t>(pcm.size()));
+    append_u32(result, (uint32_t)pcm.size());
     result.insert(result.end(), pcm.begin(), pcm.end());
     if((pcm.size() & 1) != 0)
         result.push_back(0);
@@ -1244,7 +1243,7 @@ std::pair<PcmFormat, std::vector<uint8_t>> decode_wave(const std::vector<uint8_t
         throw std::runtime_error("unsupported WAV PCM format");
     static constexpr std::array<uint8_t, 4> data_signature{ 'd', 'a', 't', 'a' };
     const size_t data_header = 20 + wave_format_length;
-    if(data_header > data.size() || data.size() - data_header < 8 || !std::equal(data_signature.begin(), data_signature.end(), data.begin() + static_cast<std::ptrdiff_t>(data_header)))
+    if(data_header > data.size() || data.size() - data_header < 8 || !std::equal(data_signature.begin(), data_signature.end(), data.begin() + (std::ptrdiff_t)data_header))
         throw std::runtime_error("WAV component must contain one canonical data chunk");
     if(wave_format_length == 18 && read_u16(data, 36) != 0)
         throw std::runtime_error("extended PCM WAV format data is unsupported");
@@ -1255,7 +1254,7 @@ std::pair<PcmFormat, std::vector<uint8_t>> decode_wave(const std::vector<uint8_t
     const size_t pcm_end = pcm_begin + pcm_size;
     if(data.size() - pcm_end != (pcm_size & 1) || (data.size() != pcm_end && data.back() != 0) || pcm_size % format.block_alignment != 0)
         throw std::runtime_error("WAV PCM data is truncated or misaligned");
-    return { format, std::vector<uint8_t>(data.begin() + static_cast<std::ptrdiff_t>(pcm_begin), data.begin() + static_cast<std::ptrdiff_t>(pcm_end)) };
+    return { format, std::vector<uint8_t>(data.begin() + (std::ptrdiff_t)pcm_begin, data.begin() + (std::ptrdiff_t)pcm_end) };
 }
 
 
@@ -1265,10 +1264,9 @@ std::vector<uint8_t> encode_prefix(const Prefix &prefix)
     if(prefix.settings_kind)
     {
         const auto &settings = prefix.settings.settings;
-        const uint32_t settings_size =
-            static_cast<uint32_t>(settings[0]) | static_cast<uint32_t>(settings[1]) << 8 | static_cast<uint32_t>(settings[2]) << 16 | static_cast<uint32_t>(settings[3]) << 24;
-        const uint16_t settings_type = static_cast<uint16_t>(settings[4] | static_cast<uint16_t>(settings[5]) << 8);
-        const uint16_t settings_version = static_cast<uint16_t>(settings[6] | static_cast<uint16_t>(settings[7]) << 8);
+        const uint32_t settings_size = (uint32_t)settings[0] | (uint32_t)settings[1] << 8 | (uint32_t)settings[2] << 16 | (uint32_t)settings[3] << 24;
+        const uint16_t settings_type = (uint16_t)(settings[4] | (uint16_t)settings[5] << 8);
+        const uint16_t settings_version = (uint16_t)(settings[6] | (uint16_t)settings[7] << 8);
         if(settings_size != settings.size() || settings_type != 3 || settings_version != 10)
             throw std::runtime_error("settings prefix must retain its version-10 structural header");
         result.resize(2778);
@@ -1284,12 +1282,12 @@ std::vector<uint8_t> encode_prefix(const Prefix &prefix)
         position += 8;
         for(const PathRecord &path : prefix.settings.paths)
         {
-            store_u16(result, position, static_cast<uint16_t>(path.scroller_top));
+            store_u16(result, position, (uint16_t)path.scroller_top);
             store_fixed_segments(result.data() + position + 2, 80, path.path_segments);
             store_fixed_segments(result.data() + position + 82, 16, path.wildcard_segments);
             position += 98;
         }
-        std::copy(prefix.settings.settings.begin(), prefix.settings.settings.end(), result.begin() + static_cast<std::ptrdiff_t>(position));
+        std::copy(prefix.settings.settings.begin(), prefix.settings.settings.end(), result.begin() + (std::ptrdiff_t)position);
         position += prefix.settings.settings.size();
         store_u32(result, position, 126);
         store_u16(result, position + 4, 5);
@@ -1297,10 +1295,10 @@ std::vector<uint8_t> encode_prefix(const Prefix &prefix)
         position += 8;
         for(const auto &color : prefix.settings.menu_colors)
         {
-            std::copy(color.begin(), color.end(), result.begin() + static_cast<std::ptrdiff_t>(position));
+            std::copy(color.begin(), color.end(), result.begin() + (std::ptrdiff_t)position);
             position += 3;
         }
-        std::copy(prefix.settings.ink_strengths.begin(), prefix.settings.ink_strengths.end(), result.begin() + static_cast<std::ptrdiff_t>(position));
+        std::copy(prefix.settings.ink_strengths.begin(), prefix.settings.ink_strengths.end(), result.begin() + (std::ptrdiff_t)position);
     }
     else
     {
@@ -1310,16 +1308,16 @@ std::vector<uint8_t> encode_prefix(const Prefix &prefix)
         store_u32(result, 6, 66);
         store_u16(result, 10, 3);
         store_u16(result, 12, 0);
-        store_u16(result, 14, static_cast<uint16_t>(prefix.cel.center_x));
-        store_u16(result, 16, static_cast<uint16_t>(prefix.cel.center_y));
-        store_u16(result, 18, static_cast<uint16_t>(prefix.cel.stretch_x));
-        store_u16(result, 20, static_cast<uint16_t>(prefix.cel.stretch_y));
-        store_u16(result, 22, static_cast<uint16_t>(prefix.cel.rotation_x));
-        store_u16(result, 24, static_cast<uint16_t>(prefix.cel.rotation_y));
-        store_u16(result, 26, static_cast<uint16_t>(prefix.cel.rotation_z));
-        store_u16(result, 28, static_cast<uint16_t>(prefix.cel.current_frame));
-        store_u32(result, 30, static_cast<uint32_t>(prefix.cel.next_frame_offset));
-        store_u16(result, 34, static_cast<uint16_t>(prefix.cel.transparent_color));
+        store_u16(result, 14, (uint16_t)prefix.cel.center_x);
+        store_u16(result, 16, (uint16_t)prefix.cel.center_y);
+        store_u16(result, 18, (uint16_t)prefix.cel.stretch_x);
+        store_u16(result, 20, (uint16_t)prefix.cel.stretch_y);
+        store_u16(result, 22, (uint16_t)prefix.cel.rotation_x);
+        store_u16(result, 24, (uint16_t)prefix.cel.rotation_y);
+        store_u16(result, 26, (uint16_t)prefix.cel.rotation_z);
+        store_u16(result, 28, (uint16_t)prefix.cel.current_frame);
+        store_u32(result, 30, (uint32_t)prefix.cel.next_frame_offset);
+        store_u16(result, 34, (uint16_t)prefix.cel.transparent_color);
     }
     return result;
 }
@@ -1367,7 +1365,7 @@ void finish_even_chunk(std::vector<uint8_t> &chunk)
         chunk.push_back(0);
     if(chunk.size() > std::numeric_limits<uint32_t>::max())
         throw std::runtime_error("FLC chunk is too large");
-    store_u32(chunk, 0, static_cast<uint32_t>(chunk.size()));
+    store_u32(chunk, 0, (uint32_t)chunk.size());
 }
 
 
@@ -1383,7 +1381,7 @@ void encode_brun_line(const uint8_t *source, uint32_t count, std::vector<uint8_t
         while(literal_count != 0)
         {
             const uint32_t block = std::min<uint32_t>(literal_count, 127);
-            output.push_back(static_cast<uint8_t>(-static_cast<int32_t>(block)));
+            output.push_back((uint8_t)(-(int32_t)block));
             output.insert(output.end(), literal_start, literal_start + block);
             literal_start += block;
             literal_count -= block;
@@ -1406,7 +1404,7 @@ void encode_brun_line(const uint8_t *source, uint32_t count, std::vector<uint8_t
         if(run >= 3)
         {
             save_literals();
-            output.push_back(static_cast<uint8_t>(run));
+            output.push_back((uint8_t)run);
             output.push_back(*source);
             ++operation_count;
             source += run;
@@ -1420,7 +1418,7 @@ void encode_brun_line(const uint8_t *source, uint32_t count, std::vector<uint8_t
             --count;
         }
     }
-    output[operation_position] = static_cast<uint8_t>(operation_count);
+    output[operation_position] = (uint8_t)operation_count;
 }
 
 
@@ -1432,7 +1430,7 @@ std::vector<uint8_t> encode_byte_run(const Image &image, bool *overflow = nullpt
     append_chunk_header(result, kByteRunChunk);
     for(uint32_t row = 0; row < image.height; ++row)
     {
-        encode_brun_line(image.pixels.data() + static_cast<size_t>(row) * image.width, image.width, result);
+        encode_brun_line(image.pixels.data() + (size_t)row * image.width, image.width, result);
         if(result.size() - 6 >= image.pixels.size())
         {
             if(overflow != nullptr)
@@ -1485,8 +1483,8 @@ std::vector<uint8_t> encode_palette(const Image *previous, const Image &current)
                 ++difference;
             if(skip > 255 || difference == 0 || difference > 256)
                 throw std::runtime_error("palette delta cannot be represented");
-            result.push_back(static_cast<uint8_t>(skip));
-            result.push_back(static_cast<uint8_t>(difference));
+            result.push_back((uint8_t)skip);
+            result.push_back((uint8_t)difference);
             for(uint32_t index = 0; index < difference; ++index)
                 result.insert(result.end(), current.palette[color + index].begin(), current.palette[color + index].end());
             color += difference;
@@ -1503,7 +1501,7 @@ std::vector<uint8_t> encode_palette(const Image *previous, const Image &current)
 
 uint16_t line_word(const uint8_t *line, size_t index)
 {
-    return static_cast<uint16_t>(line[index * 2] | static_cast<uint16_t>(line[index * 2 + 1]) << 8);
+    return (uint16_t)(line[index * 2] | (uint16_t)line[index * 2 + 1] << 8);
 }
 
 
@@ -1522,20 +1520,20 @@ struct Ss2LineEncoder
     {
         if(count <= 127)
         {
-            output.push_back(static_cast<uint8_t>(skips << 1));
-            output.push_back(static_cast<uint8_t>(count));
+            output.push_back((uint8_t)(skips << 1));
+            output.push_back((uint8_t)count);
             for(int index = 0; index < count; ++index)
-                append_word(output, current[static_cast<size_t>(data + index)]);
+                append_word(output, current[(size_t)(data + index)]);
             ++operation_count;
             return;
         }
         while(count > 0)
         {
             const int block = std::min(count, 127);
-            output.push_back(static_cast<uint8_t>(skips << 1));
-            output.push_back(static_cast<uint8_t>(block));
+            output.push_back((uint8_t)(skips << 1));
+            output.push_back((uint8_t)block);
             for(int index = 0; index < block; ++index)
-                append_word(output, current[static_cast<size_t>(data + index)]);
+                append_word(output, current[(size_t)(data + index)]);
             ++operation_count;
             data += block;
             count -= block;
@@ -1548,8 +1546,8 @@ struct Ss2LineEncoder
     {
         if(count <= 127)
         {
-            output.push_back(static_cast<uint8_t>(skips << 1));
-            output.push_back(static_cast<uint8_t>(-count));
+            output.push_back((uint8_t)(skips << 1));
+            output.push_back((uint8_t)-count);
             append_word(output, value);
             ++operation_count;
             return;
@@ -1557,8 +1555,8 @@ struct Ss2LineEncoder
         while(count > 0)
         {
             const int block = std::min(count, 127);
-            output.push_back(static_cast<uint8_t>(skips << 1));
-            output.push_back(static_cast<uint8_t>(-block));
+            output.push_back((uint8_t)(skips << 1));
+            output.push_back((uint8_t)-block);
             append_word(output, value);
             ++operation_count;
             count -= block;
@@ -1572,7 +1570,7 @@ uint16_t encode_ss2_line(const std::vector<uint16_t> &previous, const std::vecto
     const size_t count_position = output.size();
     append_u16(output, 0);
     Ss2LineEncoder encoder{ output, current };
-    const int end = static_cast<int>(current.size());
+    const int end = (int)current.size();
     int current_position = 0;
     int previous_position = 0;
     while(skipped > 127)
@@ -1596,8 +1594,8 @@ skipping:
     if(current_position >= end)
         goto finish;
     ++previous_position;
-    value = current[static_cast<size_t>(current_position)];
-    if(previous[static_cast<size_t>(previous_position)] == value)
+    value = current[(size_t)current_position];
+    if(previous[(size_t)previous_position] == value)
     {
         ++skip_count;
         goto skipping;
@@ -1623,8 +1621,8 @@ difference_one:
     skip_count = 0;
     last_value = value;
     ++previous_position;
-    value = current[static_cast<size_t>(current_position)];
-    if(previous[static_cast<size_t>(previous_position)] == value)
+    value = current[(size_t)current_position];
+    if(previous[(size_t)previous_position] == value)
         skip_count = 1;
     if(value == last_value)
         goto run_two;
@@ -1639,8 +1637,8 @@ copy_two:
     }
     last_value = value;
     ++previous_position;
-    value = current[static_cast<size_t>(current_position)];
-    if(previous[static_cast<size_t>(previous_position)] == value)
+    value = current[(size_t)current_position];
+    if(previous[(size_t)previous_position] == value)
     {
         ++skip_count;
         if(skip_count >= 2)
@@ -1666,8 +1664,8 @@ copying:
     last_value = value;
     ++copy_count;
     ++previous_position;
-    value = current[static_cast<size_t>(current_position)];
-    if(previous[static_cast<size_t>(previous_position)] == value)
+    value = current[(size_t)current_position];
+    if(previous[(size_t)previous_position] == value)
     {
         ++skip_count;
         if(skip_count >= 2)
@@ -1705,8 +1703,8 @@ run_two:
     }
     last_value = value;
     ++previous_position;
-    value = current[static_cast<size_t>(current_position)];
-    if(previous[static_cast<size_t>(previous_position)] == value)
+    value = current[(size_t)current_position];
+    if(previous[(size_t)previous_position] == value)
         ++skip_count;
     else
         skip_count = 0;
@@ -1737,21 +1735,21 @@ running:
         goto finish;
     }
     last_value = value;
-    value = current[static_cast<size_t>(current_position)];
+    value = current[(size_t)current_position];
     ++previous_position;
     if(value == last_value)
         ++run_count;
     else
     {
         encoder.save_run(initial_skips, last_value, run_count - skip_count);
-        if(previous[static_cast<size_t>(previous_position)] == value)
+        if(previous[(size_t)previous_position] == value)
         {
             ++skip_count;
             goto skipping;
         }
         goto difference_one;
     }
-    if(previous[static_cast<size_t>(previous_position)] == value)
+    if(previous[(size_t)previous_position] == value)
     {
         ++skip_count;
         if(skip_count >= 3)
@@ -1785,7 +1783,7 @@ std::vector<uint8_t> encode_delta(const Image &previous, const Image &current, b
     const uint32_t word_count = current.width / 2;
     for(uint32_t row = 0; row < current.height; ++row)
     {
-        const size_t pixel_count = static_cast<size_t>(current.width) * current.height;
+        const size_t pixel_count = (size_t)current.width * current.height;
         const size_t compression_budget = pixel_count - pixel_count / 16;
         if(result.size() - 6 > compression_budget)
         {
@@ -1796,8 +1794,8 @@ std::vector<uint8_t> encode_delta(const Image &previous, const Image &current, b
             }
             throw std::runtime_error("SS2 output exceeds the original writer's compression budget");
         }
-        const uint8_t *old_line = previous.pixels.data() + static_cast<size_t>(row) * current.width;
-        const uint8_t *new_line = current.pixels.data() + static_cast<size_t>(row) * current.width;
+        const uint8_t *old_line = previous.pixels.data() + (size_t)row * current.width;
+        const uint8_t *new_line = current.pixels.data() + (size_t)row * current.width;
         uint32_t first_difference = 0;
         while(first_difference < word_count && line_word(old_line, first_difference) == line_word(new_line, first_difference))
             ++first_difference;
@@ -1811,11 +1809,11 @@ std::vector<uint8_t> encode_delta(const Image &previous, const Image &current, b
         {
             if(line_skip > 16384)
                 throw std::runtime_error("SS2 line skip is too large");
-            append_word(result, static_cast<uint16_t>(-static_cast<int32_t>(line_skip)));
+            append_word(result, (uint16_t)(-(int32_t)line_skip));
             line_skip = 0;
         }
         if(last_changed)
-            append_word(result, static_cast<uint16_t>(0x8000 | new_line[current.width - 1]));
+            append_word(result, (uint16_t)(0x8000 | new_line[current.width - 1]));
         std::vector<uint16_t> old_words(word_count);
         std::vector<uint16_t> new_words(word_count);
         for(uint32_t index = 0; index < word_count; ++index)
@@ -1837,7 +1835,7 @@ std::vector<uint8_t> encode_delta(const Image &previous, const Image &current, b
         }
         else if(word_count != 0)
         {
-            operations = encode_ss2_line(old_words, new_words, static_cast<int>(first_difference), result);
+            operations = encode_ss2_line(old_words, new_words, (int)first_difference, result);
         }
         if(operations == 0 && !last_changed)
             throw std::runtime_error("internal SS2 empty-line error");
@@ -1860,25 +1858,25 @@ std::vector<uint8_t> encode_copy(const Image &image)
     result.insert(result.end(), image.pixels.begin(), image.pixels.end());
     if((result.size() & 1) != 0)
         result.push_back(0);
-    store_u32(result, 0, static_cast<uint32_t>(image.pixels.size() + 4));
+    store_u32(result, 0, (uint32_t)(image.pixels.size() + 4));
     return result;
 }
 
 
 std::pair<uint16_t, uint16_t> postage_dimensions(uint16_t width, uint16_t height)
 {
-    uint32_t stamp_width = static_cast<uint32_t>(width) * 63 / height;
+    uint32_t stamp_width = (uint32_t)width * 63 / height;
     uint32_t stamp_height = 0;
     if(stamp_width > 100)
     {
         stamp_width = 100;
-        stamp_height = static_cast<uint32_t>(height) * 100 / width;
+        stamp_height = (uint32_t)height * 100 / width;
     }
     else
     {
         stamp_height = 63;
     }
-    return { static_cast<uint16_t>(std::max<uint32_t>(1, stamp_width)), static_cast<uint16_t>(std::max<uint32_t>(1, stamp_height)) };
+    return { (uint16_t)std::max<uint32_t>(1, stamp_width), (uint16_t)std::max<uint32_t>(1, stamp_height) };
 }
 
 
@@ -1889,15 +1887,15 @@ std::vector<uint8_t> encode_postage(const Image &image)
     for(size_t index = 0; index < translation.size(); ++index)
     {
         const auto &color = image.palette[index];
-        translation[index] = static_cast<uint8_t>((6 * color[0] / 256) * 36 + (6 * color[1] / 256) * 6 + 6 * color[2] / 256);
+        translation[index] = (uint8_t)((6 * color[0] / 256) * 36 + (6 * color[1] / 256) * 6 + 6 * color[2] / 256);
     }
     std::vector<uint8_t> result(18);
     store_u16(result, 4, kPostageStampChunk);
     store_u16(result, 6, stamp_height);
     store_u16(result, 8, stamp_width);
     store_u16(result, 10, 1);
-    const uint32_t source_square = static_cast<uint32_t>(image.width) * image.height;
-    if(static_cast<uint32_t>(stamp_width) * stamp_height > source_square - source_square / 3)
+    const uint32_t source_square = (uint32_t)image.width * image.height;
+    if((uint32_t)stamp_width * stamp_height > source_square - source_square / 3)
     {
         store_u16(result, 16, kPostageStampChunk);
         result.insert(result.end(), translation.begin(), translation.end());
@@ -1910,7 +1908,7 @@ std::vector<uint8_t> encode_postage(const Image &image)
         int error = stamp_width - (image.width >> 1);
         for(uint32_t x = 0; x < stamp_width; ++x)
         {
-            x_table[x] = static_cast<uint16_t>(source_x);
+            x_table[x] = (uint16_t)source_x;
             error -= image.width;
             while(error <= 0)
             {
@@ -1924,7 +1922,7 @@ std::vector<uint8_t> encode_postage(const Image &image)
         for(uint32_t y = 0; y < stamp_height; ++y)
         {
             for(uint32_t x = 0; x < stamp_width; ++x)
-                line[x] = translation[image.pixels[static_cast<size_t>(source_y) * image.width + x_table[x]]];
+                line[x] = translation[image.pixels[(size_t)source_y * image.width + x_table[x]]];
             encode_brun_line(line.data(), stamp_width, result);
             error -= image.height;
             while(error <= 0)
@@ -1942,7 +1940,7 @@ std::vector<uint8_t> encode_postage(const Image &image)
             for(uint32_t y = 0; y < stamp_height; ++y)
             {
                 for(uint32_t x = 0; x < stamp_width; ++x)
-                    result.push_back(translation[image.pixels[static_cast<size_t>(source_y) * image.width + x_table[x]]]);
+                    result.push_back(translation[image.pixels[(size_t)source_y * image.width + x_table[x]]]);
                 error -= image.height;
                 while(error <= 0)
                 {
@@ -1954,8 +1952,8 @@ std::vector<uint8_t> encode_postage(const Image &image)
     }
     if((result.size() & 1) != 0)
         result.push_back(0);
-    store_u32(result, 0, static_cast<uint32_t>(result.size()));
-    store_u32(result, 12, static_cast<uint32_t>(result.size() - 12));
+    store_u32(result, 0, (uint32_t)result.size());
+    store_u32(result, 12, (uint32_t)(result.size() - 12));
     return result;
 }
 
@@ -1972,7 +1970,7 @@ std::vector<uint8_t> audio_format_chunk(const PcmFormat &format)
     append_u32(result, format.average_bytes_per_second);
     append_u16(result, format.block_alignment);
     append_u16(result, format.bits_per_sample);
-    store_u32(result, 0, static_cast<uint32_t>(result.size()));
+    store_u32(result, 0, (uint32_t)result.size());
     return result;
 }
 
@@ -1983,8 +1981,8 @@ std::vector<uint8_t> audio_data_chunk(uint16_t type, const std::vector<uint8_t> 
         throw std::runtime_error("audio block schedule exceeds the WAV data");
     std::vector<uint8_t> result;
     append_chunk_header(result, type);
-    result.insert(result.end(), audio.begin() + static_cast<std::ptrdiff_t>(offset), audio.begin() + static_cast<std::ptrdiff_t>(offset + size));
-    store_u32(result, 0, static_cast<uint32_t>(result.size()));
+    result.insert(result.end(), audio.begin() + (std::ptrdiff_t)offset, audio.begin() + (std::ptrdiff_t)(offset + size));
+    store_u32(result, 0, (uint32_t)result.size());
     return result;
 }
 
@@ -2028,11 +2026,11 @@ std::array<uint8_t, 256> canonical_palette_indices(const Image &image)
     std::array<uint8_t, 256> indices{};
     for(size_t index = 0; index < indices.size(); ++index)
     {
-        indices[index] = static_cast<uint8_t>(index);
+        indices[index] = (uint8_t)index;
         for(size_t earlier = 0; earlier < index; ++earlier)
             if(image.palette[index] == image.palette[earlier])
             {
-                indices[index] = static_cast<uint8_t>(earlier);
+                indices[index] = (uint8_t)earlier;
                 break;
             }
     }
@@ -2082,7 +2080,7 @@ void restore_authoring_palette_indices(Animation &animation, const std::vector<u
         std::array<uint8_t, 256> restored{};
         for(size_t index = 0; index < restored.size(); ++index)
         {
-            restored[index] = static_cast<uint8_t>(index);
+            restored[index] = (uint8_t)index;
             if(canonical[index] != index)
                 continue;
             uint64_t best = 0;
@@ -2090,7 +2088,7 @@ void restore_authoring_palette_indices(Animation &animation, const std::vector<u
                 if(canonical[alias] == index && frequency[alias] > best)
                 {
                     best = frequency[alias];
-                    restored[index] = static_cast<uint8_t>(alias);
+                    restored[index] = (uint8_t)alias;
                 }
         }
         for(uint8_t &pixel : frame.image.pixels)
@@ -2111,7 +2109,7 @@ void restore_authoring_palette_indices(Animation &animation, const std::vector<u
                     auto encoded = encode_delta(previous, animation.frames[frame_index].image, &overflow);
                     if(plan.alignment_padding && !encoded.empty())
                         encoded.back() = *plan.alignment_padding;
-                    return encoded.size() == chunk_size && std::equal(encoded.begin(), encoded.end(), source.begin() + static_cast<std::ptrdiff_t>(chunk_offset));
+                    return encoded.size() == chunk_size && std::equal(encoded.begin(), encoded.end(), source.begin() + (std::ptrdiff_t)chunk_offset);
                 };
                 if(!matches_source(animation.frames[frame_index - 1].image))
                 {
@@ -2137,7 +2135,7 @@ void restore_authoring_palette_indices(Animation &animation, const std::vector<u
                             for(size_t alias = 0; alias < candidate.palette.size(); ++alias)
                                 if(alias != value && candidate.palette[alias] == candidate.palette[value])
                                 {
-                                    candidate.pixels[pixel] = static_cast<uint8_t>(alias);
+                                    candidate.pixels[pixel] = (uint8_t)alias;
                                     break;
                                 }
                         }
@@ -2186,7 +2184,7 @@ std::vector<uint32_t> encoded_frame_numbers(const Animation &animation)
     std::vector<uint32_t> result;
     for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
         if(std::any_of(animation.frames[frame_index].chunks.begin(), animation.frames[frame_index].chunks.end(), [](const ChunkPlan &chunk) { return is_encoded_image_chunk(chunk.kind); }))
-            result.push_back(static_cast<uint32_t>(frame_index + 1));
+            result.push_back((uint32_t)(frame_index + 1));
     return result;
 }
 
@@ -2249,7 +2247,7 @@ void copy_bitmap_component_images(Animation &destination, const Animation &sourc
 
 uint32_t default_audio_block_size(const PcmFormat &format)
 {
-    uint64_t block_size = static_cast<uint64_t>(format.channels) * (format.bits_per_sample / 8) * 32000;
+    uint64_t block_size = (uint64_t)format.channels * (format.bits_per_sample / 8) * 32000;
     if(format.samples_per_second >= 11000)
     {
         block_size *= format.samples_per_second / 11000;
@@ -2263,7 +2261,7 @@ uint32_t default_audio_block_size(const PcmFormat &format)
     }
     if(block_size == 0 || block_size > std::numeric_limits<uint32_t>::max())
         throw std::runtime_error("derived audio block size is outside the FLC format range");
-    return static_cast<uint32_t>(block_size);
+    return (uint32_t)block_size;
 }
 
 
@@ -2286,14 +2284,14 @@ void derive_audio_chunks(Animation &animation, uint32_t block_size)
 
     animation.frames.front().chunks.push_back({ ChunkKind::AudioFormat, 0, std::nullopt });
     size_t audio_offset = 0;
-    const size_t initial_size = std::min<size_t>(static_cast<uint64_t>(block_size) * 2, animation.audio.size());
+    const size_t initial_size = std::min<size_t>((uint64_t)block_size * 2, animation.audio.size());
     if(initial_size > std::numeric_limits<uint32_t>::max() - 6)
         throw std::runtime_error("initial audio block exceeds the FLC chunk-size limit");
-    animation.frames[1].chunks.push_back({ ChunkKind::InitialAudio, static_cast<uint32_t>(initial_size), std::nullopt });
+    animation.frames[1].chunks.push_back({ ChunkKind::InitialAudio, (uint32_t)initial_size, std::nullopt });
     audio_offset += initial_size;
 
-    const double command_time = static_cast<double>(animation.header.speed) * 0.001;
-    const double block_time = static_cast<double>(block_size) / format.block_alignment / format.samples_per_second;
+    const double command_time = (double)animation.header.speed * 0.001;
+    const double block_time = (double)block_size / format.block_alignment / format.samples_per_second;
     double current_time = 0.0;
     double phase = block_time + 6.0 * command_time;
     for(size_t frame_number = 1; frame_number < animation.header.frame_count; ++frame_number)
@@ -2303,7 +2301,7 @@ void derive_audio_chunks(Animation &animation, uint32_t block_size)
             if(audio_offset < animation.audio.size())
             {
                 const size_t size = std::min<size_t>(block_size, animation.audio.size() - audio_offset);
-                animation.frames[frame_number - 1].chunks.push_back({ ChunkKind::Audio, static_cast<uint32_t>(size), std::nullopt });
+                animation.frames[frame_number - 1].chunks.push_back({ ChunkKind::Audio, (uint32_t)size, std::nullopt });
                 audio_offset += size;
             }
             phase += block_time - command_time;
@@ -2379,7 +2377,7 @@ void derive_standard_visual_chunks(Animation &animation)
     Image previous;
     previous.width = animation.header.width;
     previous.height = animation.header.height;
-    previous.pixels.resize(static_cast<size_t>(previous.width) * previous.height);
+    previous.pixels.resize((size_t)previous.width * previous.height);
     for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
     {
         Frame &frame = animation.frames[frame_index];
@@ -2430,11 +2428,11 @@ std::array<uint16_t, 8> custom_compression_area(const Image &image, const std::v
         position += 2;
         if(control < 0)
         {
-            if((static_cast<uint16_t>(control) & 0x4000) != 0)
-                y += static_cast<uint32_t>(-static_cast<int32_t>(control));
+            if(((uint16_t)control & 0x4000) != 0)
+                y += (uint32_t)(-(int32_t)control);
             else
             {
-                left = std::min(left, static_cast<uint32_t>(image.width - 1));
+                left = std::min(left, (uint32_t)(image.width - 1));
                 right = image.width;
                 top = std::min(top, y);
                 bottom = y + 1;
@@ -2445,8 +2443,8 @@ std::array<uint16_t, 8> custom_compression_area(const Image &image, const std::v
         for(int packet = 0; packet < control; ++packet)
         {
             x += standard[position++];
-            const int count = static_cast<int8_t>(standard[position++]);
-            const uint32_t bytes = static_cast<uint32_t>(std::abs(count) * 2);
+            const int count = (int8_t)standard[position++];
+            const uint32_t bytes = (uint32_t)(std::abs(count) * 2);
             if(bytes != 0)
             {
                 left = std::min(left, x);
@@ -2462,10 +2460,10 @@ std::array<uint16_t, 8> custom_compression_area(const Image &image, const std::v
     }
     if(right > left && bottom > top)
     {
-        area[0] = static_cast<uint16_t>(right - left);
-        area[1] = static_cast<uint16_t>(bottom - top);
-        area[2] = static_cast<uint16_t>(left);
-        area[3] = static_cast<uint16_t>(top);
+        area[0] = (uint16_t)(right - left);
+        area[1] = (uint16_t)(bottom - top);
+        area[2] = (uint16_t)left;
+        area[3] = (uint16_t)top;
     }
     return area;
 }
@@ -2480,13 +2478,13 @@ std::vector<uint8_t> encode_custom(const Image &previous, const Frame &frame, bo
     const auto palette = canonical_palette_indices(frame.image);
     const auto old_palette = canonical_palette_indices(previous);
     std::vector<uint8_t> pixels, old_pixels;
-    pixels.reserve(static_cast<size_t>(width) * height);
+    pixels.reserve((size_t)width * height);
     if(counted)
-        old_pixels.reserve(static_cast<size_t>(width) * height);
+        old_pixels.reserve((size_t)width * height);
     for(uint32_t y = 0; y < height; ++y)
         for(uint32_t x = 0; x < width; ++x)
         {
-            const size_t index = static_cast<size_t>(top + y) * frame.image.width + left + x;
+            const size_t index = (size_t)(top + y) * frame.image.width + left + x;
             pixels.push_back(palette[frame.image.pixels[index]]);
             if(counted)
                 old_pixels.push_back(old_palette[previous.pixels[index]]);
@@ -2501,7 +2499,7 @@ std::vector<uint8_t> encode_custom(const Image &previous, const Frame &frame, bo
     append_u16(result, 0);
     append_u16(result, counted ? 1 : 0);
     result.insert(result.end(), lines.begin(), lines.end());
-    store_u32(result, 0, static_cast<uint32_t>(result.size()));
+    store_u32(result, 0, (uint32_t)result.size());
     return result;
 }
 
@@ -2511,7 +2509,7 @@ void derive_custom_visual_chunks(Animation &animation)
     Image previous;
     previous.width = animation.header.width;
     previous.height = animation.header.height;
-    previous.pixels.resize(static_cast<size_t>(previous.width) * previous.height);
+    previous.pixels.resize((size_t)previous.width * previous.height);
     std::vector<bool> area_used(animation.encoding.custom_areas.size()), video_used(animation.encoding.video_overrides.size());
     for(size_t index = 0; index < animation.frames.size(); ++index)
     {
@@ -2536,24 +2534,24 @@ void derive_custom_visual_chunks(Animation &animation)
                     for(uint32_t y = 0; y < frame.image.height; ++y)
                         for(uint32_t x = 0; x < frame.image.width; ++x)
                         {
-                            const size_t pixel = static_cast<size_t>(y) * frame.image.width + x;
+                            const size_t pixel = (size_t)y * frame.image.width + x;
                             if(frame.image.palette[frame.image.pixels[pixel]] != previous.palette[previous.pixels[pixel]])
                             {
                                 left = std::min(left, x & ~1u);
-                                right = std::max(right, std::min(static_cast<uint32_t>(frame.image.width), (x + 2) & ~1u));
+                                right = std::max(right, std::min((uint32_t)frame.image.width, (x + 2) & ~1u));
                                 top = std::min(top, y);
                                 bottom = std::max(bottom, y + 1);
                             }
                         }
-                    frame.custom_area[0] = static_cast<uint16_t>(right - left);
-                    frame.custom_area[1] = static_cast<uint16_t>(bottom - top);
-                    frame.custom_area[2] = static_cast<uint16_t>(left);
-                    frame.custom_area[3] = static_cast<uint16_t>(top);
+                    frame.custom_area[0] = (uint16_t)(right - left);
+                    frame.custom_area[1] = (uint16_t)(bottom - top);
+                    frame.custom_area[2] = (uint16_t)left;
+                    frame.custom_area[3] = (uint16_t)top;
                 }
             }
             if(frame.custom_area[0] <= 1024)
             {
-                const bool counted = index != 0 && standard.size() * 3 <= static_cast<size_t>(frame.custom_area[0]) * frame.custom_area[1] * 2;
+                const bool counted = index != 0 && standard.size() * 3 <= (size_t)frame.custom_area[0] * frame.custom_area[1] * 2;
                 const auto compressed = encode_custom(previous, frame, counted);
                 if(compressed.size() < standard.size())
                     chunk.kind = counted ? ChunkKind::CountedCustom : ChunkKind::Custom;
@@ -2653,18 +2651,17 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
     std::vector<uint8_t> result(kHeaderSize);
     std::vector<uint8_t> prefix = encode_prefix(animation.prefix);
     result.insert(result.end(), prefix.begin(), prefix.end());
-    const uint32_t first_frame_offset = static_cast<uint32_t>(result.size());
+    const uint32_t first_frame_offset = (uint32_t)result.size();
     uint32_t second_frame_offset = 0;
     Image previous;
     previous.width = animation.header.width;
     previous.height = animation.header.height;
-    previous.pixels.resize(static_cast<size_t>(previous.width) * previous.height);
+    previous.pixels.resize((size_t)previous.width * previous.height);
     size_t audio_offset = 0;
     for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
     {
         const Frame &frame = animation.frames[frame_index];
-        if(frame.image.width != animation.header.width || frame.image.height != animation.header.height
-            || frame.image.pixels.size() != static_cast<size_t>(animation.header.width) * animation.header.height)
+        if(frame.image.width != animation.header.width || frame.image.height != animation.header.height || frame.image.pixels.size() != (size_t)animation.header.width * animation.header.height)
             throw std::runtime_error("frame BMP dimensions do not match the header");
         std::vector<uint8_t> encoded_frame(16);
         uint16_t chunk_count = 0;
@@ -2766,34 +2763,34 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
         if(frame_index != 0 && std::none_of(frame.chunks.begin(), frame.chunks.end(), [](const ChunkPlan &chunk) { return chunk.kind == ChunkKind::Palette; })
             && !images_equal_palette(previous, frame.image))
             throw std::runtime_error("frame BMP palette changes without a palette chunk");
-        store_u32(encoded_frame, 0, static_cast<uint32_t>(encoded_frame.size()));
+        store_u32(encoded_frame, 0, (uint32_t)encoded_frame.size());
         store_u16(encoded_frame, 4, kFrameSignature);
         store_u16(encoded_frame, 6, chunk_count);
         result.insert(result.end(), encoded_frame.begin(), encoded_frame.end());
         if(frame_index == 0)
-            second_frame_offset = static_cast<uint32_t>(result.size());
+            second_frame_offset = (uint32_t)result.size();
         previous = frame.image;
     }
     if(audio_offset != animation.audio.size())
         throw std::runtime_error("audio block schedule does not consume the complete WAV data");
     if(result.size() > std::numeric_limits<uint32_t>::max())
         throw std::runtime_error("animation exceeds its 32-bit format limit");
-    const int64_t declared_size = static_cast<int64_t>(result.size()) - animation.header.declared_size_adjustment;
+    const int64_t declared_size = (int64_t)result.size() - animation.header.declared_size_adjustment;
     if(declared_size < 0 || declared_size > std::numeric_limits<uint32_t>::max())
         throw std::runtime_error("declared file-size adjustment overflows");
-    store_u32(result, 0, static_cast<uint32_t>(declared_size));
+    store_u32(result, 0, (uint32_t)declared_size);
     store_u16(result, 4, kFlicSignature);
-    store_u16(result, 6, static_cast<uint16_t>(animation.frames.size() - 1));
+    store_u16(result, 6, (uint16_t)(animation.frames.size() - 1));
     store_u16(result, 8, animation.header.width);
     store_u16(result, 10, animation.header.height);
     store_u16(result, 12, animation.header.bits_per_pixel);
-    store_u16(result, 14, static_cast<uint16_t>(animation.header.flags));
+    store_u16(result, 14, (uint16_t)animation.header.flags);
     store_u32(result, 16, animation.header.speed);
     store_u16(result, 20, animation.header.unused);
-    store_u32(result, 22, static_cast<uint32_t>(animation.header.create_time));
-    store_u32(result, 26, static_cast<uint32_t>(animation.header.create_user));
-    store_u32(result, 30, static_cast<uint32_t>(animation.header.update_time));
-    store_u32(result, 34, static_cast<uint32_t>(animation.header.update_user));
+    store_u32(result, 22, (uint32_t)animation.header.create_time);
+    store_u32(result, 26, (uint32_t)animation.header.create_user);
+    store_u32(result, 30, (uint32_t)animation.header.update_time);
+    store_u32(result, 34, (uint32_t)animation.header.update_user);
     store_u16(result, 38, animation.header.aspect_x);
     store_u16(result, 40, animation.header.aspect_y);
     store_u32(result, 80, first_frame_offset);
@@ -2852,13 +2849,13 @@ int64_t field_value(const std::array<uint8_t, 866> &data, const FieldSpec &field
     const size_t offset = field.offset + field_width(field.type) * index;
     uint32_t value = data[offset];
     if(field_width(field.type) >= 2)
-        value |= static_cast<uint32_t>(data[offset + 1]) << 8;
+        value |= (uint32_t)data[offset + 1] << 8;
     if(field_width(field.type) == 4)
-        value |= static_cast<uint32_t>(data[offset + 2]) << 16 | static_cast<uint32_t>(data[offset + 3]) << 24;
+        value |= (uint32_t)data[offset + 2] << 16 | (uint32_t)data[offset + 3] << 24;
     if(field.type == FieldType::I16)
-        return static_cast<int16_t>(value);
+        return (int16_t)value;
     if(field.type == FieldType::I32)
-        return static_cast<int32_t>(value);
+        return (int32_t)value;
     return value;
 }
 
@@ -2874,15 +2871,15 @@ void store_field_value(std::array<uint8_t, 866> &data, const FieldSpec &field, s
                                                                             : (field.type == FieldType::I32 ? std::numeric_limits<int32_t>::max() : std::numeric_limits<uint32_t>::max())));
     if(value < minimum || value > maximum)
         throw std::runtime_error("settings value is outside its " + std::string(field_type_name(field.type)) + " range: " + field.name);
-    const uint32_t bits = static_cast<uint32_t>(value);
+    const uint32_t bits = (uint32_t)value;
     const size_t offset = field.offset + field_width(field.type) * index;
-    data[offset] = static_cast<uint8_t>(bits);
+    data[offset] = (uint8_t)bits;
     if(field_width(field.type) >= 2)
-        data[offset + 1] = static_cast<uint8_t>(bits >> 8);
+        data[offset + 1] = (uint8_t)(bits >> 8);
     if(field_width(field.type) == 4)
     {
-        data[offset + 2] = static_cast<uint8_t>(bits >> 16);
-        data[offset + 3] = static_cast<uint8_t>(bits >> 24);
+        data[offset + 2] = (uint8_t)(bits >> 16);
+        data[offset + 3] = (uint8_t)(bits >> 24);
     }
 }
 
@@ -2920,7 +2917,7 @@ EncodingMetadata analyze_encoding(const Animation &animation)
         Image previous;
         previous.width = animation.header.width;
         previous.height = animation.header.height;
-        previous.pixels.resize(static_cast<size_t>(previous.width) * previous.height);
+        previous.pixels.resize((size_t)previous.width * previous.height);
         for(size_t index = 0; index < animation.frames.size(); ++index)
         {
             const Frame &frame = animation.frames[index];
@@ -2935,7 +2932,7 @@ EncodingMetadata analyze_encoding(const Animation &animation)
                 if(!std::equal(area.begin(), area.begin() + 4, frame.custom_area.begin()))
                 {
                     CustomAreaOverride override;
-                    override.frame_number = static_cast<uint16_t>(index + 1);
+                    override.frame_number = (uint16_t)(index + 1);
                     std::copy_n(frame.custom_area.begin(), 4, override.area.begin());
                     result.custom_areas.push_back(override);
                 }
@@ -2948,7 +2945,7 @@ EncodingMetadata analyze_encoding(const Animation &animation)
     for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
     {
         const Frame &frame = animation.frames[frame_index];
-        const uint16_t frame_number = static_cast<uint16_t>(frame_index + 1);
+        const uint16_t frame_number = (uint16_t)(frame_index + 1);
         bool exceptional = false;
         for(const ChunkPlan &chunk : frame.chunks)
         {
@@ -3041,11 +3038,11 @@ std::string encode_manifest(const Animation &animation)
         for(size_t index = 0; index < animation.prefix.settings.menu_colors.size(); ++index)
         {
             const auto &color = animation.prefix.settings.menu_colors[index];
-            output << "menu_color " << index << ' ' << static_cast<unsigned>(color[0]) << ' ' << static_cast<unsigned>(color[1]) << ' ' << static_cast<unsigned>(color[2]) << '\n';
+            output << "menu_color " << index << ' ' << (unsigned)color[0] << ' ' << (unsigned)color[1] << ' ' << (unsigned)color[2] << '\n';
         }
         output << "ink_strengths";
         for(uint8_t value : animation.prefix.settings.ink_strengths)
-            output << ' ' << static_cast<unsigned>(value);
+            output << ' ' << (unsigned)value;
         output << '\n';
     }
     else
@@ -3076,7 +3073,7 @@ std::string encode_manifest(const Animation &animation)
     if(encoding.implicit_black_first)
         output << "first_frame implicit-black\n";
     for(const PaddingOverride &padding : encoding.padding)
-        output << "padding " << padding.frame_number << ' ' << chunk_kind_name(padding.chunk_kind) << ' ' << static_cast<unsigned>(padding.value) << '\n';
+        output << "padding " << padding.frame_number << ' ' << chunk_kind_name(padding.chunk_kind) << ' ' << (unsigned)padding.value << '\n';
     for(const ExceptionalFrame &frame : encoding.exceptional_frames)
         output << "frame_mode " << frame.number << ' ' << (frame.kind == ExceptionalFrameKind::Disabled ? "disabled" : "redundant-ss2") << '\n';
     for(const CustomAreaOverride &override : encoding.custom_areas)
@@ -3107,9 +3104,9 @@ T parse_integer(std::string_view text, uint32_t line_number)
     const char *begin = text.data();
     const char *end = begin + text.size();
     const auto parsed = std::from_chars(begin, end, signed_value);
-    if(parsed.ec != std::errc{} || parsed.ptr != end || signed_value < static_cast<int64_t>(std::numeric_limits<T>::min()) || signed_value > static_cast<int64_t>(std::numeric_limits<T>::max()))
+    if(parsed.ec != std::errc{} || parsed.ptr != end || signed_value < (int64_t)(std::numeric_limits<T>::min()) || signed_value > (int64_t)(std::numeric_limits<T>::max()))
         throw std::runtime_error("invalid integer on manifest line " + std::to_string(line_number));
-    return static_cast<T>(signed_value);
+    return (T)signed_value;
 }
 
 
@@ -3450,7 +3447,7 @@ Animation decode_manifest(const std::string &text, std::string output_name)
         throw std::runtime_error("audio section is missing its path");
     if(result.header.frame_count == 0)
         throw std::runtime_error("manifest must declare at least one playback frame");
-    result.frames.resize(static_cast<size_t>(result.header.frame_count) + 1);
+    result.frames.resize((size_t)result.header.frame_count + 1);
     result.frames.back().mode = FrameMode::Ring;
     if(result.prefix.settings_kind)
     {
@@ -3482,7 +3479,7 @@ Animation decode_manifest(const std::string &text, std::string output_name)
         const PaddingOverride &padding = result.encoding.padding[index];
         if(padding.frame_number == 0 || padding.frame_number > result.frames.size())
             throw std::runtime_error("padding override refers to an invalid frame");
-        if(std::any_of(result.encoding.padding.begin(), result.encoding.padding.begin() + static_cast<std::ptrdiff_t>(index),
+        if(std::any_of(result.encoding.padding.begin(), result.encoding.padding.begin() + (std::ptrdiff_t)index,
                [&padding](const PaddingOverride &candidate) { return candidate.frame_number == padding.frame_number && candidate.chunk_kind == padding.chunk_kind; }))
             throw std::runtime_error("duplicate padding override");
     }
@@ -3494,8 +3491,8 @@ Animation decode_manifest(const std::string &text, std::string output_name)
     for(const CustomAreaOverride &override : result.encoding.custom_areas)
     {
         const auto &area = override.area;
-        if(override.frame_number == 0 || override.frame_number > result.frames.size() || area[0] == 0 || area[0] > 1024 || area[1] == 0
-            || static_cast<uint32_t>(area[2]) + area[0] > result.header.width || static_cast<uint32_t>(area[3]) + area[1] > result.header.height)
+        if(override.frame_number == 0 || override.frame_number > result.frames.size() || area[0] == 0 || area[0] > 1024 || area[1] == 0 || (uint32_t)area[2] + area[0] > result.header.width
+            || (uint32_t)area[3] + area[1] > result.header.height)
             throw std::runtime_error("invalid custom area override");
         if(area_seen[override.frame_number - 1])
             throw std::runtime_error("duplicate custom area override");
@@ -3533,7 +3530,7 @@ void write_new_file(const std::filesystem::path &destination, const std::vector<
         if(!output)
             throw std::runtime_error("could not create temporary output: " + temporary.string());
         if(!data.empty())
-            output.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
+            output.write((const char *)data.data(), (std::streamsize)data.size());
         output.close();
         if(!output)
             throw std::runtime_error("could not finish temporary output: " + temporary.string());
@@ -3562,16 +3559,14 @@ void write_new_file(const std::filesystem::path &destination, const std::string 
 bool supported_extension(const std::filesystem::path &path)
 {
     std::string extension = path.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character) { return (char)std::tolower(character); });
     return extension == ".flc" || extension == ".flz" || extension == ".mov" || extension == ".mvz" || extension == ".rmv";
 }
 
 
 std::string make_bitmap_name(std::string_view component_base, size_t frame_number)
 {
-    std::ostringstream output;
-    output << component_base << '.' << std::setfill('0') << std::setw(kFrameNumberWidth) << frame_number << ".BMP";
-    return output.str();
+    return std::format("{}.{:0{}}.BMP", component_base, frame_number, kFrameNumberWidth);
 }
 
 
@@ -3607,7 +3602,7 @@ void extract_animation(const std::filesystem::path &requested)
         if(rebuilt != source_data)
         {
             const auto difference = std::mismatch(rebuilt.begin(), rebuilt.end(), source_data.begin(), source_data.end());
-            const size_t offset = static_cast<size_t>(difference.first - rebuilt.begin());
+            const size_t offset = (size_t)(difference.first - rebuilt.begin());
             throw std::runtime_error("animation is not canonically reproducible (first difference at byte " + std::to_string(offset) + ")");
         }
     }
@@ -3680,7 +3675,7 @@ void build_animation(const std::filesystem::path &requested)
         if(!std::filesystem::is_regular_file(resolved))
             throw std::runtime_error("BMP component is not a regular file: " + resolved.string());
         component_paths[frame_index] = std::move(resolved);
-        frame_numbers.push_back(static_cast<uint32_t>(frame_index + 1));
+        frame_numbers.push_back((uint32_t)(frame_index + 1));
     }
     if(frame_numbers.empty() || frame_numbers.front() != 1)
         throw std::runtime_error("missing first-frame BMP component: " + resolve_manifest_component_path(directory, make_bitmap_name(animation.video_path, 1)).string());
@@ -3725,12 +3720,11 @@ void verify_animation(const std::filesystem::path &requested)
     if(rebuilt != source_data)
     {
         const size_t compared_size = std::min(rebuilt.size(), source_data.size());
-        const auto difference = std::mismatch(rebuilt.begin(), rebuilt.begin() + static_cast<std::ptrdiff_t>(compared_size), source_data.begin());
-        const size_t offset = difference.first == rebuilt.begin() + static_cast<std::ptrdiff_t>(compared_size) ? compared_size : static_cast<size_t>(difference.first - rebuilt.begin());
+        const auto difference = std::mismatch(rebuilt.begin(), rebuilt.begin() + (std::ptrdiff_t)compared_size, source_data.begin());
+        const size_t offset = difference.first == rebuilt.begin() + (std::ptrdiff_t)compared_size ? compared_size : (size_t)(difference.first - rebuilt.begin());
         const size_t body_begin = std::min(kHeaderSize, compared_size);
-        const auto body_difference = std::mismatch(rebuilt.begin() + static_cast<std::ptrdiff_t>(body_begin), rebuilt.begin() + static_cast<std::ptrdiff_t>(compared_size),
-            source_data.begin() + static_cast<std::ptrdiff_t>(body_begin));
-        const size_t body_offset = body_difference.first == rebuilt.begin() + static_cast<std::ptrdiff_t>(compared_size) ? compared_size : static_cast<size_t>(body_difference.first - rebuilt.begin());
+        const auto body_difference = std::mismatch(rebuilt.begin() + (std::ptrdiff_t)body_begin, rebuilt.begin() + (std::ptrdiff_t)compared_size, source_data.begin() + (std::ptrdiff_t)body_begin);
+        const size_t body_offset = body_difference.first == rebuilt.begin() + (std::ptrdiff_t)compared_size ? compared_size : (size_t)(body_difference.first - rebuilt.begin());
         throw std::runtime_error(source.string() + ": animation is not canonically reproducible (first difference at byte " + std::to_string(offset) + ": rebuilt "
                                  + (offset < rebuilt.size() ? std::to_string(rebuilt[offset]) : std::string("EOF")) + ", source "
                                  + (offset < source_data.size() ? std::to_string(source_data[offset]) : std::string("EOF")) + "; sizes " + std::to_string(rebuilt.size()) + " and "
@@ -3773,7 +3767,7 @@ void run_self_tests()
         "custom historical right-child replacement on a left-child full match");
     std::vector<uint8_t> blocks(8 * 129);
     for(size_t index = 0; index < blocks.size(); ++index)
-        blocks[index] = static_cast<uint8_t>(index % 8);
+        blocks[index] = (uint8_t)(index % 8);
     const auto block_matches = custom_codec::find_matches(blocks, 8);
     require_test(block_matches[127 * 8].count == 8 && block_matches[128 * 8].count == 0, "custom dictionary resets every 128 crop rows");
 
@@ -3782,9 +3776,9 @@ void run_self_tests()
     first.height = 5;
     first.pixels.resize(40);
     for(size_t index = 0; index < first.palette.size(); ++index)
-        first.palette[index] = { static_cast<uint8_t>(index), static_cast<uint8_t>(255 - index), static_cast<uint8_t>(index ^ 0x55) };
+        first.palette[index] = { (uint8_t)index, (uint8_t)(255 - index), (uint8_t)(index ^ 0x55) };
     for(size_t index = 0; index < first.pixels.size(); ++index)
-        first.pixels[index] = static_cast<uint8_t>((index / 5) * 3);
+        first.pixels[index] = (uint8_t)((index / 5) * 3);
     const std::vector<uint8_t> bitmap = encode_bitmap(first);
     const Image bitmap_decoded = decode_bitmap(bitmap, first.width, first.height);
     require_test(bitmap_decoded.pixels == first.pixels && bitmap_decoded.palette == first.palette, "indexed BMP orientation and palette");
@@ -3820,11 +3814,11 @@ void run_self_tests()
     Image disabled_previous;
     disabled_previous.width = 220;
     disabled_previous.height = 156;
-    disabled_previous.pixels.resize(static_cast<size_t>(disabled_previous.width) * disabled_previous.height);
+    disabled_previous.pixels.resize((size_t)disabled_previous.width * disabled_previous.height);
     Image disabled_current = disabled_previous;
     for(uint32_t y = 3; y <= 153; ++y)
         for(uint32_t x = 82; x < 120; ++x)
-            disabled_current.pixels[static_cast<size_t>(y) * disabled_current.width + x] = static_cast<uint8_t>(1 + (y * 41 + x * 17) % 251);
+            disabled_current.pixels[(size_t)y * disabled_current.width + x] = (uint8_t)(1 + (y * 41 + x * 17) % 251);
     std::vector<uint8_t> disabled_delta = encode_delta(disabled_previous, disabled_current);
     require_test(read_u16(disabled_delta, 8) == kDisabledDeltaLineSkip && read_u16(disabled_delta, 12) == kDisabledDeltaFirstPacket, "disabled SS2 source controls");
     disable_delta_controls(disabled_delta);
@@ -3843,7 +3837,7 @@ void run_self_tests()
     for(uint8_t &pixel : noisy_current.pixels)
     {
         noise = noise * 1664525 + 1013904223;
-        pixel = static_cast<uint8_t>(noise >> 24);
+        pixel = (uint8_t)(noise >> 24);
     }
     require_test(encode_delta(noisy_previous, noisy_current, &compression_overflow).empty() && compression_overflow, "Animator Pro SS2-to-COPY budget");
     const std::vector<uint8_t> copy = encode_copy(first);
@@ -3855,7 +3849,7 @@ void run_self_tests()
     {
         for(uint16_t bits : { uint16_t(8), uint16_t(16) })
         {
-            PcmFormat format{ 1, channels, 11025, static_cast<uint32_t>(11025 * channels * (bits / 8)), static_cast<uint16_t>(channels * (bits / 8)), bits, channels == 1 ? 16u : 18u };
+            PcmFormat format{ 1, channels, 11025, (uint32_t)(11025 * channels * (bits / 8)), (uint16_t)(channels * (bits / 8)), bits, channels == 1 ? 16u : 18u };
             std::vector<uint8_t> pcm(format.block_alignment * 7, 0x5a);
             const std::vector<uint8_t> wave = encode_wave(format, pcm);
             auto [decoded_format, decoded_pcm] = decode_wave(wave);
@@ -4095,7 +4089,7 @@ int main(int argc, char **argv)
     }
     catch(const std::exception &error)
     {
-        std::cerr << "flc_animation_tool: " << error.what() << '\n';
+        std::cerr << std::format("flc_animation_tool: {}\n", error.what());
         return 1;
     }
 }

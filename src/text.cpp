@@ -44,13 +44,13 @@ RuntimeGenericBackend *acquire_runtime_generic_backend(void *identity)
 
 RuntimeGenericBackend *create_runtime_generic_backend(uintptr_t text_address, uint32_t text_size)
 {
-    auto *backend = static_cast<RuntimeGenericBackend *>(allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeGenericBackend)));
+    auto *backend = (RuntimeGenericBackend *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeGenericBackend));
     RuntimeGenericBackend *result = backend;
     if(backend != nullptr)
     {
         backend->identity = backend;
         backend->text_size = text_size;
-        backend->text = reinterpret_cast<const char *>(text_address);
+        backend->text = (const char *)text_address;
         lock_runtime_mutex_forever(runtime_generic_backend_mutex, runtime_infinite_wait);
         if(runtime_generic_backend_enabled == 0)
         {
@@ -160,7 +160,7 @@ int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t 
         if(position != RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND)
         {
             uint32_t length = 0;
-            while(backend->text[position] != ' ' && static_cast<uint8_t>(backend->text[position]) != 9 && static_cast<uint8_t>(backend->text[position]) != 0x3b && length < 30)
+            while(backend->text[position] != ' ' && (uint8_t)backend->text[position] != 9 && (uint8_t)backend->text[position] != 0x3b && length < 30)
                 token[length++] = backend->text[position++];
             token[length] = '\0';
         }
@@ -169,7 +169,7 @@ int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t 
     int32_t result = -1;
     if(position != RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND)
     {
-        result = static_cast<int32_t>(position + 1);
+        result = (int32_t)(position + 1);
         if(found_category != 0x20)
         {
             const uint32_t size = backend->text_size;
@@ -183,7 +183,7 @@ int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t 
                     while(position < size && backend->text[position] != ';' && backend->text[position] != '[')
                         ++position;
                     if(backend->text[position] == ';')
-                        result = static_cast<int32_t>(position + 1);
+                        result = (int32_t)(position + 1);
                 }
                 if(backend->text[position] == '[' || position == size)
                     break;
@@ -213,11 +213,11 @@ RuntimeGenericBackendChild *create_runtime_generic_backend_child(void *backend_i
         }
         else
         {
-            const char *name = reinterpret_cast<const char *>(selection);
+            const char *name = (const char *)selection;
             int32_t entry_position = find_runtime_generic_text_entry(backend, 0x20, name);
             if(entry_position != -1)
             {
-                uint32_t position = static_cast<uint32_t>(entry_position);
+                uint32_t position = (uint32_t)entry_position;
                 default_selection = parse_runtime_generic_integer(backend->text, &position, backend->text_size, 0);
             }
             parser_position = find_runtime_generic_text_entry(backend, 0x30, name);
@@ -226,7 +226,7 @@ RuntimeGenericBackendChild *create_runtime_generic_backend_child(void *backend_i
         }
         if(default_selection != RUNTIME_GENERIC_TEXT_INTEGER_INVALID && parser_position != RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND && text_search_position != RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND)
         {
-            child = static_cast<RuntimeGenericBackendChild *>(allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeGenericBackendChild)));
+            child = (RuntimeGenericBackendChild *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeGenericBackendChild));
             if(child != nullptr)
             {
                 child->identity = child;
@@ -255,7 +255,7 @@ RuntimeGenericBackendChild *create_runtime_generic_backend_child(void *backend_i
 void process_available_runtime_generic_children(uint32_t maximum_end_position)
 {
     const bool comments_suppressed = are_runtime_generic_comments_suppressed();
-    if(runtime_generic_comments_suppressed_cache != static_cast<uint32_t>(comments_suppressed))
+    if(runtime_generic_comments_suppressed_cache != (uint32_t)comments_suppressed)
     {
         for(void *identity = find_next_runtime_generic_backend_child(nullptr); identity != nullptr; identity = find_next_runtime_generic_backend_child(identity))
         {
@@ -263,9 +263,9 @@ void process_available_runtime_generic_children(uint32_t maximum_end_position)
             RuntimeGenericChildState state;
             if(query_runtime_generic_backend_child_state(identity, state.words, nullptr, context) != 0 && context[1] != 0)
             {
-                const intptr_t scene_identifier = query_display_scene_by_index(static_cast<int32_t>(context[1]), nullptr, nullptr);
+                const intptr_t scene_identifier = query_display_scene_by_index((int32_t)context[1], nullptr, nullptr);
                 if(scene_identifier != 0)
-                    set_display_scene_node_position(scene_identifier, static_cast<int32_t>(state.words[5]), comments_suppressed ? 10000 : static_cast<int32_t>(state.words[6]));
+                    set_display_scene_node_position(scene_identifier, (int32_t)state.words[5], comments_suppressed ? 10000 : (int32_t)state.words[6]);
             }
         }
         runtime_generic_comments_suppressed_cache = comments_suppressed;
@@ -279,23 +279,22 @@ void process_available_runtime_generic_children(uint32_t maximum_end_position)
         if(build_runtime_generic_backend_child_state(identity, 0, state.words, &descriptor, context) != 0)
         {
             DisplayRectangle *rectangle = &state.fields.rectangle;
-            if(rectangle->right <= static_cast<uint16_t>(descriptor.width) && rectangle->bottom <= static_cast<uint16_t>(descriptor.height))
+            if(rectangle->right <= (uint16_t)descriptor.width && rectangle->bottom <= (uint16_t)descriptor.height)
             {
-                rectangle->right = static_cast<uint16_t>(descriptor.width);
-                rectangle->bottom = static_cast<uint16_t>(descriptor.height);
+                rectangle->right = (uint16_t)descriptor.width;
+                rectangle->bottom = (uint16_t)descriptor.height;
             }
             if(context[1] == 0)
                 context[1] = find_available_display_scene_index(0x80000);
-            int32_t x = static_cast<int32_t>(state.words[5]);
-            int32_t y = static_cast<int32_t>(state.words[6]);
+            int32_t x = (int32_t)state.words[5];
+            int32_t y = (int32_t)state.words[6];
             if(comments_suppressed)
                 y = 10000;
-            DisplaySceneNode *scene =
-                acquire_display_scene_node(static_cast<uint32_t>(context[1]), x, y, rectangle->right, rectangle->bottom, 0x20000, static_cast<intptr_t>(context[0]), &descriptor, nullptr);
-            const intptr_t scene_identifier = reinterpret_cast<intptr_t>(scene);
+            DisplaySceneNode *scene = acquire_display_scene_node((uint32_t)context[1], x, y, rectangle->right, rectangle->bottom, 0x20000, (intptr_t)context[0], &descriptor, nullptr);
+            const intptr_t scene_identifier = (intptr_t)scene;
             if(begin_display_scene_update(scene_identifier) == 0)
             {
-                publish_runtime_generic_backend_child_state(identity, state.words, &descriptor, static_cast<int32_t>(maximum_end_position));
+                publish_runtime_generic_backend_child_state(identity, state.words, &descriptor, (int32_t)maximum_end_position);
                 const DisplayRectangleTransform transform = display_rectangle_transform(descriptor);
                 end_display_scene_update(scene_identifier, &transform, rectangle);
             }
@@ -306,9 +305,9 @@ void process_available_runtime_generic_children(uint32_t maximum_end_position)
             if(context[0] == 0x0047EF60)
             {
                 destroy_runtime_generic_backend_child(identity);
-                const intptr_t scene_identifier = query_display_scene_by_index(static_cast<int32_t>(context[1]), nullptr, nullptr);
+                const intptr_t scene_identifier = query_display_scene_by_index((int32_t)context[1], nullptr, nullptr);
                 if(scene_identifier != 0)
-                    release_display_scene_node(scene_identifier, static_cast<int32_t>(context[0]));
+                    release_display_scene_node(scene_identifier, (int32_t)context[0]);
             }
             else
             {
@@ -474,13 +473,13 @@ uint32_t build_runtime_generic_backend_child_state(void *identity, uint32_t sele
         uint32_t parsed_selection;
         do
         {
-            parsed_selection = static_cast<uint32_t>(parse_runtime_generic_integer(text, &cursor, parent->text_size, flags));
+            parsed_selection = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
             if(parsed_selection == effective_selection && parsed_selection != RUNTIME_GENERIC_TEXT_INTEGER_INVALID)
             {
                 child->computed_state[0] = 0;
                 child->flags |= RUNTIME_GENERIC_CHILD_STATE_VALID;
-                child->computed_state[4] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(child->font_identity));
-                child->computed_state[3] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(text));
+                child->computed_state[4] = (uint32_t)(uintptr_t)child->font_identity;
+                child->computed_state[3] = (uint32_t)(uintptr_t)text;
 
                 uint32_t state_start;
                 uint32_t following_selection;
@@ -488,18 +487,18 @@ uint32_t build_runtime_generic_backend_child_state(void *identity, uint32_t sele
                 {
                     state_start = cursor;
                     skip_runtime_generic_statement(text, &cursor, parent->text_size, flags);
-                    following_selection = static_cast<uint32_t>(parse_runtime_generic_integer(text, &cursor, parent->text_size, flags));
+                    following_selection = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
                 } while(following_selection == effective_selection);
 
                 cursor = state_start;
-                child->computed_state[5] = static_cast<uint32_t>(parse_runtime_generic_integer(text, &cursor, parent->text_size, flags));
-                child->computed_state[6] = static_cast<uint32_t>(parse_runtime_generic_integer(text, &cursor, parent->text_size, flags));
-                child->computed_state[7] = static_cast<uint32_t>(parse_runtime_generic_integer(text, &cursor, parent->text_size, flags));
-                child->computed_state[8] = static_cast<uint32_t>(parse_runtime_generic_integer(text, &cursor, parent->text_size, flags));
+                child->computed_state[5] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
+                child->computed_state[6] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
+                child->computed_state[7] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
+                child->computed_state[8] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
                 child->computed_state[1] = select_runtime_generic_text(&child->computed_state[11], text, &cursor, parent->text_size, child->text_search_position, child->font_identity, flags);
                 child->computed_state[9] = parsed_selection;
-                child->computed_state[2] = static_cast<uint32_t>(parse_runtime_generic_integer(text, &cursor, parent->text_size, flags));
-                child->computed_state[10] = static_cast<uint32_t>(parse_runtime_generic_integer(text, &cursor, parent->text_size, flags));
+                child->computed_state[2] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
+                child->computed_state[10] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
                 if(child->computed_state[1] == RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND)
                     child->computed_state[0] = RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND;
                 if(child->computed_state[5] == RUNTIME_GENERIC_TEXT_INTEGER_INVALID)
@@ -573,7 +572,7 @@ uint32_t measure_runtime_font_glyph(uint8_t character, const RuntimeMediaBackend
             --columns_remaining;
         } while(columns_remaining != 0);
         pixels += atlas_stride - glyph_width;
-        if(static_cast<int32_t>(maximum_width) < static_cast<int32_t>(row_width))
+        if((int32_t)maximum_width < (int32_t)row_width)
             maximum_width = row_width;
         --rows_remaining;
     } while(rows_remaining != 0);
@@ -591,50 +590,50 @@ uint32_t draw_runtime_font_glyph(DisplaySceneDescriptor *destination, uint8_t ch
     uint8_t high_value = 0;
     if(high_color < 0x100)
     {
-        high_value = static_cast<uint8_t>(high_color);
+        high_value = (uint8_t)high_color;
         high_mask = 0;
     }
     if(low_color < 0x100)
     {
-        low_value = static_cast<uint8_t>(low_color);
+        low_value = (uint8_t)low_color;
         low_mask = 0;
     }
 
-    const uint32_t destination_width = static_cast<uint16_t>(destination->width);
-    const uint32_t destination_height = static_cast<uint16_t>(destination->height);
+    const uint32_t destination_width = (uint16_t)destination->width;
+    const uint32_t destination_height = (uint16_t)destination->height;
     const uint32_t atlas_stride = font->destination_stride;
     const uint32_t glyph_width = atlas_stride >> 4;
     uint32_t rows_remaining = font->destination_reserved >> 4;
-    int32_t source_row_advance = static_cast<int32_t>(atlas_stride - glyph_width);
-    int32_t destination_row_advance = static_cast<int32_t>(destination_width - glyph_width);
+    int32_t source_row_advance = (int32_t)(atlas_stride - glyph_width);
+    int32_t destination_row_advance = (int32_t)(destination_width - glyph_width);
     uint32_t draw_width = glyph_width;
 
-    const int32_t right_overflow = static_cast<int32_t>(glyph_width) + x - static_cast<int32_t>(destination_width);
-    if(right_overflow > 0 && static_cast<int32_t>(destination_width) <= static_cast<int32_t>(glyph_width) + x)
+    const int32_t right_overflow = (int32_t)glyph_width + x - (int32_t)destination_width;
+    if(right_overflow > 0 && (int32_t)destination_width <= (int32_t)glyph_width + x)
     {
-        draw_width -= static_cast<uint32_t>(right_overflow);
-        if(draw_width == 0 || static_cast<int32_t>(glyph_width) < right_overflow)
+        draw_width -= (uint32_t)right_overflow;
+        if(draw_width == 0 || (int32_t)glyph_width < right_overflow)
             return glyph_width;
         source_row_advance += right_overflow;
         destination_row_advance += right_overflow;
     }
-    const int32_t bottom_overflow = static_cast<int32_t>(rows_remaining) + y - static_cast<int32_t>(destination_height);
-    if(bottom_overflow > 0 && static_cast<int32_t>(destination_height) <= static_cast<int32_t>(rows_remaining) + y)
+    const int32_t bottom_overflow = (int32_t)rows_remaining + y - (int32_t)destination_height;
+    if(bottom_overflow > 0 && (int32_t)destination_height <= (int32_t)rows_remaining + y)
     {
-        const uint32_t clipped_width = draw_width - static_cast<uint32_t>(bottom_overflow);
-        const bool underflow = static_cast<int32_t>(draw_width) < bottom_overflow;
+        const uint32_t clipped_width = draw_width - (uint32_t)bottom_overflow;
+        const bool underflow = (int32_t)draw_width < bottom_overflow;
         draw_width = clipped_width;
         if(draw_width == 0 || underflow)
             return glyph_width;
     }
 
     const uint8_t *source = font->destination_pixels + (character >> 4) * rows_remaining * atlas_stride + (character & 0x0f) * glyph_width;
-    auto *destination_pixels = reinterpret_cast<uint32_t *>(static_cast<uintptr_t>(destination->pixels));
+    auto *destination_pixels = (uint32_t *)(uintptr_t)destination->pixels;
     uint32_t *output = destination_pixels + destination_width * y + x;
     const auto palette_color = [](uint8_t index)
     {
         const PaletteEntry color = runtime_game_host_context.palette_entries[index];
-        return (index == 0 ? 0u : 0xff000000u) | static_cast<uint32_t>(color.peRed) << 16 | static_cast<uint32_t>(color.peGreen) << 8 | color.peBlue;
+        return (index == 0 ? 0u : 0xff000000u) | (uint32_t)color.peRed << 16 | (uint32_t)color.peGreen << 8 | color.peBlue;
     };
     uint32_t maximum_width = 0;
     do
@@ -648,7 +647,7 @@ uint32_t draw_runtime_font_glyph(DisplaySceneDescriptor *destination, uint8_t ch
             const uint8_t pixel = *source;
             if(pixel != 0)
             {
-                const uint8_t output_index = pixel < 0x10 ? static_cast<uint8_t>((pixel & high_mask) | high_value) : static_cast<uint8_t>((pixel & low_mask) | low_value);
+                const uint8_t output_index = pixel < 0x10 ? (uint8_t)((pixel & high_mask) | high_value) : (uint8_t)((pixel & low_mask) | low_value);
                 *output = palette_color(output_index);
                 row_width += transparent_run;
                 transparent_run = 0;
@@ -659,7 +658,7 @@ uint32_t draw_runtime_font_glyph(DisplaySceneDescriptor *destination, uint8_t ch
         } while(columns_remaining != 0);
         source += source_row_advance;
         output += destination_row_advance;
-        if(static_cast<int32_t>(maximum_width) < static_cast<int32_t>(row_width))
+        if((int32_t)maximum_width < (int32_t)row_width)
             maximum_width = row_width;
         --rows_remaining;
     } while(rows_remaining != 0);
@@ -713,12 +712,12 @@ void draw_runtime_generic_text(const char *text, uint32_t end, const uint32_t *s
     RuntimeMediaBackend *font = acquire_runtime_media_backend(font_identity);
     if(font == nullptr)
         return;
-    const auto *format = static_cast<const RuntimeFontFormat *>(font->format_data);
-    const uint32_t cell_width = static_cast<uint32_t>(format->fixed_cell_width >> 4);
+    const auto *format = (const RuntimeFontFormat *)font->format_data;
+    const uint32_t cell_width = (uint32_t)(format->fixed_cell_width >> 4);
     const int32_t signed_cell_height = format->fixed_cell_height;
-    const uint32_t cell_height = signed_cell_height < 1 ? static_cast<uint32_t>(-signed_cell_height) >> 4 : static_cast<uint32_t>(signed_cell_height >> 4);
-    int32_t x = static_cast<uint16_t>(destination->x);
-    int32_t y = static_cast<uint16_t>(destination->y);
+    const uint32_t cell_height = signed_cell_height < 1 ? (uint32_t)-signed_cell_height >> 4 : (uint32_t)(signed_cell_height >> 4);
+    int32_t x = (uint16_t)destination->x;
+    int32_t y = (uint16_t)destination->y;
 
     while(cursor < end)
     {
@@ -729,18 +728,18 @@ void draw_runtime_generic_text(const char *text, uint32_t end, const uint32_t *s
             ++cursor;
             break;
         case ' ':
-            x += static_cast<int32_t>(cell_width >> 1);
+            x += (int32_t)(cell_width >> 1);
             break;
         case '#':
         case ';':
             if((flags & RUNTIME_GENERIC_CHILD_ALTERNATE_DELIMITER) != 0)
                 goto release;
-            x += static_cast<int32_t>(draw_runtime_font_glyph(destination, static_cast<uint8_t>(text[cursor]), x, y, font, state[7], state[8]));
+            x += (int32_t)draw_runtime_font_glyph(destination, (uint8_t)text[cursor], x, y, font, state[7], state[8]);
             break;
         case '@':
             if((flags & RUNTIME_GENERIC_CHILD_ALTERNATE_DELIMITER) != 0)
             {
-                x += static_cast<int32_t>(draw_runtime_font_glyph(destination, static_cast<uint8_t>(text[cursor]), x, y, font, state[7], state[8]));
+                x += (int32_t)draw_runtime_font_glyph(destination, (uint8_t)text[cursor], x, y, font, state[7], state[8]);
                 break;
             }
             if(end - 10 <= cursor)
@@ -782,14 +781,14 @@ void draw_runtime_generic_text(const char *text, uint32_t end, const uint32_t *s
             ++cursor;
             if(text[cursor] == 'n')
             {
-                x = static_cast<uint16_t>(destination->x);
-                y += static_cast<int32_t>(cell_height);
+                x = (uint16_t)destination->x;
+                y += (int32_t)cell_height;
             }
             else if(text[cursor] == 't')
             {
                 if(text[cursor + 1] < '0' || text[cursor + 1] > '9')
                 {
-                    x += static_cast<int32_t>(cell_width * 2);
+                    x += (int32_t)(cell_width * 2);
                 }
                 else
                 {
@@ -805,14 +804,14 @@ void draw_runtime_generic_text(const char *text, uint32_t end, const uint32_t *s
             }
             break;
         default:
-            x += static_cast<int32_t>(draw_runtime_font_glyph(destination, static_cast<uint8_t>(text[cursor]), x, y, font, state[7], state[8]));
+            x += (int32_t)draw_runtime_font_glyph(destination, (uint8_t)text[cursor], x, y, font, state[7], state[8]);
             break;
         }
         ++cursor;
     }
 
 release:
-    release_runtime_media_backend_lock(static_cast<RuntimeMediaBackend *>(font_identity));
+    release_runtime_media_backend_lock((RuntimeMediaBackend *)font_identity);
 }
 
 
@@ -824,10 +823,10 @@ void measure_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *
     if(font == nullptr)
         return;
 
-    const auto *format = static_cast<const RuntimeFontFormat *>(font->format_data);
-    const uint32_t cell_width = static_cast<uint32_t>(format->fixed_cell_width >> 4);
+    const auto *format = (const RuntimeFontFormat *)font->format_data;
+    const uint32_t cell_width = (uint32_t)(format->fixed_cell_width >> 4);
     const int32_t signed_cell_height = format->fixed_cell_height;
-    const uint32_t cell_height = signed_cell_height < 1 ? static_cast<uint32_t>(-signed_cell_height) >> 4 : static_cast<uint32_t>(signed_cell_height >> 4);
+    const uint32_t cell_height = signed_cell_height < 1 ? (uint32_t)-signed_cell_height >> 4 : (uint32_t)(signed_cell_height >> 4);
     uint32_t current_width = 0;
     uint32_t maximum_width = 0;
     uint32_t height = cell_height;
@@ -853,12 +852,12 @@ void measure_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *
                 publish = true;
                 goto complete;
             }
-            current_width += measure_runtime_font_glyph(static_cast<uint8_t>(text[cursor]), font);
+            current_width += measure_runtime_font_glyph((uint8_t)text[cursor], font);
             break;
         case '@':
             if((flags & RUNTIME_GENERIC_CHILD_ALTERNATE_DELIMITER) != 0)
             {
-                current_width += measure_runtime_font_glyph(static_cast<uint8_t>(text[cursor]), font);
+                current_width += measure_runtime_font_glyph((uint8_t)text[cursor], font);
                 break;
             }
             if(end - 10 <= cursor)
@@ -916,7 +915,7 @@ void measure_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *
                 int32_t tab_width;
                 if(text[next_cursor + 1] < '0' || text[next_cursor + 1] > '9')
                 {
-                    tab_width = static_cast<int32_t>(cell_width * 2);
+                    tab_width = (int32_t)(cell_width * 2);
                     cursor = next_cursor;
                 }
                 else
@@ -931,12 +930,12 @@ void measure_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *
                         ++cursor;
                     }
                 }
-                current_width += static_cast<uint32_t>(tab_width);
+                current_width += (uint32_t)tab_width;
                 next_cursor = cursor;
             }
             break;
         default:
-            current_width += measure_runtime_font_glyph(static_cast<uint8_t>(text[cursor]), font);
+            current_width += measure_runtime_font_glyph((uint8_t)text[cursor], font);
             break;
         }
         cursor = next_cursor + 1;
@@ -957,7 +956,7 @@ complete:
         *position = cursor;
     }
 release:
-    release_runtime_media_backend_lock(static_cast<RuntimeMediaBackend *>(font_identity));
+    release_runtime_media_backend_lock((RuntimeMediaBackend *)font_identity);
 }
 
 
@@ -1027,7 +1026,7 @@ void release_runtime_media_backend_lock(RuntimeMediaBackend *backend)
 
 void render_runtime_generic_backend_child(RuntimeMediaBackend *backend)
 {
-    auto *resource = static_cast<RuntimeResourceObject *>(backend->extension_data);
+    auto *resource = (RuntimeResourceObject *)backend->extension_data;
     if(resource->generic_backend_child != nullptr && (resource->type_flags & RUNTIME_RESOURCE_PRIMARY) != 0 && (resource->type_flags & RUNTIME_RESOURCE_INTERNAL_PRIMARY) == 0)
     {
         uintptr_t context[2];
@@ -1036,9 +1035,9 @@ void render_runtime_generic_backend_child(RuntimeMediaBackend *backend)
         {
             intptr_t source_identifier = 0;
             if(context[1] != 0)
-                source_identifier = query_display_scene_by_index(static_cast<int32_t>(context[1]), nullptr, nullptr);
-            blit_display_scene(reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(resource->scene_identifier)), static_cast<int32_t>(state.words[6]) - resource->x,
-                static_cast<int32_t>(state.words[7]) - resource->y, reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(source_identifier)), &state.fields.rectangle, 0);
+                source_identifier = query_display_scene_by_index((int32_t)context[1], nullptr, nullptr);
+            blit_display_scene((DisplaySceneNode *)(uintptr_t)resource->scene_identifier, (int32_t)state.words[6] - resource->x, (int32_t)state.words[7] - resource->y,
+                (DisplaySceneNode *)(uintptr_t)source_identifier, &state.fields.rectangle, 0);
         }
     }
 }
@@ -1046,7 +1045,7 @@ void render_runtime_generic_backend_child(RuntimeMediaBackend *backend)
 
 void update_runtime_generic_backend_child(RuntimeMediaBackend *backend)
 {
-    auto *resource = static_cast<RuntimeResourceObject *>(backend->extension_data);
+    auto *resource = (RuntimeResourceObject *)backend->extension_data;
     void *identity = resource->generic_backend_child;
     if(identity == nullptr)
         return;
@@ -1060,21 +1059,21 @@ void update_runtime_generic_backend_child(RuntimeMediaBackend *backend)
         if(build_runtime_generic_backend_child_state(identity, backend->frame_number, state.words, &descriptor, context) != 0)
         {
             DisplayRectangle *state_rectangle = &state.fields.rectangle;
-            if(state_rectangle->right <= static_cast<uint16_t>(descriptor.width) && state_rectangle->bottom <= static_cast<uint16_t>(descriptor.height))
+            if(state_rectangle->right <= (uint16_t)descriptor.width && state_rectangle->bottom <= (uint16_t)descriptor.height)
             {
-                state_rectangle->right = static_cast<uint16_t>(descriptor.width);
-                state_rectangle->bottom = static_cast<uint16_t>(descriptor.height);
+                state_rectangle->right = (uint16_t)descriptor.width;
+                state_rectangle->bottom = (uint16_t)descriptor.height;
             }
             if(context[1] == 0)
                 context[1] = find_available_display_scene_index(0x80000);
-            const int32_t presentation_y = are_runtime_generic_comments_suppressed() ? 10000 : static_cast<int32_t>(state.words[6]);
-            DisplaySceneNode *scene = acquire_display_scene_node(static_cast<uint32_t>(context[1]), static_cast<int32_t>(state.words[5]), presentation_y, state_rectangle->right,
-                state_rectangle->bottom, 0x20000, static_cast<intptr_t>(context[0]), &descriptor, nullptr);
-            if(begin_display_scene_update(reinterpret_cast<intptr_t>(scene)) == 0)
+            const int32_t presentation_y = are_runtime_generic_comments_suppressed() ? 10000 : (int32_t)state.words[6];
+            DisplaySceneNode *scene = acquire_display_scene_node((uint32_t)context[1], (int32_t)state.words[5], presentation_y, state_rectangle->right, state_rectangle->bottom, 0x20000,
+                (intptr_t)context[0], &descriptor, nullptr);
+            if(begin_display_scene_update((intptr_t)scene) == 0)
             {
                 publish_runtime_generic_backend_child_state(identity, state.words, &descriptor, 0);
                 const DisplayRectangleTransform transform = display_rectangle_transform(descriptor);
-                end_display_scene_update(reinterpret_cast<intptr_t>(scene), &transform, state_rectangle);
+                end_display_scene_update((intptr_t)scene, &transform, state_rectangle);
             }
             set_runtime_generic_backend_child_context(identity, context);
         }
@@ -1086,29 +1085,28 @@ void update_runtime_generic_backend_child(RuntimeMediaBackend *backend)
         if(context[1] == 0)
             std::memset(&descriptor, 0, sizeof(descriptor));
         else
-            query_display_scene_by_index(static_cast<int32_t>(context[1]), &descriptor, nullptr);
+            query_display_scene_by_index((int32_t)context[1], &descriptor, nullptr);
         DisplayRectangle *state_rectangle = &state.fields.rectangle;
-        if(state_rectangle->right <= static_cast<uint16_t>(descriptor.width) && state_rectangle->bottom <= static_cast<uint16_t>(descriptor.height))
+        if(state_rectangle->right <= (uint16_t)descriptor.width && state_rectangle->bottom <= (uint16_t)descriptor.height)
         {
-            state_rectangle->right = static_cast<uint16_t>(descriptor.width);
-            state_rectangle->bottom = static_cast<uint16_t>(descriptor.height);
+            state_rectangle->right = (uint16_t)descriptor.width;
+            state_rectangle->bottom = (uint16_t)descriptor.height;
         }
         if(context[1] == 0)
             context[1] = find_available_display_scene_index(0x80000);
-        DisplaySceneNode *scene =
-            acquire_display_scene_node(static_cast<uint32_t>(context[1]), 10000, 10000, state_rectangle->right, state_rectangle->bottom, 0, static_cast<intptr_t>(context[0]), &descriptor, nullptr);
+        DisplaySceneNode *scene = acquire_display_scene_node((uint32_t)context[1], 10000, 10000, state_rectangle->right, state_rectangle->bottom, 0, (intptr_t)context[0], &descriptor, nullptr);
         if(begin_display_scene_update(resource->scene_identifier) == 0)
         {
-            destination_rectangle.left = static_cast<int32_t>(state.words[5]) - resource->x;
-            destination_rectangle.top = static_cast<int32_t>(state.words[6]) - resource->y;
+            destination_rectangle.left = (int32_t)state.words[5] - resource->x;
+            destination_rectangle.top = (int32_t)state.words[6] - resource->y;
             destination_rectangle.right = destination_rectangle.left + state_rectangle->right;
             destination_rectangle.bottom = destination_rectangle.top + state_rectangle->bottom;
-            blit_display_scene(scene, 0, 0, reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(resource->scene_identifier)), &destination_rectangle, 0);
+            blit_display_scene(scene, 0, 0, (DisplaySceneNode *)(uintptr_t)resource->scene_identifier, &destination_rectangle, 0);
             descriptor.width = resource->scene_descriptor.width;
             descriptor.height = resource->scene_descriptor.height;
             descriptor.pixels = resource->scene_descriptor.pixels;
-            descriptor.y = static_cast<int16_t>(state.words[6]) - static_cast<int16_t>(resource->y);
-            descriptor.x = static_cast<int16_t>(state.words[5]) - static_cast<int16_t>(resource->x);
+            descriptor.y = (int16_t)state.words[6] - (int16_t)resource->y;
+            descriptor.x = (int16_t)state.words[5] - (int16_t)resource->x;
             if(!are_runtime_generic_comments_suppressed())
                 publish_runtime_generic_backend_child_state(identity, state.words, &descriptor, 0);
             const DisplayRectangleTransform transform = display_rectangle_transform(resource->scene_descriptor);
@@ -1122,20 +1120,20 @@ void update_runtime_generic_backend_child(RuntimeMediaBackend *backend)
     {
         DisplaySceneNode *scene = nullptr;
         if(context[1] != 0)
-            scene = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(query_display_scene_by_index(static_cast<int32_t>(context[1]), &descriptor, nullptr)));
+            scene = (DisplaySceneNode *)(uintptr_t)query_display_scene_by_index((int32_t)context[1], &descriptor, nullptr);
         if(begin_display_scene_update(resource->scene_identifier) == 0)
         {
             DisplayRectangle *state_rectangle = &state.fields.rectangle;
-            destination_rectangle.left = static_cast<int32_t>(state.words[5]) - resource->x;
-            destination_rectangle.top = static_cast<int32_t>(state.words[6]) - resource->y;
+            destination_rectangle.left = (int32_t)state.words[5] - resource->x;
+            destination_rectangle.top = (int32_t)state.words[6] - resource->y;
             destination_rectangle.right = destination_rectangle.left + state_rectangle->right;
             destination_rectangle.bottom = destination_rectangle.top + state_rectangle->bottom;
-            blit_display_scene(scene, 0, 0, reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(resource->scene_identifier)), &destination_rectangle, 0);
+            blit_display_scene(scene, 0, 0, (DisplaySceneNode *)(uintptr_t)resource->scene_identifier, &destination_rectangle, 0);
             descriptor.width = resource->scene_descriptor.width;
             descriptor.height = resource->scene_descriptor.height;
             descriptor.pixels = resource->scene_descriptor.pixels;
-            descriptor.y = static_cast<int16_t>(state.words[6]) - static_cast<int16_t>(resource->y);
-            descriptor.x = static_cast<int16_t>(state.words[5]) - static_cast<int16_t>(resource->x);
+            descriptor.y = (int16_t)state.words[6] - (int16_t)resource->y;
+            descriptor.x = (int16_t)state.words[5] - (int16_t)resource->x;
             if(!are_runtime_generic_comments_suppressed())
                 publish_runtime_generic_backend_child_state(identity, state.words, &descriptor, 0);
             const DisplayRectangleTransform transform = display_rectangle_transform(resource->scene_descriptor);
@@ -1147,7 +1145,7 @@ void update_runtime_generic_backend_child(RuntimeMediaBackend *backend)
 
 int32_t update_runtime_resource_animation_backend(RuntimeMediaBackend *backend)
 {
-    auto *resource = static_cast<RuntimeResourceObject *>(backend->extension_data);
+    auto *resource = (RuntimeResourceObject *)backend->extension_data;
     uint32_t flags = backend->media_flags;
     if((flags & RUNTIME_MEDIA_CLOSE_REQUESTED) != 0)
     {
@@ -1159,7 +1157,7 @@ int32_t update_runtime_resource_animation_backend(RuntimeMediaBackend *backend)
         return 0;
     if((flags & RUNTIME_MEDIA_DECODE_STARTED) != 0)
     {
-        if(current_runtime_resource == resource && (flags & RUNTIME_MEDIA_SYNCHRONIZED_TIMING) == 0 && static_cast<int32_t>(backend->frame_duration * 4) < backend->timing_correction)
+        if(current_runtime_resource == resource && (flags & RUNTIME_MEDIA_SYNCHRONIZED_TIMING) == 0 && (int32_t)(backend->frame_duration * 4) < backend->timing_correction)
         {
             resource->state_flags |= 1;
         }
@@ -1218,9 +1216,9 @@ int32_t update_runtime_resource_animation_backend(RuntimeMediaBackend *backend)
                 apply_display_palette(backend->palette_entries, 0x20000);
             backend->dirty_left = 0;
             backend->dirty_top = 0;
-            const auto *format = static_cast<const uint16_t *>(backend->format_data);
-            backend->dirty_right = static_cast<uint32_t>(format[4]) * resource->requested_width;
-            backend->dirty_bottom = static_cast<uint32_t>(format[5]) * resource->requested_height;
+            const auto *format = (const uint16_t *)backend->format_data;
+            backend->dirty_right = (uint32_t)format[4] * resource->requested_width;
+            backend->dirty_bottom = (uint32_t)format[5] * resource->requested_height;
         }
     }
     if((backend->media_flags & RUNTIME_MEDIA_RESOURCE_PENDING) != 0 && (resource->type_flags & RUNTIME_RESOURCE_HALF_SIZE) == 0)
@@ -1230,8 +1228,7 @@ int32_t update_runtime_resource_animation_backend(RuntimeMediaBackend *backend)
         update_runtime_generic_backend_child(backend);
         if((resource->state_flags & RUNTIME_RESOURCE_PRESENTATION_DEFERRED) == 0)
         {
-            const DisplayRectangleTransform transform{ static_cast<int16_t>(backend->destination_x), static_cast<int16_t>(backend->destination_y), backend->destination_stride,
-                backend->destination_reserved };
+            const DisplayRectangleTransform transform{ (int16_t)backend->destination_x, (int16_t)backend->destination_y, backend->destination_stride, backend->destination_reserved };
             const DisplayRectangle dirty_rectangle{ backend->dirty_left, backend->dirty_top, backend->dirty_right, backend->dirty_bottom };
             end_display_scene_update(resource->scene_identifier, &transform, &dirty_rectangle);
         }
@@ -1357,7 +1354,7 @@ void *destroy_runtime_generic_backend_child(void *identity)
     --parent->child_count;
     unlock_runtime_mutex(runtime_generic_backend_mutex);
     free_runtime_heap(runtime_process_heap(), 0, child);
-    return reinterpret_cast<void *>(1);
+    return (void *)1;
 }
 
 

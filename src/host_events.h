@@ -51,6 +51,7 @@ enum class HostApplicationCommand : uint32_t
     COMMAND_COMPLETED = 0x60000000,
     RUNTIME_SHUTDOWN = 0x90000000,
     VALIDATE_RESOURCE_PATH = 0xa0000000,
+    RESOLVE_GAME_DATA_PATH = 0xa0000001,
     EXTRACT_FILE_NAME = 0xb0000000,
     STORAGE_FAILURE = 0xc0000000,
     ANIMATION_FAILURE = 0xd0000000
@@ -94,32 +95,14 @@ using HostEventWake = bool (*)(void *context);
 using HostEventHandler = HostEventResult (*)(const HostEvent &event, HostEventCompletion *completion, void *context);
 
 void initialize_host_events(HostEventWake wake, void *wake_context, HostEventHandler handler, void *handler_context);
-
-
 void close_host_events();
-
-
 void post_host_event(HostEvent event);
-
-
 HostEventResult send_host_event(HostEvent event);
-
-
 void post_application_event(uint32_t command, HostApplicationPayload payload = {});
-
-
 void post_application_event(HostApplicationCommand command, HostApplicationPayload payload = {});
-
-
 HostEventResult send_application_event(uint32_t command, HostApplicationPayload payload = {});
-
-
 HostEventResult send_application_event(HostApplicationCommand command, HostApplicationPayload payload = {});
-
-
 void acknowledge_host_event(HostEventCompletion *completion, HostEventResult result = uint32_t{});
-
-
 void drain_host_events();
 
 }

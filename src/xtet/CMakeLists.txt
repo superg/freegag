@@ -36,4 +36,7 @@ add_library(xtet STATIC
   sfs_archive.cpp
   sfs_archive.h
 )
-target_link_libraries(xtet PUBLIC freegag_legacy_gzip)
+target_link_libraries(xtet PUBLIC
+  SDL3::Headers
+  freegag_legacy_gzip
+)

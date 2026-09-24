@@ -39,15 +39,15 @@ bool load_sfs_from_working_directory(const char *sfs_name, std::vector<uint8_t> 
         error = display_name + " in the working directory is empty.";
         return false;
     }
-    if(payload_size > bytes.max_size() || payload_size > static_cast<uintmax_t>((std::numeric_limits<std::streamsize>::max)()))
+    if(payload_size > bytes.max_size() || payload_size > (uintmax_t)(std::numeric_limits<std::streamsize>::max)())
     {
         error = display_name + " is too large to load.";
         return false;
     }
 
-    bytes.resize(static_cast<size_t>(payload_size));
+    bytes.resize((size_t)payload_size);
     std::ifstream stream(payload_path, std::ios::binary);
-    if(!stream || !stream.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(bytes.size())))
+    if(!stream || !stream.read((char *)bytes.data(), (std::streamsize)bytes.size()))
     {
         bytes.clear();
         error = "Unable to read " + display_name + " in the working directory.";

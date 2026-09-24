@@ -48,7 +48,7 @@ inline std::vector<Match> find_matches(std::span<const uint8_t> pixels, uint32_t
         Match best;
         while(candidate >= 0)
         {
-            const uint32_t source = static_cast<uint32_t>(candidate);
+            const uint32_t source = (uint32_t)candidate;
             const uint32_t limit = std::min({ 31u, width - x, width - source % width, position - source });
             uint32_t count = 1;
             while(count < limit && pixels[position + count] == pixels[source + count])
@@ -60,7 +60,7 @@ inline std::vector<Match> find_matches(std::span<const uint8_t> pixels, uint32_t
 
             // The original comparison is an eight-bit signed subtraction. A
             // comparison truncated at the current position sorts to the right.
-            const uint8_t difference = count == limit ? 0 : static_cast<uint8_t>(pixels[position + count] - pixels[source + count]);
+            const uint8_t difference = count == limit ? 0 : (uint8_t)(pixels[position + count] - pixels[source + count]);
             right = difference < 128;
             parent = candidate;
             const Node &node = nodes[source % block_size];
@@ -69,18 +69,18 @@ inline std::vector<Match> find_matches(std::span<const uint8_t> pixels, uint32_t
         Node &inserted = nodes[position % block_size];
         if(candidate >= 0)
         {
-            inserted = nodes[static_cast<uint32_t>(candidate) % block_size];
+            inserted = nodes[(uint32_t)candidate % block_size];
             // The historical writer overwrites the RIGHT link on a complete
             // match, even if it reached this node through the left link. Keep
             // the parent from this traversal: nodes can consequently be shared.
             right = true;
         }
         if(parent < 0)
-            root = static_cast<int32_t>(position);
+            root = (int32_t)position;
         else
         {
-            Node &node = nodes[static_cast<uint32_t>(parent) % block_size];
-            (right ? node.right : node.left) = static_cast<int32_t>(position);
+            Node &node = nodes[(uint32_t)parent % block_size];
+            (right ? node.right : node.left) = (int32_t)position;
         }
         matches[position] = best;
     }
@@ -137,18 +137,18 @@ inline std::vector<uint8_t> encode_lines(std::span<const uint8_t> pixels, uint32
             last_count = last - first;
             if(counted)
             {
-                output.push_back(static_cast<uint8_t>(x + first - written));
+                output.push_back((uint8_t)(x + first - written));
                 ++packets;
             }
             const uint32_t kept = last - first;
             if(kind == 0)
             {
-                output.push_back(static_cast<uint8_t>(kept));
+                output.push_back((uint8_t)kept);
                 output.push_back(value);
             }
             else if(kind == 1)
             {
-                output.push_back(static_cast<uint8_t>(0x40 | kept));
+                output.push_back((uint8_t)(0x40 | kept));
                 output.insert(output.end(), pixels.begin() + offset + first, pixels.begin() + offset + last);
             }
             else
@@ -158,14 +158,14 @@ inline std::vector<uint8_t> encode_lines(std::span<const uint8_t> pixels, uint32
                 const uint32_t reference = kind == 2 ? (back << 9 | source_x) : (back << 15 | source_x << 5 | kept);
                 if(kind == 2)
                 {
-                    output.push_back(static_cast<uint8_t>(0x80 | reference >> 8));
-                    output.push_back(static_cast<uint8_t>(reference));
+                    output.push_back((uint8_t)(0x80 | reference >> 8));
+                    output.push_back((uint8_t)reference);
                 }
                 else
                 {
-                    output.push_back(static_cast<uint8_t>(0xc0 | reference >> 16));
-                    output.push_back(static_cast<uint8_t>(reference >> 8));
-                    output.push_back(static_cast<uint8_t>(reference));
+                    output.push_back((uint8_t)(0xc0 | reference >> 16));
+                    output.push_back((uint8_t)(reference >> 8));
+                    output.push_back((uint8_t)reference);
                 }
             }
             written = x + last;
@@ -243,8 +243,8 @@ inline std::vector<uint8_t> encode_lines(std::span<const uint8_t> pixels, uint32
         flush();
         if(counted)
         {
-            output[count_offset] = static_cast<uint8_t>(packets);
-            output[count_offset + 1] = static_cast<uint8_t>(packets >> 8);
+            output[count_offset] = (uint8_t)packets;
+            output[count_offset + 1] = (uint8_t)(packets >> 8);
         }
     }
     return output;

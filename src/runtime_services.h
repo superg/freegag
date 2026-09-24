@@ -31,17 +31,9 @@ public:
 
 
     RuntimeMutex(RuntimeMutex &&) noexcept = default;
-
-
     RuntimeMutex &operator=(RuntimeMutex &&) noexcept = default;
-
-
     RuntimeMutex(const RuntimeMutex &) = delete;
-
-
     RuntimeMutex &operator=(const RuntimeMutex &) = delete;
-
-
     void lock()
     {
         mutex_->lock();

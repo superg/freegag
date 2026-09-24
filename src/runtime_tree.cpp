@@ -76,7 +76,7 @@ uintptr_t dispatch_runtime_tree_section_command(ScriptParserState *parser)
         extract_script_parenthesized_text(parser, creation_text, sizeof(creation_text));
     }
     RuntimeTreeNode *result = dispatch_runtime_tree_section(resource, parser->owner, section_name, creation_text);
-    return result == parser->owner ? 0 : reinterpret_cast<uintptr_t>(result);
+    return result == parser->owner ? 0 : (uintptr_t)result;
 }
 
 
@@ -94,9 +94,9 @@ RuntimeTreeNode *create_runtime_tree_command(ScriptParserState *parser)
         const uint32_t scope = parse_script_scope_code(parser);
         if(scope == SCRIPT_SCOPE_GLOBAL)
         {
-            if(owner->parent == reinterpret_cast<RuntimeTreeNode *>(static_cast<intptr_t>(-1)))
+            if(owner->parent == (RuntimeTreeNode *)(intptr_t)-1)
                 return nullptr;
-            parent_selector = reinterpret_cast<void *>(static_cast<intptr_t>(-1));
+            parent_selector = (void *)(intptr_t)-1;
         }
         if(scope == SCRIPT_PARSE_END)
             break;
@@ -136,7 +136,7 @@ uint32_t read_runtime_generic_resource_token(void *identity, char *output, uint3
     RuntimeGenericResourceNode *resource = find_runtime_generic_resource(identity);
     if(resource == nullptr)
         return RUNTIME_RESOURCE_TOKEN_UNAVAILABLE;
-    const auto *data = static_cast<const uint8_t *>(resource->resource_data);
+    const auto *data = (const uint8_t *)resource->resource_data;
     uint32_t length = resource->resource_metadata;
     uint32_t position = resource->current_position;
     uint32_t copied = 0;
@@ -152,7 +152,7 @@ uint32_t read_runtime_generic_resource_token(void *identity, char *output, uint3
         return RUNTIME_RESOURCE_TOKEN_EMPTY;
     while(position < length && copied < capacity && data[position] != delimiter && data[position] != ';')
     {
-        output[copied] = static_cast<char>(data[position]);
+        output[copied] = (char)data[position];
         ++position;
         ++copied;
     }
@@ -175,20 +175,20 @@ RuntimeGenericResourceNode *find_or_load_runtime_generic_resource(const char *re
     {
         last = node;
         if(compare_ascii_case_insensitive(name, node->name) == 0)
-            return static_cast<RuntimeGenericResourceNode *>(node->identity);
+            return (RuntimeGenericResourceNode *)node->identity;
     }
     void *resource_data = name;
     void *resource_metadata;
     script_runtime_root->get_property(ScriptRuntimeProperty::RESOURCE_DATA, &resource_data, &resource_metadata);
     if(resource_data == nullptr)
         return nullptr;
-    auto *node = static_cast<RuntimeGenericResourceNode *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeGenericResourceNode)));
+    auto *node = (RuntimeGenericResourceNode *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeGenericResourceNode));
     if(node == nullptr)
         return nullptr;
     std::memcpy(node->name, name, sizeof(node->name));
     node->identity = node;
     node->resource_data = resource_data;
-    node->resource_metadata = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(resource_metadata));
+    node->resource_metadata = (uint32_t)(uintptr_t)resource_metadata;
     if(last != nullptr)
         last->next = node;
     else
@@ -206,7 +206,7 @@ RuntimeTreeParserContext *find_or_create_runtime_tree_parser_context(RuntimeTree
         if(strings_equal(context->name, name))
             return context;
     }
-    auto *context = static_cast<RuntimeTreeParserContext *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeParserContext)));
+    auto *context = (RuntimeTreeParserContext *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeParserContext));
     if(context != nullptr)
     {
         copy_string(context->name, name);
@@ -259,11 +259,10 @@ RuntimeTreeParserContext *find_existing_runtime_tree_parser_context(RuntimeTreeN
 
 RuntimeTreeNode *dispatch_runtime_tree_parser(RuntimeTreeParserContext *context)
 {
-    auto *parser = reinterpret_cast<ScriptParserState *>(context);
+    auto *parser = (ScriptParserState *)context;
     RuntimeTreeNode *owner = context->owner;
     uint32_t property_cursor = context->cursor;
-    const auto dispatch_root_operation = [](ScriptRuntimeProperty property, const void *value)
-    { script_runtime_root->set_property(property, reinterpret_cast<RuntimeGenericResourceNode *>(const_cast<void *>(value))); };
+    const auto dispatch_root_operation = [](ScriptRuntimeProperty property, const void *value) { script_runtime_root->set_property(property, (RuntimeGenericResourceNode *)(void *)value); };
     while(true)
     {
         const uint32_t property = parse_script_property_code(parser);
@@ -308,12 +307,12 @@ RuntimeTreeNode *dispatch_runtime_tree_parser(RuntimeTreeParserContext *context)
             while(true)
             {
                 if(value != SCRIPT_INTEGER_INVALID)
-                    dispatch_root_operation(property, reinterpret_cast<void *>(static_cast<intptr_t>(value)));
+                    dispatch_root_operation(property, (void *)(intptr_t)value);
                 uint32_t flag;
                 do
                 {
                     flag = parse_image_flag(parser);
-                    if(static_cast<int32_t>(flag) < 1)
+                    if((int32_t)flag < 1)
                         break;
                     if(flag == 2)
                     {
@@ -322,7 +321,7 @@ RuntimeTreeNode *dispatch_runtime_tree_parser(RuntimeTreeParserContext *context)
                         goto dispatch_property_0b_value;
                     }
                 } while(flag != 4);
-                if(static_cast<int32_t>(flag) < 1)
+                if((int32_t)flag < 1)
                     break;
                 value = parse_script_integer_expression(parser);
                 property = ScriptRuntimeProperty::RECTANGLE_TRANSITION_STEP_SIZE;
@@ -373,7 +372,7 @@ dispatch_property_0b_value:;
             if(value == SCRIPT_INTEGER_INVALID)
                 break;
             else
-                dispatch_root_operation(ScriptRuntimeProperty::SHARED_VALUE, reinterpret_cast<void *>(static_cast<intptr_t>(value)));
+                dispatch_root_operation(ScriptRuntimeProperty::SHARED_VALUE, (void *)(intptr_t)value);
             break;
         }
         case 0x10:
@@ -403,7 +402,7 @@ dispatch_property_0b_value:;
             if(value == SCRIPT_INTEGER_INVALID)
                 break;
             else
-                script_runtime_root->volume = static_cast<uint32_t>(value);
+                script_runtime_root->volume = (uint32_t)value;
             break;
         }
         case 0x90:
@@ -416,7 +415,7 @@ dispatch_property_0b_value:;
             if(value == SCRIPT_INTEGER_INVALID)
                 break;
             else
-                dispatch_root_operation(ScriptRuntimeProperty::RESOURCE_STREAM_RATE_BYTES_PER_MILLISECOND, reinterpret_cast<void *>(static_cast<intptr_t>(value)));
+                dispatch_root_operation(ScriptRuntimeProperty::RESOURCE_STREAM_RATE_BYTES_PER_MILLISECOND, (void *)(intptr_t)value);
             break;
         }
         case 0xb0:
@@ -464,7 +463,7 @@ dispatch_property_0b_value:;
     {
         if((visual->flags & RUNTIME_VISUAL_PRIMARY) != 0)
         {
-            owner->default_visual = static_cast<RuntimeVisualObject *>(visual->identity);
+            owner->default_visual = (RuntimeVisualObject *)visual->identity;
             break;
         }
     }
@@ -486,7 +485,7 @@ RuntimeTreeNode *create_runtime_tree_node(RuntimeGenericResourceNode *resource, 
     {
         void *existing = find_runtime_tree_root_identity_by_name(tree_name);
         if(existing != nullptr)
-            return static_cast<RuntimeTreeNode *>(existing);
+            return (RuntimeTreeNode *)existing;
         last = script_runtime_root->runtime_tree;
     }
     else
@@ -494,18 +493,18 @@ RuntimeTreeNode *create_runtime_tree_node(RuntimeGenericResourceNode *resource, 
         root = find_runtime_tree_ancestor_root(current);
         void *existing = find_runtime_tree_descendant_identity_by_name(root, tree_name);
         if(existing != nullptr)
-            return static_cast<RuntimeTreeNode *>(existing);
+            return (RuntimeTreeNode *)existing;
         last = current->child;
     }
     while(last != nullptr && last->next != nullptr)
         last = last->next;
 
     uint32_t text_length = resolved_resource->resource_metadata;
-    uint32_t start_offset = static_cast<uint32_t>(find_script_section(tree_name, static_cast<const char *>(resolved_resource->resource_data), text_length));
+    uint32_t start_offset = (uint32_t)find_script_section(tree_name, (const char *)resolved_resource->resource_data, text_length);
     if(start_offset == SCRIPT_PARSE_END)
         return nullptr;
     char class_name[0x20];
-    if(find_script_property_value(class_name, "class", static_cast<const char *>(resolved_resource->resource_data), text_length, start_offset) != -1)
+    if(find_script_property_value(class_name, "class", (const char *)resolved_resource->resource_data, text_length, start_offset) != -1)
     {
         if(strings_equal(class_name, "TEMPLATE"))
             return nullptr;
@@ -523,17 +522,17 @@ RuntimeTreeNode *create_runtime_tree_node(RuntimeGenericResourceNode *resource, 
         }
     }
 
-    auto *node = static_cast<RuntimeTreeNode *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeNode)));
+    auto *node = (RuntimeTreeNode *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeNode));
     if(node == nullptr)
         return nullptr;
     std::memcpy(node->name, tree_name, sizeof(node->name));
     node->identity = node;
-    constexpr auto root_parent_selector = static_cast<intptr_t>(-1);
-    if(parent_selector == reinterpret_cast<void *>(root_parent_selector))
-        node->parent = reinterpret_cast<RuntimeTreeNode *>(root_parent_selector);
+    constexpr auto root_parent_selector = (intptr_t)-1;
+    if(parent_selector == (void *)root_parent_selector)
+        node->parent = (RuntimeTreeNode *)root_parent_selector;
     else
         node->parent = current;
-    RuntimeTreeParserContext *context = find_or_create_runtime_tree_parser_context(node, tree_name, resolved_resource, start_offset, static_cast<const char *>(creation_context));
+    RuntimeTreeParserContext *context = find_or_create_runtime_tree_parser_context(node, tree_name, resolved_resource, start_offset, (const char *)creation_context);
     if(context == nullptr)
     {
         free_runtime_heap(script_runtime_root->heap, 0, node);
@@ -541,7 +540,7 @@ RuntimeTreeNode *create_runtime_tree_node(RuntimeGenericResourceNode *resource, 
         return nullptr;
     }
 
-    if(parent_selector == reinterpret_cast<void *>(root_parent_selector))
+    if(parent_selector == (void *)root_parent_selector)
     {
         if(script_runtime_root->runtime_tree != nullptr)
         {
@@ -621,7 +620,7 @@ void reset_runtime_tree_parser_context_recursive(ScriptParserState *parser)
             RuntimeTreeNode *included = update_conditional_runtime_tree(parser);
             if(included != nullptr)
                 for(RuntimeTreeParserContext *context = included->parser_contexts; context != nullptr; context = context->next)
-                    reset_runtime_tree_parser_context_recursive(reinterpret_cast<ScriptParserState *>(context));
+                    reset_runtime_tree_parser_context_recursive((ScriptParserState *)context);
         }
     }
 }
@@ -632,7 +631,7 @@ void reset_runtime_tree_parser_contexts(void *identity)
     RuntimeTreeNode *node = find_runtime_tree_node_by_identity(identity);
     if(node != nullptr)
         for(RuntimeTreeParserContext *context = node->parser_contexts; context != nullptr; context = context->next)
-            reset_runtime_tree_parser_context_recursive(reinterpret_cast<ScriptParserState *>(context));
+            reset_runtime_tree_parser_context_recursive((ScriptParserState *)context);
 }
 
 
@@ -644,10 +643,10 @@ RuntimeTreeNode *dispatch_runtime_tree_section(void *resource_identity, void *no
     RuntimeGenericResourceNode *resource = find_runtime_generic_resource(resource_identity);
     if(resource == nullptr)
         return nullptr;
-    int start_offset = find_script_section(section_name, static_cast<const char *>(resource->resource_data), static_cast<int>(resource->resource_metadata));
+    int start_offset = find_script_section(section_name, (const char *)resource->resource_data, (int)resource->resource_metadata);
     if(start_offset == -1)
         return nullptr;
-    RuntimeTreeParserContext *context = find_or_create_runtime_tree_parser_context(node, section_name, resource, static_cast<uint32_t>(start_offset), creation_text);
+    RuntimeTreeParserContext *context = find_or_create_runtime_tree_parser_context(node, section_name, resource, (uint32_t)start_offset, creation_text);
     if(context == nullptr)
     {
         remove_runtime_generic_resource(resource_identity);
@@ -662,10 +661,10 @@ void add_runtime_tree_auxiliary_name(RuntimeTreeNode *owner, const char *name)
     for(RuntimeTreeAuxiliaryNode *node = owner->auxiliary_head; node != nullptr; node = node->next)
         if(strings_equal(node->name, name))
             return;
-    auto *node = static_cast<RuntimeTreeAuxiliaryNode *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeAuxiliaryNode)));
+    auto *node = (RuntimeTreeAuxiliaryNode *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeAuxiliaryNode));
     if(node == nullptr)
         return;
-    node->identity = const_cast<char *>(name);
+    node->identity = (char *)name;
     void *metadata;
     script_runtime_root->get_property(ScriptRuntimeProperty::RESOURCE_DATA, &node->identity, &metadata);
     if(node->identity == nullptr)
@@ -694,7 +693,7 @@ uint32_t add_default_runtime_tree_auxiliary_names(RuntimeTreeNode *owner)
     const char *text = script_runtime_root->default_auxiliary_names;
     if(text[0] == '\0')
         return 0;
-    const int length = static_cast<int>(std::strlen(text));
+    const int length = (int)std::strlen(text);
     int offset = 0;
     uint32_t result = 0;
     while(offset < length)
@@ -722,7 +721,7 @@ void release_runtime_tree_auxiliary_nodes(RuntimeTreeNode *owner)
     {
         RuntimeTreeAuxiliaryNode *node = owner->auxiliary_head;
         owner->auxiliary_head = node->next;
-        script_runtime_root->set_property(ScriptRuntimeProperty::RELEASE_RESOURCE, reinterpret_cast<RuntimeGenericResourceNode *>(node));
+        script_runtime_root->set_property(ScriptRuntimeProperty::RELEASE_RESOURCE, (RuntimeGenericResourceNode *)node);
         free_runtime_heap(script_runtime_root->heap, 0, node);
     }
 }
@@ -774,7 +773,7 @@ void publish_runtime_tree_global_links(RuntimeTreeNode *node)
 {
     if(node->parent != nullptr)
     {
-        if(node->parent == reinterpret_cast<RuntimeTreeNode *>(static_cast<intptr_t>(-1)))
+        if(node->parent == (RuntimeTreeNode *)(intptr_t)-1)
         {
             if(node->scene_link_tail != nullptr)
                 script_runtime_root->global_scene_link_tail = node->scene_link_tail;
@@ -838,13 +837,13 @@ void serialize_runtime_tree_sections(ScriptTextBuffer *buffer)
     append_script_text_delimiter(buffer, nullptr, '\n');
     for(RuntimeTreeNode *node = script_runtime_root->runtime_tree; node != nullptr; node = node->next)
     {
-        RuntimeTreeParserContext *context = find_existing_runtime_tree_parser_context(node, reinterpret_cast<const char *>(node));
+        RuntimeTreeParserContext *context = find_existing_runtime_tree_parser_context(node, (const char *)node);
         if(context != nullptr)
         {
             append_script_text_property(buffer, 0xe, nullptr);
             append_script_text_delimiter(buffer, context->resource->name, ':');
             append_script_text_delimiter(buffer, node->name, ' ');
-            if(node->parent == reinterpret_cast<RuntimeTreeNode *>(static_cast<intptr_t>(-1)))
+            if(node->parent == (RuntimeTreeNode *)(intptr_t)-1)
                 append_script_text_scope(buffer, 0x200000);
             end_script_text_statement(buffer);
         }
@@ -1003,7 +1002,7 @@ RuntimeTreeNode *destroy_runtime_tree_node(void *identity, void *replacement_ide
     if(node == nullptr)
         return replacement;
     if((node->flags & RUNTIME_TREE_ACTIVE) != 0)
-        script_runtime_root->set_property(ScriptRuntimeProperty::DESTROY_TREE, reinterpret_cast<RuntimeGenericResourceNode *>(node));
+        script_runtime_root->set_property(ScriptRuntimeProperty::DESTROY_TREE, (RuntimeGenericResourceNode *)node);
     if(replacement != nullptr && replacement->parent == node)
     {
         // PRELOAD creates the replacement as a child, while teardown subsequently reuses it after recursively freeing the parent's children.
@@ -1121,7 +1120,7 @@ RuntimeTreeNode *destroy_runtime_tree_node(void *identity, void *replacement_ide
         script_runtime_root->set_property(ScriptRuntimeProperty::END_PROPERTY_STATE, nullptr);
     if(replacement != nullptr && (replacement->flags & RUNTIME_TREE_SECTION_FALLBACK_ENABLED) != 0)
     {
-        RuntimeTreeParserContext *context = find_existing_runtime_tree_parser_context(replacement, reinterpret_cast<const char *>(replacement));
+        RuntimeTreeParserContext *context = find_existing_runtime_tree_parser_context(replacement, (const char *)replacement);
         if(context != nullptr)
             replacement = dispatch_runtime_tree_parser(context);
     }
@@ -1340,7 +1339,7 @@ void clear_runtime_command_definitions()
     {
         script_runtime_root->command_definition_count = 0;
         std::memset(script_runtime_root->command_definitions, 0, sizeof(script_runtime_root->command_definitions));
-        if(runtime_scene_slots != reinterpret_cast<RuntimeSceneSlot *>(script_runtime_root->command_definitions))
+        if(runtime_scene_slots != (RuntimeSceneSlot *)script_runtime_root->command_definitions)
             std::memset(runtime_scene_slots, 0, sizeof(RuntimeSceneSlot) * 32);
     }
 }
@@ -1352,7 +1351,7 @@ uint32_t parse_runtime_tree_scene_link(ScriptParserState *parser)
     char name[0x104];
     if(parse_script_value_token(parser, name, 0x20) == SCRIPT_PARSE_END)
         return 0;
-    auto *link = static_cast<RuntimeTreeSceneLink *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeSceneLink)));
+    auto *link = (RuntimeTreeSceneLink *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeSceneLink));
     if(link == nullptr)
         return 0;
     std::memcpy(link->name, name, sizeof(link->name));
@@ -1374,11 +1373,11 @@ uint32_t parse_runtime_tree_scene_link(ScriptParserState *parser)
             const int32_t bottom = parse_script_integer_expression(parser);
             if(bottom != SCRIPT_INTEGER_INVALID)
                 link->height = bottom - link->y + 1;
-            code = static_cast<uint32_t>(bottom);
+            code = (uint32_t)bottom;
         }
         else if(code == 0x00040000)
         {
-            code = static_cast<uint32_t>(parse_script_integer_expression(parser));
+            code = (uint32_t)parse_script_integer_expression(parser);
             if(code != SCRIPT_INTEGER_INVALID)
                 link->z = code;
         }
@@ -1402,7 +1401,7 @@ uint32_t parse_runtime_tree_scene_link(ScriptParserState *parser)
             const int32_t height = parse_script_integer_expression(parser);
             if(height != SCRIPT_INTEGER_INVALID)
                 link->height = height;
-            code = static_cast<uint32_t>(height);
+            code = (uint32_t)height;
         }
         if(code == SCRIPT_PARSE_END)
         {
@@ -1430,7 +1429,7 @@ uint32_t parse_runtime_tree_secondary_resource_link(ScriptParserState *parser)
     char name[0x80];
     if(parse_script_value_token(parser, name, 0x20) == SCRIPT_PARSE_END)
         return 0;
-    auto *link = static_cast<RuntimeTreeSecondaryResourceLink *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeSecondaryResourceLink)));
+    auto *link = (RuntimeTreeSecondaryResourceLink *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeSecondaryResourceLink));
     if(link == nullptr)
         return 0;
     std::memcpy(link->name, name, sizeof(link->name));
@@ -1469,14 +1468,14 @@ uint32_t parse_runtime_tree_primary_resource_link(ScriptParserState *parser)
     bool expand_list = false;
     bool invert_no_palette = false;
     char list_name[0x80];
-    auto *link = static_cast<RuntimeTreePrimaryResourceLink *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreePrimaryResourceLink)));
+    auto *link = (RuntimeTreePrimaryResourceLink *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreePrimaryResourceLink));
     if(link == nullptr)
         return 0;
     std::memcpy(link->identifier, value, sizeof(link->identifier));
     link->identity = link;
     link->ratio_x = 1;
     link->ratio_y = 1;
-    if((script_runtime_root->flags & SCRIPT_RUNTIME_PLANS_INACTIVE) != 0 && node->parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+    if((script_runtime_root->flags & SCRIPT_RUNTIME_PLANS_INACTIVE) != 0 && node->parent == (RuntimeTreeNode *)-1)
         link->flags |= RUNTIME_PRIMARY_RESOURCE_REFRESH_PENDING;
     link->image_flags |= script_runtime_root->palette_flags;
     for(;;)
@@ -1504,14 +1503,14 @@ uint32_t parse_runtime_tree_primary_resource_link(ScriptParserState *parser)
         {
             const int32_t ratio_x = parse_script_integer_expression(parser);
             if(ratio_x != SCRIPT_INTEGER_INVALID)
-                link->ratio_x = static_cast<uint32_t>(ratio_x);
-            code = static_cast<uint32_t>(parse_script_integer_expression(parser));
+                link->ratio_x = (uint32_t)ratio_x;
+            code = (uint32_t)parse_script_integer_expression(parser);
             if(code != SCRIPT_INTEGER_INVALID)
                 link->ratio_y = code;
         }
         else if(code == 0x00900000)
         {
-            code = static_cast<uint32_t>(parse_script_integer_expression(parser));
+            code = (uint32_t)parse_script_integer_expression(parser);
             if(code != SCRIPT_INTEGER_INVALID)
                 link->loop_count = code;
         }
@@ -1561,8 +1560,8 @@ uint32_t parse_runtime_tree_primary_resource_link(ScriptParserState *parser)
                 link->y = y;
             const int32_t width = parse_script_integer_expression(parser);
             if(width != SCRIPT_INTEGER_INVALID)
-                link->width = static_cast<uint32_t>(width);
-            code = static_cast<uint32_t>(parse_script_integer_expression(parser));
+                link->width = (uint32_t)width;
+            code = (uint32_t)parse_script_integer_expression(parser);
             if(code != SCRIPT_INTEGER_INVALID)
                 link->height = code;
         }
@@ -1618,20 +1617,20 @@ uint32_t parse_runtime_tree_primary_resource_link(ScriptParserState *parser)
             uint32_t resource_value = 0;
             if(child == nullptr)
             {
-                primary_identity = create_or_update_runtime_tree_primary_resource_link(node, generated_name, nullptr, static_cast<int32_t>(link->source_value), x, y, link->image_flags);
+                primary_identity = create_or_update_runtime_tree_primary_resource_link(node, generated_name, nullptr, (int32_t)link->source_value, x, y, link->image_flags);
                 if(primary_identity != nullptr)
-                    static_cast<RuntimeTreePrimaryResourceLink *>(primary_identity)->flags |= RUNTIME_PRIMARY_RESOURCE_REFRESH_PENDING;
+                    ((RuntimeTreePrimaryResourceLink *)primary_identity)->flags |= RUNTIME_PRIMARY_RESOURCE_REFRESH_PENDING;
             }
             else
             {
                 resource_object = child->data;
-                auto *expanded_resource = static_cast<RuntimeExpandedListResource *>(resource_object);
+                auto *expanded_resource = (RuntimeExpandedListResource *)resource_object;
                 resource_value = expanded_resource->link_value;
-                primary_identity = create_or_update_runtime_tree_primary_resource_link(node, generated_name, expanded_resource->primary_resource_name, static_cast<int32_t>(link->source_value), x, y,
-                    link->image_flags);
+                primary_identity =
+                    create_or_update_runtime_tree_primary_resource_link(node, generated_name, expanded_resource->primary_resource_name, (int32_t)link->source_value, x, y, link->image_flags);
             }
-            create_or_update_runtime_tree_link_0084(node, generated_name, x, y, x + named->zone_left, y + named->zone_top, 0, resource_object, primary_identity, reinterpret_cast<uintptr_t>(named),
-                resource_value, named->zone_bottom);
+            create_or_update_runtime_tree_link_0084(node, generated_name, x, y, x + named->zone_left, y + named->zone_top, 0, resource_object, primary_identity, (uintptr_t)named, resource_value,
+                named->zone_bottom);
             if(child != nullptr)
             {
                 child = child->next;
@@ -1672,7 +1671,7 @@ RuntimeTreeNode *find_runtime_tree_ancestor_root(void *identity)
     RuntimeTreeNode *node = find_runtime_tree_node(script_runtime_root->runtime_tree, identity);
     if(node == nullptr)
         return nullptr;
-    while(node->parent != nullptr && node->parent != reinterpret_cast<RuntimeTreeNode *>(-1))
+    while(node->parent != nullptr && node->parent != (RuntimeTreeNode *)-1)
         node = node->parent;
     return node;
 }
@@ -1690,11 +1689,11 @@ RuntimeTreeSceneLink *find_global_runtime_tree_scene_link_by_name(const void *na
 RuntimeTreeSceneLink *find_runtime_tree_scene_insertion_predecessor(RuntimeTreeNode *node)
 {
     RuntimeTreeNode *parent = node->parent;
-    if(parent == nullptr || parent == reinterpret_cast<RuntimeTreeNode *>(-1))
-        return reinterpret_cast<RuntimeTreeSceneLink *>(-1);
+    if(parent == nullptr || parent == (RuntimeTreeNode *)-1)
+        return (RuntimeTreeSceneLink *)-1;
     for(RuntimeTreeNode *previous = node->previous; previous != nullptr; previous = previous->previous)
     {
-        RuntimeTreeSceneLink *link = static_cast<RuntimeTreeSceneLink *>(find_last_runtime_tree_scene_link(previous));
+        RuntimeTreeSceneLink *link = (RuntimeTreeSceneLink *)find_last_runtime_tree_scene_link(previous);
         if(link != nullptr)
             return link;
     }
@@ -1715,7 +1714,7 @@ void insert_runtime_tree_scene_link(RuntimeTreeNode *node, RuntimeTreeSceneLink 
                 script_runtime_root->global_scene_links = link;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             if(script_runtime_root->global_scene_link_tail != nullptr)
             {
@@ -1758,7 +1757,7 @@ void remove_runtime_tree_scene_link_range(RuntimeTreeNode *parent, RuntimeTreeNo
                 script_runtime_root->global_scene_links = successor;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             RuntimeTreeSceneLink *previous = script_runtime_root->global_scene_links;
             if(previous == node->scene_link_head)
@@ -1808,11 +1807,11 @@ RuntimeTreeSecondaryResourceLink *find_global_runtime_tree_secondary_resource_li
 RuntimeTreeSecondaryResourceLink *find_runtime_tree_secondary_resource_insertion_predecessor(RuntimeTreeNode *node)
 {
     RuntimeTreeNode *parent = node->parent;
-    if(parent == nullptr || parent == reinterpret_cast<RuntimeTreeNode *>(-1))
-        return reinterpret_cast<RuntimeTreeSecondaryResourceLink *>(-1);
+    if(parent == nullptr || parent == (RuntimeTreeNode *)-1)
+        return (RuntimeTreeSecondaryResourceLink *)-1;
     for(RuntimeTreeNode *previous = node->previous; previous != nullptr; previous = previous->previous)
     {
-        RuntimeTreeSecondaryResourceLink *link = static_cast<RuntimeTreeSecondaryResourceLink *>(find_last_runtime_tree_secondary_resource_link(previous));
+        RuntimeTreeSecondaryResourceLink *link = (RuntimeTreeSecondaryResourceLink *)find_last_runtime_tree_secondary_resource_link(previous);
         if(link != nullptr)
             return link;
     }
@@ -1833,7 +1832,7 @@ void insert_runtime_tree_secondary_resource_link(RuntimeTreeNode *node, RuntimeT
                 script_runtime_root->global_secondary_resource_links = link;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             if(script_runtime_root->global_secondary_resource_link_tail != nullptr)
             {
@@ -1876,7 +1875,7 @@ void remove_runtime_tree_secondary_resource_link_range(RuntimeTreeNode *parent, 
                 script_runtime_root->global_secondary_resource_links = successor;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             RuntimeTreeSecondaryResourceLink *previous = script_runtime_root->global_secondary_resource_links;
             if(previous == node->secondary_resource_link_head)
@@ -1915,11 +1914,11 @@ void remove_runtime_tree_secondary_resource_link_range(RuntimeTreeNode *parent, 
 RuntimeTreePrimaryResourceLink *find_runtime_tree_primary_resource_insertion_predecessor(RuntimeTreeNode *node)
 {
     RuntimeTreeNode *parent = node->parent;
-    if(parent == nullptr || parent == reinterpret_cast<RuntimeTreeNode *>(-1))
-        return reinterpret_cast<RuntimeTreePrimaryResourceLink *>(-1);
+    if(parent == nullptr || parent == (RuntimeTreeNode *)-1)
+        return (RuntimeTreePrimaryResourceLink *)-1;
     for(RuntimeTreeNode *previous = node->previous; previous != nullptr; previous = previous->previous)
     {
-        auto *link = static_cast<RuntimeTreePrimaryResourceLink *>(find_last_runtime_tree_primary_resource_link(previous));
+        auto *link = (RuntimeTreePrimaryResourceLink *)find_last_runtime_tree_primary_resource_link(previous);
         if(link != nullptr)
             return link;
     }
@@ -1940,7 +1939,7 @@ void insert_runtime_tree_primary_resource_link(RuntimeTreeNode *node, RuntimeTre
                 script_runtime_root->global_primary_resource_links = link;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             if(script_runtime_root->plan_terminal != nullptr)
             {
@@ -1983,7 +1982,7 @@ void remove_runtime_tree_primary_resource_link_range(RuntimeTreeNode *parent, Ru
                 script_runtime_root->global_primary_resource_links = successor;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             auto *previous = script_runtime_root->global_primary_resource_links;
             if(previous == node->primary_resource_link_head)
@@ -2062,7 +2061,7 @@ void append_three_digit_decimal_suffix(const char *prefix, uint32_t value, char 
     for(uint32_t divisor = 100; divisor != 0; divisor /= 10)
     {
         uint32_t digit = value / divisor;
-        output[index++] = static_cast<char>(digit + '0');
+        output[index++] = (char)(digit + '0');
         value -= divisor * digit;
     }
     output[index] = '\0';
@@ -2074,7 +2073,7 @@ uint32_t parse_runtime_tree_link_0084(ScriptParserState *parser)
     char value[0x80];
     if(parse_script_value_token(parser, value, 0x20) == SCRIPT_PARSE_END)
         return 0;
-    auto *link = static_cast<RuntimeTreeLink84 *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeLink84)));
+    auto *link = (RuntimeTreeLink84 *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeLink84));
     if(link == nullptr)
         return 0;
     RuntimeTreeNode *node = parser->owner;
@@ -2089,7 +2088,7 @@ uint32_t parse_runtime_tree_link_0084(ScriptParserState *parser)
             const int32_t parameter = parse_script_integer_expression(parser);
             if(parameter != SCRIPT_INTEGER_INVALID)
                 link->parameter = parameter;
-            code = static_cast<uint32_t>(parameter);
+            code = (uint32_t)parameter;
         }
         else if(code == 0x00800000)
         {
@@ -2112,7 +2111,7 @@ uint32_t parse_runtime_tree_link_0084(ScriptParserState *parser)
             const int32_t height = parse_script_integer_expression(parser);
             if(height != SCRIPT_INTEGER_INVALID)
                 link->height = position ? height + link->y : height;
-            code = static_cast<uint32_t>(height);
+            code = (uint32_t)height;
         }
         else if(code == 0x0d000000)
         {
@@ -2123,7 +2122,7 @@ uint32_t parse_runtime_tree_link_0084(ScriptParserState *parser)
                 {
                     if(fixed_dword_memory_equal(value, visual, 0x20))
                     {
-                        link->mouse_visual = static_cast<RuntimeVisualObject *>(visual->identity);
+                        link->mouse_visual = (RuntimeVisualObject *)visual->identity;
                         break;
                     }
                 }
@@ -2191,7 +2190,7 @@ void *create_or_update_runtime_tree_primary_resource_link(void *tree_identity, c
         link = link->next;
     if(link == nullptr)
     {
-        link = static_cast<RuntimeTreePrimaryResourceLink *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreePrimaryResourceLink)));
+        link = (RuntimeTreePrimaryResourceLink *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreePrimaryResourceLink));
         if(link == nullptr)
             return nullptr;
         std::memcpy(link->identifier, identifier, sizeof(link->identifier));
@@ -2226,7 +2225,7 @@ void *create_or_update_runtime_tree_primary_resource_link(void *tree_identity, c
         link->y += y_delta;
     }
     if(source_value != SCRIPT_INTEGER_INVALID)
-        link->source_value = static_cast<uint32_t>(source_value);
+        link->source_value = (uint32_t)source_value;
     if(image_flags != 0)
         link->image_flags = image_flags;
     return link->identity;
@@ -2245,7 +2244,7 @@ void *create_or_update_runtime_tree_link_0084(void *tree_identity, const void *n
         link = link->next;
     if(link == nullptr)
     {
-        link = static_cast<RuntimeTreeLink84 *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeLink84)));
+        link = (RuntimeTreeLink84 *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeLink84));
         if(link == nullptr)
             return nullptr;
         std::memcpy(link->name, name, sizeof(link->name));
@@ -2335,8 +2334,8 @@ RuntimeTreeLink84 *find_last_runtime_tree_link_0084(RuntimeTreeNode *root)
 RuntimeTreeLink84 *find_runtime_tree_link_0084_insertion_predecessor(RuntimeTreeNode *node)
 {
     RuntimeTreeNode *parent = node->parent;
-    if(parent == nullptr || parent == reinterpret_cast<RuntimeTreeNode *>(-1))
-        return reinterpret_cast<RuntimeTreeLink84 *>(-1);
+    if(parent == nullptr || parent == (RuntimeTreeNode *)-1)
+        return (RuntimeTreeLink84 *)-1;
     for(RuntimeTreeNode *previous = node->previous; previous != nullptr; previous = previous->previous)
     {
         RuntimeTreeLink84 *link = find_last_runtime_tree_link_0084(previous);
@@ -2360,7 +2359,7 @@ void insert_runtime_tree_link_0084(RuntimeTreeNode *node, RuntimeTreeLink84 *lin
                 script_runtime_root->global_link_0084_head = link;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             if(script_runtime_root->global_link_0084_tail != nullptr)
             {
@@ -2403,7 +2402,7 @@ void remove_runtime_tree_link_0084_range(RuntimeTreeNode *parent, RuntimeTreeNod
                 script_runtime_root->global_link_0084_head = successor;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             RuntimeTreeLink84 *previous = script_runtime_root->global_link_0084_head;
             if(previous == node->link_0084_head)
@@ -2503,7 +2502,7 @@ uint32_t parse_runtime_tree_link_008c(ScriptParserState *parser)
     char value[0x80];
     if(parse_script_value_token(parser, value, 0x20) == SCRIPT_PARSE_END)
         return 0;
-    auto *link = static_cast<RuntimeTreeLink8C *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeLink8C)));
+    auto *link = (RuntimeTreeLink8C *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeLink8C));
     if(link == nullptr)
         return 0;
     RuntimeTreeNode *node = parser->owner;
@@ -2522,7 +2521,7 @@ uint32_t parse_runtime_tree_link_008c(ScriptParserState *parser)
             if(second != SCRIPT_INTEGER_INVALID)
                 link->line_second = second;
             link->flags |= RUNTIME_PATH_HAS_LINE_DELTA;
-            code = static_cast<uint32_t>(second);
+            code = (uint32_t)second;
         }
         else if(code == 0x00400000)
         {
@@ -2533,7 +2532,7 @@ uint32_t parse_runtime_tree_link_008c(ScriptParserState *parser)
             const int32_t time = parse_script_integer_expression(parser);
             if(time != SCRIPT_INTEGER_INVALID)
                 link->time = time;
-            code = static_cast<uint32_t>(time);
+            code = (uint32_t)time;
         }
         else if(code == 0x02000000)
         {
@@ -2549,7 +2548,7 @@ uint32_t parse_runtime_tree_link_008c(ScriptParserState *parser)
             const int32_t height = parse_script_integer_expression(parser);
             if(height != SCRIPT_INTEGER_INVALID)
                 link->height = height;
-            code = static_cast<uint32_t>(height);
+            code = (uint32_t)height;
         }
     } while(code != SCRIPT_PARSE_END);
 
@@ -2574,7 +2573,7 @@ uint32_t parse_runtime_tree_link_007c(ScriptParserState *parser)
     char value[0x80];
     if(parse_script_value_token(parser, value, 0x20) == SCRIPT_PARSE_END)
         return 0;
-    auto *link = static_cast<RuntimeTreeLink7C *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeLink7C)));
+    auto *link = (RuntimeTreeLink7C *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeTreeLink7C));
     if(link == nullptr)
         return 0;
     RuntimeTreeNode *node = parser->owner;
@@ -2607,7 +2606,7 @@ uint32_t parse_runtime_tree_link_007c(ScriptParserState *parser)
             if(maximum != SCRIPT_INTEGER_INVALID)
                 link->random_maximum = maximum;
             link->flags |= RUNTIME_INTERACTION_RANDOM_RANGE;
-            code = static_cast<uint32_t>(maximum);
+            code = (uint32_t)maximum;
         }
         else if(code == SCRIPT_SCOPE_IMAGE)
         {
@@ -2667,7 +2666,7 @@ uint32_t parse_runtime_tree_link_007c(ScriptParserState *parser)
             if(height != SCRIPT_INTEGER_INVALID)
                 link->height = height;
             link->flags |= RUNTIME_INTERACTION_RECTANGLE;
-            code = static_cast<uint32_t>(height);
+            code = (uint32_t)height;
         }
         else if(code == SCRIPT_SCOPE_COMMAND)
         {
@@ -2735,7 +2734,7 @@ uint32_t match_runtime_tree_link_007c_interaction_internal(uintptr_t *state, con
     uint32_t criteria_flags = criteria->flags;
     if(criteria_flags == 0)
         return 1;
-    const uint32_t state_flags = static_cast<uint32_t>(state[14]);
+    const uint32_t state_flags = (uint32_t)state[14];
     if((criteria_flags & RUNTIME_INTERACTION_UP_DOWN) != 0)
         criteria_flags |= state_flags & RUNTIME_INTERACTION_PARENT_COMMAND;
     if((criteria_flags & RUNTIME_INTERACTION_VALUE_MASK) != 0)
@@ -2747,8 +2746,7 @@ uint32_t match_runtime_tree_link_007c_interaction_internal(uintptr_t *state, con
     }
     for(uint32_t index = 0; index < 5; ++index)
     {
-        const uintptr_t values[]{ criteria->command_bit, reinterpret_cast<uintptr_t>(criteria->source_object), reinterpret_cast<uintptr_t>(criteria->destination_object),
-            reinterpret_cast<uintptr_t>(criteria->zone_link), criteria->reserved_0084 };
+        const uintptr_t values[]{ criteria->command_bit, (uintptr_t)criteria->source_object, (uintptr_t)criteria->destination_object, (uintptr_t)criteria->zone_link, criteria->reserved_0084 };
         if((criteria_flags & (1u << index)) != 0 && values[index] != state[index])
             return 0;
     }
@@ -2767,8 +2765,8 @@ uint32_t match_runtime_tree_link_007c_interaction_internal(uintptr_t *state, con
             return 0;
         if((criteria_flags & RUNTIME_INTERACTION_RECTANGLE) != 0)
         {
-            if(static_cast<int32_t>(criteria->width) < primary->x || static_cast<int32_t>(criteria->height) < primary->y || primary->x + static_cast<int32_t>(primary->width) < criteria->x
-                || primary->y + static_cast<int32_t>(primary->height) < criteria->y)
+            if((int32_t)criteria->width < primary->x || (int32_t)criteria->height < primary->y || primary->x + (int32_t)primary->width < criteria->x
+                || primary->y + (int32_t)primary->height < criteria->y)
             {
                 return 0;
             }
@@ -2937,8 +2935,8 @@ RuntimeTreeLink7C *find_last_runtime_tree_link_007c(RuntimeTreeNode *root)
 RuntimeTreeLink7C *find_runtime_tree_link_007c_insertion_predecessor(RuntimeTreeNode *node)
 {
     RuntimeTreeNode *parent = node->parent;
-    if(parent == nullptr || parent == reinterpret_cast<RuntimeTreeNode *>(-1))
-        return reinterpret_cast<RuntimeTreeLink7C *>(-1);
+    if(parent == nullptr || parent == (RuntimeTreeNode *)-1)
+        return (RuntimeTreeLink7C *)-1;
     for(RuntimeTreeNode *previous = node->previous; previous != nullptr; previous = previous->previous)
     {
         RuntimeTreeLink7C *link = find_last_runtime_tree_link_007c(previous);
@@ -2962,7 +2960,7 @@ void insert_runtime_tree_link_007c(RuntimeTreeNode *node, RuntimeTreeLink7C *lin
                 script_runtime_root->global_link_007c_head = link;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             if(script_runtime_root->global_link_007c_tail != nullptr)
             {
@@ -3005,7 +3003,7 @@ void remove_runtime_tree_link_007c_range(RuntimeTreeNode *parent, RuntimeTreeNod
                 script_runtime_root->global_link_007c_head = successor;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             RuntimeTreeLink7C *previous = script_runtime_root->global_link_007c_head;
             if(previous == node->link_007c_head)
@@ -3065,8 +3063,8 @@ ScriptObjectContainer *find_last_script_object_container(RuntimeTreeNode *root)
 ScriptObjectContainer *find_script_object_container_insertion_predecessor(RuntimeTreeNode *node)
 {
     RuntimeTreeNode *parent = node->parent;
-    if(parent == nullptr || parent == reinterpret_cast<RuntimeTreeNode *>(-1))
-        return reinterpret_cast<ScriptObjectContainer *>(-1);
+    if(parent == nullptr || parent == (RuntimeTreeNode *)-1)
+        return (ScriptObjectContainer *)-1;
     for(RuntimeTreeNode *previous = node->previous; previous != nullptr; previous = previous->previous)
     {
         ScriptObjectContainer *container = find_last_script_object_container(previous);
@@ -3086,7 +3084,7 @@ uint32_t parse_script_object_container(ScriptParserState *parser)
     if(parse_script_value_token(parser, object_name, 0x20) == SCRIPT_PARSE_END)
         return 0;
 
-    auto *container = static_cast<ScriptObjectContainer *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(ScriptObjectContainer)));
+    auto *container = (ScriptObjectContainer *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(ScriptObjectContainer));
     if(container == nullptr)
         return 0;
 
@@ -3142,14 +3140,14 @@ uint32_t parse_script_object_container(ScriptParserState *parser)
                 }
             }
             ++container->slot_count;
-            query_or_create_script_object_field(object_name, field_name, value, static_cast<int32_t>(value_type));
+            query_or_create_script_object_field(object_name, field_name, value, (int32_t)value_type);
             if(value[0] == 0)
             {
                 --container->slot_count;
             }
             else
             {
-                if(next_truth_value != SCRIPT_BOOLEAN_FALSE && static_cast<int32_t>(next_truth_value) > 0)
+                if(next_truth_value != SCRIPT_BOOLEAN_FALSE && (int32_t)next_truth_value > 0)
                     container->required_mask |= 1u << ((container->slot_count - 1) & 31);
                 ScriptObjectSlot &slot = container->slots[container->slot_count - 1];
                 slot.active_field_mask = &object->active_field_mask;
@@ -3195,7 +3193,7 @@ void insert_script_object_container(RuntimeTreeNode *node, ScriptObjectContainer
                 script_runtime_root->containers = container;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             if(script_runtime_root->container_tail != nullptr)
             {
@@ -3238,7 +3236,7 @@ void remove_script_object_container_range(RuntimeTreeNode *parent, RuntimeTreeNo
                 script_runtime_root->containers = successor;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             ScriptObjectContainer *previous = script_runtime_root->containers;
             if(previous == node->container_head)
@@ -3351,8 +3349,8 @@ RuntimeTreeLink8C *find_last_runtime_tree_link_008c(RuntimeTreeNode *root)
 RuntimeTreeLink8C *find_runtime_tree_link_008c_insertion_predecessor(RuntimeTreeNode *node)
 {
     RuntimeTreeNode *parent = node->parent;
-    if(parent == nullptr || parent == reinterpret_cast<RuntimeTreeNode *>(-1))
-        return reinterpret_cast<RuntimeTreeLink8C *>(-1);
+    if(parent == nullptr || parent == (RuntimeTreeNode *)-1)
+        return (RuntimeTreeLink8C *)-1;
     for(RuntimeTreeNode *previous = node->previous; previous != nullptr; previous = previous->previous)
     {
         RuntimeTreeLink8C *link = find_last_runtime_tree_link_008c(previous);
@@ -3376,7 +3374,7 @@ void insert_runtime_tree_link_008c(RuntimeTreeNode *node, RuntimeTreeLink8C *lin
                 script_runtime_root->global_link_008c_head = link;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             if(script_runtime_root->global_link_008c_tail != nullptr)
             {
@@ -3419,7 +3417,7 @@ void remove_runtime_tree_link_008c_range(RuntimeTreeNode *parent, RuntimeTreeNod
                 script_runtime_root->global_link_008c_head = successor;
             return;
         }
-        if(parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+        if(parent == (RuntimeTreeNode *)-1)
         {
             RuntimeTreeLink8C *previous = script_runtime_root->global_link_008c_head;
             if(previous == node->link_008c_head)

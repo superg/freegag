@@ -61,7 +61,7 @@ void resume_runtime_state()
     if(allowed)
     {
         graphics_host_flags &= ~RUNTIME_HOST_SCENE_SWITCH_DEFERRED;
-        switch_runtime_scene(reinterpret_cast<void *>(runtime_state_value));
+        switch_runtime_scene((void *)runtime_state_value);
     }
 }
 
@@ -171,8 +171,8 @@ DisplaySceneNode *acquire_runtime_text_input_scene(uint32_t index, int32_t x, in
     const intptr_t current_identifier = runtime_display_context.input_scene_identifier;
     if(current_identifier != 0 && begin_display_scene_update(current_identifier) == 0)
     {
-        auto *current = reinterpret_cast<DisplaySceneNode *>(current_identifier);
-        if(width <= static_cast<uint32_t>(current->width) && height <= static_cast<uint32_t>(current->height))
+        auto *current = (DisplaySceneNode *)current_identifier;
+        if(width <= (uint32_t)current->width && height <= (uint32_t)current->height)
         {
             runtime_text_input_guarded_scene = current_identifier;
             flags |= DISPLAY_SCENE_PRESERVE_DIMENSIONS;
@@ -222,7 +222,7 @@ void process_runtime_text_input(RuntimeCommandLoopState *state)
         state->flags &= ~RUNTIME_COMMAND_TEXT_INPUT_ACTIVE;
         if(state->input_scene_identifier != 0)
         {
-            release_display_scene_node(state->input_scene_identifier, reinterpret_cast<intptr_t>(state));
+            release_display_scene_node(state->input_scene_identifier, (intptr_t)state);
             state->input_scene_identifier = 0;
         }
         return;
@@ -241,7 +241,7 @@ void process_runtime_text_input(RuntimeCommandLoopState *state)
         }
         else
         {
-            if(static_cast<int8_t>(value) > '@')
+            if((int8_t)value > '@')
             {
                 uint32_t letter_mode = state->input_text_flags & RUNTIME_TEXT_INPUT_LETTER_CASE_MASK;
                 if(letter_mode == RUNTIME_TEXT_INPUT_LOWERCASE)
@@ -249,7 +249,7 @@ void process_runtime_text_input(RuntimeCommandLoopState *state)
                 else if(letter_mode == RUNTIME_TEXT_INPUT_UPPERCASE)
                     value &= 0xdf;
             }
-            state->input_text[cursor] = static_cast<char>(value);
+            state->input_text[cursor] = (char)value;
             cursor = state->input_cursor++;
             state->input_text[cursor + 1] = '\0';
             changed = true;
@@ -285,8 +285,8 @@ void process_runtime_text_input(RuntimeCommandLoopState *state)
         && initialize_runtime_standalone_text(runtime_display_context.input_text, text_state.x, text_state.y, text_state.font_identity, text_state.low_color, text_state.high_color, &text_state) != 0)
     {
         DisplaySceneDescriptor descriptor;
-        runtime_display_context.input_scene_identifier = reinterpret_cast<intptr_t>(acquire_runtime_text_input_scene(runtime_display_context.input_scene_index, 0, 0, text_state.bounds[2],
-            text_state.bounds[3], 0x120000, reinterpret_cast<intptr_t>(&runtime_display_context), &descriptor, nullptr));
+        runtime_display_context.input_scene_identifier = (intptr_t)acquire_runtime_text_input_scene(runtime_display_context.input_scene_index, 0, 0, text_state.bounds[2], text_state.bounds[3],
+            0x120000, (intptr_t)&runtime_display_context, &descriptor, nullptr);
         if(begin_runtime_text_input_scene_update(runtime_display_context.input_scene_identifier) == 0)
         {
             draw_runtime_standalone_text(&text_state, &descriptor);
@@ -424,7 +424,7 @@ uint32_t process_runtime_queued_input()
         switch(input.type)
         {
         case RuntimeQueuedInputType::POINTER_MOVE:
-            return update_runtime_pointer_region(static_cast<int32_t>(input.packed_position & 0xffff), static_cast<int32_t>(input.packed_position >> 16));
+            return update_runtime_pointer_region((int32_t)(input.packed_position & 0xffff), (int32_t)(input.packed_position >> 16));
         case RuntimeQueuedInputType::LEFT_BUTTON_DOWN:
             return handle_runtime_right_button_down();
         case RuntimeQueuedInputType::LEFT_BUTTON_UP:
@@ -454,7 +454,7 @@ void initialize_runtime_input_session(void *first, void *second, void *selector,
     reset_runtime_byte_queue();
     runtime_display_context.input_text[1] = '\0';
     runtime_display_context.input_cursor = 0;
-    runtime_display_context.input_text_flags = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(session_value));
+    runtime_display_context.input_text_flags = (uint32_t)(uintptr_t)session_value;
     runtime_display_context.input_text[0] = '-';
     runtime_display_context.input_end = character_width;
     if(runtime_display_context.input_end == 0)
@@ -465,8 +465,8 @@ void initialize_runtime_input_session(void *first, void *second, void *selector,
     void *font_identity = nullptr;
     if(record != nullptr)
         font_identity = record->identity_context;
-    if(initialize_runtime_standalone_text(runtime_display_context.input_text, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(first)), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(second)),
-           font_identity, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(fourth)), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(fifth)), &runtime_display_context.input_text_state)
+    if(initialize_runtime_standalone_text(runtime_display_context.input_text, (uint32_t)(uintptr_t)first, (uint32_t)(uintptr_t)second, font_identity, (uint32_t)(uintptr_t)fourth,
+           (uint32_t)(uintptr_t)fifth, &runtime_display_context.input_text_state)
         != 0)
     {
         runtime_display_context.input_scene_index = find_available_display_scene_index(0x80000);
@@ -479,9 +479,9 @@ void initialize_runtime_input_session(void *first, void *second, void *selector,
         if(locked_scene != nullptr)
         {
             DisplaySceneDescriptor descriptor;
-            runtime_display_context.input_scene_identifier = reinterpret_cast<intptr_t>(acquire_display_scene_node(runtime_display_context.input_scene_index,
-                static_cast<int32_t>(reinterpret_cast<uintptr_t>(first)), static_cast<int32_t>(reinterpret_cast<uintptr_t>(second)), runtime_display_context.input_text_state.bounds[2],
-                runtime_display_context.input_text_state.bounds[3], 0x20000, reinterpret_cast<intptr_t>(&runtime_display_context), &descriptor, &default_display_pixel_format));
+            runtime_display_context.input_scene_identifier = (intptr_t)acquire_display_scene_node(runtime_display_context.input_scene_index, (int32_t)(uintptr_t)first, (int32_t)(uintptr_t)second,
+                runtime_display_context.input_text_state.bounds[2], runtime_display_context.input_text_state.bounds[3], 0x20000, (intptr_t)&runtime_display_context, &descriptor,
+                &default_display_pixel_format);
             if(begin_display_scene_update(runtime_display_context.input_scene_identifier) == 0)
             {
                 draw_runtime_standalone_text(&runtime_display_context.input_text_state, &descriptor);
@@ -568,10 +568,10 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         }
         else
         {
-            target = static_cast<RuntimeTreeNode *>(find_runtime_tree_identity_by_name_recursive(tree, first));
+            target = (RuntimeTreeNode *)find_runtime_tree_identity_by_name_recursive(tree, first);
             if(target == nullptr)
             {
-                target = static_cast<RuntimeTreeNode *>(find_runtime_tree_root_identity_by_name(first));
+                target = (RuntimeTreeNode *)find_runtime_tree_root_identity_by_name(first);
                 if(target == nullptr)
                     return RuntimeScriptOpcodeDisposition::COMPLETE;
             }
@@ -592,7 +592,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                 refresh_runtime_pointer_region();
                 return RuntimeScriptOpcodeDisposition::FINISH_LINK;
             }
-            auto *deactivated = reinterpret_cast<RuntimeTreeNode *>(static_cast<uintptr_t>(deactivate_runtime_tree_and_visuals(target, previous)));
+            auto *deactivated = (RuntimeTreeNode *)(uintptr_t)deactivate_runtime_tree_and_visuals(target, previous);
             if((previous->flags & RUNTIME_TREE_SECTION_FALLBACK_ENABLED) == 0 || deactivated == previous)
                 reset_runtime_tree_parser_contexts(deactivated);
             else
@@ -600,7 +600,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             if(opcode != 0xb0000000)
             {
                 rebuild_runtime_tree_resources(deactivated);
-                deactivated = static_cast<RuntimeTreeNode *>(state->runtime_tree_identity);
+                deactivated = (RuntimeTreeNode *)state->runtime_tree_identity;
             }
             state->runtime_tree_identity = deactivated;
             refresh_runtime_pointer_region();
@@ -609,7 +609,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         }
 
         destroy_runtime_tree_resources(target);
-        const bool root_level = target->parent == reinterpret_cast<void *>(static_cast<intptr_t>(-1));
+        const bool root_level = target->parent == (void *)(intptr_t)-1;
         std::memcpy(first, target->name, sizeof(first));
         std::memcpy(typed_value, parser->owner->name, 0x20);
         if(root_level || (reset_runtime_tree_parser_contexts(tree), root_level) || find_runtime_tree_descendant_identity_by_name(tree, first) != nullptr)
@@ -639,7 +639,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             else
             {
                 const uint32_t flags = query_runtime_resource_playback_flags(primary->resource_identity);
-                constexpr uint32_t pending_bitmap_flags = static_cast<uint32_t>(RUNTIME_MEDIA_INITIALIZING) | static_cast<uint32_t>(RUNTIME_RESOURCE_TYPE_BITMAP);
+                constexpr uint32_t pending_bitmap_flags = (uint32_t)RUNTIME_MEDIA_INITIALIZING | (uint32_t)RUNTIME_RESOURCE_TYPE_BITMAP;
                 if(flags != 0 && (flags & pending_bitmap_flags) == 0
                     && ((flags & RUNTIME_RESOURCE_TYPE_ANIMATION) == 0 || (flags & RUNTIME_RESOURCE_PRIMARY) == 0 || (flags & RUNTIME_RESOURCE_INDEPENDENT_SCENE) != 0)
                     && ((flags & RUNTIME_RESOURCE_LOOP) == 0 || query_runtime_resource_frame_limit(primary->resource_identity) != RUNTIME_RESOURCE_FRAME_LIMIT_UNBOUNDED))
@@ -662,8 +662,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             else
             {
                 const uint32_t flags = query_runtime_resource_playback_flags(primary->resource_identity);
-                constexpr uint32_t pending_primary_bitmap_flags =
-                    static_cast<uint32_t>(RUNTIME_MEDIA_INITIALIZING) | static_cast<uint32_t>(RUNTIME_RESOURCE_TYPE_BITMAP) | static_cast<uint32_t>(RUNTIME_RESOURCE_PRIMARY);
+                constexpr uint32_t pending_primary_bitmap_flags = (uint32_t)RUNTIME_MEDIA_INITIALIZING | (uint32_t)RUNTIME_RESOURCE_TYPE_BITMAP | (uint32_t)RUNTIME_RESOURCE_PRIMARY;
                 if(flags != 0 && (flags & pending_primary_bitmap_flags) == 0 && (flags & RUNTIME_RESOURCE_TYPE_ANIMATION) != 0)
                     return RuntimeScriptOpcodeDisposition::PAUSE;
             }
@@ -688,7 +687,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         {
             parse_script_typed_value(parser, typed_value, &value_type);
             if(value_type != SCRIPT_VALUE_TYPE_INVALID)
-                resolve_state_field_reference(first, second, typed_value, static_cast<ScriptValueType>(value_type));
+                resolve_state_field_reference(first, second, typed_value, (ScriptValueType)value_type);
         }
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
@@ -771,13 +770,13 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         {
             if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
             {
-                uintptr_t selection = static_cast<uint32_t>(parse_script_integer_expression(parser));
+                uintptr_t selection = (uint32_t)parse_script_integer_expression(parser);
                 char selection_name[0x20];
                 if(selection == SCRIPT_INTEGER_INVALID)
                 {
                     if(parse_script_value_token(parser, selection_name, sizeof(selection_name)) == SCRIPT_PARSE_END)
                         return RuntimeScriptOpcodeDisposition::COMPLETE;
-                    selection = reinterpret_cast<uintptr_t>(selection_name);
+                    selection = (uintptr_t)selection_name;
                 }
                 else
                 {
@@ -811,17 +810,17 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             return RuntimeScriptOpcodeDisposition::PAUSE;
         if(state->input_cursor == 0)
         {
-            void *first_value = reinterpret_cast<void *>(static_cast<uintptr_t>(parse_script_integer_expression(parser)));
-            void *second_value = reinterpret_cast<void *>(static_cast<uintptr_t>(parse_script_integer_expression(parser)));
+            void *first_value = (void *)(uintptr_t)parse_script_integer_expression(parser);
+            void *second_value = (void *)(uintptr_t)parse_script_integer_expression(parser);
             parse_script_value_token(parser, first, sizeof(first));
-            void *fourth_value = reinterpret_cast<void *>(static_cast<uintptr_t>(parse_script_integer_expression(parser)));
-            void *fifth_value = reinterpret_cast<void *>(static_cast<uintptr_t>(parse_script_integer_expression(parser)));
+            void *fourth_value = (void *)(uintptr_t)parse_script_integer_expression(parser);
+            void *fifth_value = (void *)(uintptr_t)parse_script_integer_expression(parser);
             if(parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
             {
-                uint32_t character_width = static_cast<uint32_t>(parse_script_integer_expression(parser));
+                uint32_t character_width = (uint32_t)parse_script_integer_expression(parser);
                 if(character_width == SCRIPT_INTEGER_INVALID)
                     character_width = 0;
-                void *session_value = reinterpret_cast<void *>(static_cast<uintptr_t>(parse_image_flag(parser)));
+                void *session_value = (void *)(uintptr_t)parse_image_flag(parser);
                 RuntimeFixedNameListNode *fixed = find_runtime_fixed_name_list_node(first);
                 initialize_runtime_input_session(first_value, second_value, fixed == nullptr ? nullptr : fixed->resource_identity, fourth_value, fifth_value, character_width, session_value);
                 return RuntimeScriptOpcodeDisposition::PAUSE;
@@ -861,7 +860,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             }
             if(should_send_runtime_script_message(command))
             {
-                HostEventResult event_result = send_application_event(static_cast<uint32_t>(command), std::move(payload));
+                HostEventResult event_result = send_application_event((uint32_t)command, std::move(payload));
                 if(const auto *value = std::get_if<uint32_t>(&event_result))
                     result = *value;
             }
@@ -871,7 +870,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             result = 0;
             while(state->external_command_pending != 0)
             {
-                result |= static_cast<uint32_t>(run_runtime_command_loop(state));
+                result |= (uint32_t)run_runtime_command_loop(state);
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
         }
@@ -896,8 +895,8 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                 identifier = state->input_alternate_scene_identifier;
                 x = parse_script_integer_expression(parser);
                 y = parse_script_integer_expression(parser);
-                width = static_cast<uint32_t>(parse_script_integer_expression(parser));
-                height = static_cast<uint32_t>(parse_script_integer_expression(parser));
+                width = (uint32_t)parse_script_integer_expression(parser);
+                height = (uint32_t)parse_script_integer_expression(parser);
                 if(x == SCRIPT_INTEGER_INVALID)
                     x = 0;
                 if(y == SCRIPT_INTEGER_INVALID)
@@ -912,8 +911,8 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                 identifier = scene->scene_identifier;
                 x = parse_script_integer_expression(parser);
                 y = parse_script_integer_expression(parser);
-                width = static_cast<uint32_t>(parse_script_integer_expression(parser));
-                height = static_cast<uint32_t>(parse_script_integer_expression(parser));
+                width = (uint32_t)parse_script_integer_expression(parser);
+                height = (uint32_t)parse_script_integer_expression(parser);
                 if(x == SCRIPT_INTEGER_INVALID)
                     x = 0;
                 if(y == SCRIPT_INTEGER_INVALID)
@@ -939,7 +938,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
         {
             const uint32_t fade_flag = parse_image_flag(parser);
-            if(static_cast<int32_t>(fade_flag) > 0)
+            if((int32_t)fade_flag > 0)
             {
                 const int32_t duration = parse_script_integer_expression(parser);
                 RuntimeTreePrimaryResourceLink *primary = find_global_runtime_tree_primary_resource_link_by_name(first);
@@ -952,12 +951,12 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                         {
                             if(fade_flag == SCRIPT_BOOLEAN_TRUE)
                             {
-                                set_runtime_sound_volume(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(record->identity_context)), 0);
-                                fade_out_runtime_sound(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(record->identity_context)), duration, 1);
+                                set_runtime_sound_volume((uint32_t)(uintptr_t)record->identity_context, 0);
+                                fade_out_runtime_sound((uint32_t)(uintptr_t)record->identity_context, duration, 1);
                             }
                             else if(fade_flag == SCRIPT_BOOLEAN_FALSE)
                             {
-                                fade_in_runtime_sound(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(record->identity_context)), duration, 1);
+                                fade_in_runtime_sound((uint32_t)(uintptr_t)record->identity_context, duration, 1);
                             }
                         }
                         release_runtime_lock_record(record);
@@ -1018,7 +1017,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                 if(control_opcode == 0x5000)
                 {
                     parse_script_typed_value(parser, typed_value, &value_type);
-                    if((value_type != SCRIPT_VALUE_TYPE_INVALID && compare_script_object_field(first, second, typed_value, static_cast<int32_t>(value_type)))
+                    if((value_type != SCRIPT_VALUE_TYPE_INVALID && compare_script_object_field(first, second, typed_value, (int32_t)value_type))
                         || scan_runtime_tree_link_007c_control_boundary(link, 0x60000) == 0x6000)
                     {
                         return RuntimeScriptOpcodeDisposition::COMPLETE;
@@ -1037,7 +1036,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             }
             else if(control_opcode == 0x80000)
             {
-                if(parse_script_value_token(parser, reinterpret_cast<char *>(typed_value), 0x20) != SCRIPT_PARSE_END && script_object_container_state_matches_by_name(typed_value))
+                if(parse_script_value_token(parser, (char *)typed_value, 0x20) != SCRIPT_PARSE_END && script_object_container_state_matches_by_name(typed_value))
                     return RuntimeScriptOpcodeDisposition::COMPLETE;
                 boundary = scan_runtime_tree_link_007c_control_boundary(link, 0x60000);
             }
@@ -1075,7 +1074,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             parse_script_value_token(parser, first, sizeof(first));
             if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
             {
-                resolve_state_field_reference(first, second, state->game_result_data, static_cast<ScriptValueType>(state->game_result_type));
+                resolve_state_field_reference(first, second, state->game_result_data, (ScriptValueType)state->game_result_type);
                 std::memset(state->game_result_data, 0, sizeof(state->game_result_data));
                 state->game_result_type = 0;
             }
@@ -1117,7 +1116,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
     {
         void *parent_identity;
         if(opcode == 0x7000)
-            parent_identity = reinterpret_cast<void *>(static_cast<intptr_t>(-1));
+            parent_identity = (void *)(intptr_t)-1;
         else if(opcode == 0x8000)
             parent_identity = tree;
         else
@@ -1147,7 +1146,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                 RuntimeLockRecord *record = acquire_runtime_lock_record(destination_primary->resource_identity);
                 if(record != nullptr)
                 {
-                    destination = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(record->scene_identifier));
+                    destination = (DisplaySceneNode *)(uintptr_t)record->scene_identifier;
                     release_runtime_lock_record(record);
                 }
             }
@@ -1155,9 +1154,9 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             {
                 RuntimeTreeSceneLink *destination_scene = find_global_runtime_tree_scene_link_by_name(second);
                 if(destination_scene != nullptr)
-                    destination = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(destination_scene->scene_identifier));
+                    destination = (DisplaySceneNode *)(uintptr_t)destination_scene->scene_identifier;
                 else if(strings_equal(second, "BACKGND"))
-                    destination = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(state->input_alternate_scene_identifier));
+                    destination = (DisplaySceneNode *)(uintptr_t)state->input_alternate_scene_identifier;
             }
             if(destination != nullptr)
             {
@@ -1177,8 +1176,8 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                         RuntimeLockRecord *record = acquire_runtime_lock_record(source_primary->resource_identity);
                         if(record != nullptr)
                         {
-                            auto *resource = reinterpret_cast<RuntimeResourceObject *>(record);
-                            source = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(record->scene_identifier));
+                            auto *resource = (RuntimeResourceObject *)record;
+                            source = (DisplaySceneNode *)(uintptr_t)record->scene_identifier;
                             rectangle.left = parse_script_integer_expression(parser);
                             rectangle.top = parse_script_integer_expression(parser);
                             rectangle.right = parse_script_integer_expression(parser);
@@ -1188,9 +1187,9 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                             if(rectangle.top == SCRIPT_INTEGER_INVALID)
                                 rectangle.top = 0;
                             if(rectangle.right == SCRIPT_INTEGER_INVALID)
-                                rectangle.right = static_cast<int32_t>(resource->output_width);
+                                rectangle.right = (int32_t)resource->output_width;
                             if(rectangle.bottom == SCRIPT_INTEGER_INVALID)
-                                rectangle.bottom = static_cast<int32_t>(resource->output_height);
+                                rectangle.bottom = (int32_t)resource->output_height;
                             release_runtime_lock_record(record);
                         }
                     }
@@ -1199,7 +1198,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                         RuntimeTreeSceneLink *source_scene = find_global_runtime_tree_scene_link_by_name(second);
                         if(source_scene != nullptr && source_scene->scene_identifier != 0)
                         {
-                            source = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(source_scene->scene_identifier));
+                            source = (DisplaySceneNode *)(uintptr_t)source_scene->scene_identifier;
                             rectangle.left = parse_script_integer_expression(parser);
                             rectangle.top = parse_script_integer_expression(parser);
                             rectangle.right = parse_script_integer_expression(parser);
@@ -1209,13 +1208,13 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                             if(rectangle.top == SCRIPT_INTEGER_INVALID)
                                 rectangle.top = 0;
                             if(rectangle.right == SCRIPT_INTEGER_INVALID)
-                                rectangle.right = static_cast<int32_t>(source_scene->width);
+                                rectangle.right = (int32_t)source_scene->width;
                             if(rectangle.bottom == SCRIPT_INTEGER_INVALID)
-                                rectangle.bottom = static_cast<int32_t>(source_scene->height);
+                                rectangle.bottom = (int32_t)source_scene->height;
                         }
                         else if(strings_equal(second, "BACKGND"))
                         {
-                            source = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(state->input_alternate_scene_identifier));
+                            source = (DisplaySceneNode *)(uintptr_t)state->input_alternate_scene_identifier;
                             rectangle.left = parse_script_integer_expression(parser);
                             rectangle.top = parse_script_integer_expression(parser);
                             rectangle.right = parse_script_integer_expression(parser);
@@ -1329,8 +1328,8 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                         }
                         if(runtime_deadline_pending(state->script_clock, primary->movement_deadline))
                             return RuntimeScriptOpcodeDisposition::PAUSE;
-                        if((primary->flags & RUNTIME_MOVEMENT_STOPPED) == 0 && path->x <= primary->x && path->y <= primary->y && primary->x <= static_cast<int32_t>(path->width)
-                            && primary->y <= static_cast<int32_t>(path->height))
+                        if((primary->flags & RUNTIME_MOVEMENT_STOPPED) == 0 && path->x <= primary->x && path->y <= primary->y && primary->x <= (int32_t)path->width
+                            && primary->y <= (int32_t)path->height)
                         {
                             if((path->flags & RUNTIME_PATH_HAS_LINE_DELTA) != 0)
                             {
@@ -1354,7 +1353,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             const int32_t duration = parse_script_integer_expression(parser);
             if(duration != SCRIPT_INTEGER_INVALID)
             {
-                link->wait_deadline = state->script_clock + static_cast<uint32_t>(duration);
+                link->wait_deadline = state->script_clock + (uint32_t)duration;
                 link->owner_flags |= RUNTIME_SCRIPT_LINK_WAIT_PENDING;
                 return RuntimeScriptOpcodeDisposition::PAUSE;
             }
@@ -1434,7 +1433,7 @@ bool should_send_runtime_script_message(int32_t command)
 {
     // The transition can acknowledge its host-event caller before the UI thread finishes the callback. Suppress another synchronous 2010 send from that same physical press at the sending
     // boundary, where it cannot block waiting for the still-busy UI thread.
-    if(command == static_cast<int32_t>(HostApplicationCommand::TOGGLE_FULLSCREEN))
+    if(command == (int32_t)HostApplicationCommand::TOGGLE_FULLSCREEN)
     {
         if(desktop_fullscreen_toggle_latched)
             return false;
@@ -1446,7 +1445,7 @@ bool should_send_runtime_script_message(int32_t command)
 
 void execute_script_commands(void *parameter)
 {
-    auto *state = static_cast<RuntimeCommandLoopState *>(parameter);
+    auto *state = (RuntimeCommandLoopState *)parameter;
     uint32_t previous_tick = runtime_milliseconds();
     // Initialize before the first outer pass so SWRAND always has a defined prior value.
     int32_t random_value = 0;
@@ -1543,7 +1542,7 @@ bool update_runtime_target(void *, RuntimeCommandBounds *bounds, int mode)
 {
     if(mode == 1)
     {
-        synchronize_display_region(reinterpret_cast<DisplayRectangle *>(bounds), 1);
+        synchronize_display_region((DisplayRectangle *)bounds, 1);
         return true;
     }
     if(mode == 0x10000)

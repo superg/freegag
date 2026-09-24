@@ -172,7 +172,7 @@ RuntimeResourceCacheEntry *get_or_create_runtime_resource_cache_entry(void *pare
     RuntimeResourceCacheEntry *entry = find_runtime_resource_cache_entry(parent_identity, name);
     if(entry != nullptr)
         return entry;
-    entry = static_cast<RuntimeResourceCacheEntry *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry)));
+    entry = (RuntimeResourceCacheEntry *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry));
     std::memcpy(entry->name, name, sizeof(entry->name));
     append_runtime_named_child(parent, entry);
     return entry;
@@ -196,7 +196,7 @@ RuntimeResourceCacheEntry *get_or_create_runtime_child_by_data(void *parent_iden
             break;
         entry = entry->next;
     }
-    entry = static_cast<RuntimeResourceCacheEntry *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry)));
+    entry = (RuntimeResourceCacheEntry *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry));
     entry->data = data;
     append_runtime_named_child(parent, entry);
     return entry;
@@ -228,7 +228,7 @@ void add_script_object_to_runtime_named_node(const void *node_name, const char *
         entry = entry->next;
     }
 
-    entry = static_cast<RuntimeResourceCacheEntry *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry)));
+    entry = (RuntimeResourceCacheEntry *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry));
     entry->data = object->identity;
     std::memcpy(entry->name, object->name, sizeof(entry->name));
     append_runtime_named_child(parent, entry);
@@ -250,7 +250,7 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
     }
     if(parent == nullptr)
     {
-        parent = static_cast<RuntimeNamedNode *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeNamedNode)));
+        parent = (RuntimeNamedNode *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeNamedNode));
         if(parent == nullptr)
             return 0;
         std::memcpy(parent->name, value, sizeof(parent->name));
@@ -283,14 +283,14 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
                 if(integer != SCRIPT_INTEGER_INVALID)
                     parent->zone_top = integer;
                 integer = parse_script_integer_expression(parser);
-                parent->visible_entry_count = static_cast<uint32_t>(integer);
+                parent->visible_entry_count = (uint32_t)integer;
                 if(integer == SCRIPT_INTEGER_INVALID)
                     parent->visible_entry_count = 1;
                 integer = parse_script_integer_expression(parser);
                 if(integer != SCRIPT_INTEGER_INVALID)
                     parent->zone_right = integer;
                 integer = parse_script_integer_expression(parser);
-                result = static_cast<uint32_t>(integer);
+                result = (uint32_t)integer;
                 if(integer != SCRIPT_INTEGER_INVALID)
                     parent->zone_bottom = integer;
             }
@@ -308,7 +308,7 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
                     entry = entry->next;
                 if(entry == nullptr || entry->data != object->identity)
                 {
-                    entry = static_cast<RuntimeResourceCacheEntry *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry)));
+                    entry = (RuntimeResourceCacheEntry *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry));
                     entry->data = object->identity;
                     std::memcpy(entry->name, object->name, sizeof(entry->name));
                     append_runtime_named_child(parent, entry);
@@ -471,9 +471,9 @@ RuntimeNamedNode *get_or_create_runtime_named_node(const char *name)
     {
         last = node;
         if(strings_equal(name, node->name))
-            return static_cast<RuntimeNamedNode *>(node->identity);
+            return (RuntimeNamedNode *)node->identity;
     }
-    auto *node = static_cast<RuntimeNamedNode *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeNamedNode)));
+    auto *node = (RuntimeNamedNode *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeNamedNode));
     if(node == nullptr)
         return nullptr;
     int32_t index = 0;
@@ -487,7 +487,7 @@ RuntimeNamedNode *get_or_create_runtime_named_node(const char *name)
         last->next = node;
     else
         script_runtime_root->runtime_nodes = node;
-    return static_cast<RuntimeNamedNode *>(node->identity);
+    return (RuntimeNamedNode *)node->identity;
 }
 
 
@@ -550,7 +550,7 @@ uint32_t parse_runtime_visual_object(ScriptParserState *parser)
     }
     if(object == nullptr)
     {
-        object = static_cast<RuntimeVisualObject *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeVisualObject)));
+        object = (RuntimeVisualObject *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeVisualObject));
         if(object == nullptr)
             return 0;
         if(previous == nullptr)
@@ -614,7 +614,7 @@ uint32_t parse_runtime_visual_object(ScriptParserState *parser)
             const int32_t y = parse_script_integer_expression(parser);
             if(y != SCRIPT_INTEGER_INVALID)
                 object->position_y = y;
-            code = static_cast<uint32_t>(y);
+            code = (uint32_t)y;
         }
         if(code == SCRIPT_PARSE_END)
             break;
@@ -649,7 +649,7 @@ void *create_or_update_runtime_visual_object(const void *name, const void *file_
     }
     else
     {
-        object = static_cast<RuntimeVisualObject *>(allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeVisualObject)));
+        object = (RuntimeVisualObject *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeVisualObject));
         if(object == nullptr)
             return nullptr;
         if(previous == nullptr)
@@ -859,16 +859,16 @@ uint32_t synchronize_runtime_pointer_owner_slots(void *owner_identity, void *tre
     {
         if(child == nullptr)
         {
-            if(link != nullptr && link->owner_group_identity == reinterpret_cast<uintptr_t>(owner_identity))
+            if(link != nullptr && link->owner_group_identity == (uintptr_t)owner_identity)
             {
                 link->command_mask = 0;
                 if(link->primary_resource_identity != nullptr)
-                    static_cast<RuntimeTreePrimaryResourceLink *>(link->primary_resource_identity)->flags |= RUNTIME_PRIMARY_RESOURCE_REFRESH_PENDING;
+                    ((RuntimeTreePrimaryResourceLink *)link->primary_resource_identity)->flags |= RUNTIME_PRIMARY_RESOURCE_REFRESH_PENDING;
             }
         }
-        else if(link != nullptr && link->owner_group_identity == reinterpret_cast<uintptr_t>(owner_identity))
+        else if(link != nullptr && link->owner_group_identity == (uintptr_t)owner_identity)
         {
-            auto *object = static_cast<ScriptObjectState *>(child->data);
+            auto *object = (ScriptObjectState *)child->data;
             update_runtime_tree_link_0084(tree_identity, link->identity, 0, 0, 0, 0, 0, object, nullptr, 0, object->command_mask, SCRIPT_INTEGER_INVALID);
             if(link->primary_resource_identity != nullptr)
             {
@@ -878,7 +878,7 @@ uint32_t synchronize_runtime_pointer_owner_slots(void *owner_identity, void *tre
                 else if(object->visual_object != nullptr)
                     file_name = object->visual_object->file_name;
                 update_runtime_tree_primary_resource_link(tree_identity, link->primary_resource_identity, file_name, 0, 0, 0);
-                static_cast<RuntimeTreePrimaryResourceLink *>(link->primary_resource_identity)->flags &= ~RUNTIME_PRIMARY_RESOURCE_REFRESH_PENDING;
+                ((RuntimeTreePrimaryResourceLink *)link->primary_resource_identity)->flags &= ~RUNTIME_PRIMARY_RESOURCE_REFRESH_PENDING;
             }
         }
         if(link != nullptr)
@@ -905,7 +905,7 @@ RuntimeGenericBackendChild *attach_runtime_generic_backend_child(void *resource_
     }
     else
     {
-        auto *resource = reinterpret_cast<RuntimeResourceObject *>(resource_record);
+        auto *resource = (RuntimeResourceObject *)resource_record;
         if(secondary_resource_identity == nullptr)
             secondary_resource_identity = resource->secondary_resource_identity;
         if(fixed_resource_identity == nullptr)
@@ -916,9 +916,9 @@ RuntimeGenericBackendChild *attach_runtime_generic_backend_child(void *resource_
     RuntimeLockRecord *fixed_record = acquire_runtime_lock_record(fixed_resource_identity);
     if(secondary_record != nullptr && fixed_record != nullptr)
     {
-        const uintptr_t context[2]{ reinterpret_cast<uintptr_t>(owner_identity), find_available_display_scene_index(0x80000) };
-        auto *secondary_resource = reinterpret_cast<RuntimeResourceObject *>(secondary_record);
-        auto *fixed_resource = reinterpret_cast<RuntimeResourceObject *>(fixed_record);
+        const uintptr_t context[2]{ (uintptr_t)owner_identity, find_available_display_scene_index(0x80000) };
+        auto *secondary_resource = (RuntimeResourceObject *)secondary_record;
+        auto *fixed_resource = (RuntimeResourceObject *)fixed_record;
         child = create_runtime_generic_backend_child(secondary_resource->backend, fixed_resource->backend, context, selection, flags);
         if(child != nullptr)
         {
@@ -931,15 +931,14 @@ RuntimeGenericBackendChild *attach_runtime_generic_backend_child(void *resource_
             else
             {
                 DisplaySceneDescriptor descriptor;
-                DisplaySceneNode *scene =
-                    acquire_display_scene_node(static_cast<uint32_t>(context[1]), 10000, 10000, 0x10, 0x10, 0, reinterpret_cast<intptr_t>(owner_identity), &descriptor, &default_display_pixel_format);
+                DisplaySceneNode *scene = acquire_display_scene_node((uint32_t)context[1], 10000, 10000, 0x10, 0x10, 0, (intptr_t)owner_identity, &descriptor, &default_display_pixel_format);
                 if(scene == nullptr)
                 {
                     destroy_runtime_generic_backend_child(child);
                 }
                 else if(resource_record != nullptr)
                 {
-                    auto *resource = reinterpret_cast<RuntimeResourceObject *>(resource_record);
+                    auto *resource = (RuntimeResourceObject *)resource_record;
                     resource->secondary_resource_identity = secondary_resource_identity;
                     resource->fixed_resource_identity = fixed_resource_identity;
                     resource->type_flags |= RUNTIME_RESOURCE_GENERIC_CHILD_ATTACHED;
@@ -967,13 +966,8 @@ void rebuild_runtime_tree_resources(void *identity)
     if(root->parent == nullptr)
         runtime_pointer_root_identity = identity;
     for(RuntimeTreeSceneLink *link = root->scene_link_head; link != nullptr; link = link->next)
-    {
         if(link->scene_identifier == 0)
-        {
-            link->scene_identifier =
-                reinterpret_cast<intptr_t>(acquire_display_scene_node(link->z, link->x, link->y, link->width, link->height, link->flags | DISPLAY_SCENE_PRIMARY, 0, nullptr, nullptr));
-        }
-    }
+            link->scene_identifier = (intptr_t)acquire_display_scene_node(link->z, link->x, link->y, link->width, link->height, link->flags | DISPLAY_SCENE_PRIMARY, 0, nullptr, nullptr);
     for(RuntimeTreeSecondaryResourceLink *link = root->secondary_resource_link_head; link != nullptr; link = link->next)
         if(link->resource_identity == nullptr)
             link->resource_identity = construct_runtime_resource(link->file_name, 0, 0, 0, 0, 0, 0, RUNTIME_RESOURCE_NATURAL_MOUSE | RUNTIME_RESOURCE_ONE_STEP);
@@ -1024,8 +1018,8 @@ void rebuild_runtime_tree_resources(void *identity)
         }
         if((visual->flags & RUNTIME_VISUAL_RESOURCE_CHANGED) != 0)
         {
-            visual->scene_identity = construct_runtime_resource(visual->file_name, 0, 0, 0, static_cast<uint32_t>(visual->position_x), static_cast<uint32_t>(visual->position_y), 0,
-                visual->palette_flags | RUNTIME_RESOURCE_HALF_SIZE);
+            visual->scene_identity =
+                construct_runtime_resource(visual->file_name, 0, 0, 0, (uint32_t)visual->position_x, (uint32_t)visual->position_y, 0, visual->palette_flags | RUNTIME_RESOURCE_HALF_SIZE);
             visual->flags &= ~RUNTIME_VISUAL_RESOURCE_CHANGED;
         }
     }
@@ -1175,7 +1169,7 @@ uint32_t handle_runtime_left_button_up()
     runtime_pointer_event_record[11] = 0x10000000;
     if((runtime_scene_control_flags & RUNTIME_HOST_POINTER_MODE_MASK) == RUNTIME_HOST_POINTER_MODE_PRIMARY)
     {
-        RuntimePointerRegion *region = reinterpret_cast<RuntimePointerRegion *>(find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region));
+        RuntimePointerRegion *region = (RuntimePointerRegion *)find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
         if(region != nullptr && region->scene_mask != 0)
         {
             int32_t scene_index;
@@ -1199,7 +1193,7 @@ uint32_t handle_runtime_left_button_up()
                     runtime_pointer_event_record[11] = (runtime_pointer_event_record[11] & ~1u) | 5;
                 }
                 runtime_pointer_event_record[11] |= 8;
-                runtime_pointer_event_record[0] = reinterpret_cast<uintptr_t>(region);
+                runtime_pointer_event_record[0] = (uintptr_t)region;
             }
         }
     }
@@ -1234,7 +1228,7 @@ uint32_t handle_runtime_left_button_down()
     }
     if(mode == RUNTIME_HOST_POINTER_MODE_PRIMARY)
     {
-        RuntimePointerRegion *region = reinterpret_cast<RuntimePointerRegion *>(find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region));
+        RuntimePointerRegion *region = (RuntimePointerRegion *)find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
         if(region != nullptr)
         {
             const uint32_t state_mask = region->state_object != nullptr ? region->state_object->command_mask : 0;
@@ -1276,7 +1270,7 @@ uint32_t handle_runtime_left_button_down()
                         if(region->state_object != nullptr)
                             runtime_pointer_event_state_object = region->state_object;
                         runtime_pointer_event_record[11] |= 8;
-                        runtime_pointer_event_record[0] = reinterpret_cast<uintptr_t>(region);
+                        runtime_pointer_event_record[0] = (uintptr_t)region;
                         enqueue_runtime_pointer_event();
                     }
                     else
@@ -1329,7 +1323,7 @@ uint32_t handle_runtime_right_button_down()
     const uint32_t mode = runtime_scene_control_flags & RUNTIME_HOST_POINTER_MODE_MASK;
     if(mode == RUNTIME_HOST_POINTER_MODE_PRIMARY)
     {
-        RuntimePointerRegion *region = reinterpret_cast<RuntimePointerRegion *>(find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region));
+        RuntimePointerRegion *region = (RuntimePointerRegion *)find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
         if(region == nullptr || region->scene_mask == 0)
             return 0;
         int32_t scene_index;
@@ -1356,7 +1350,7 @@ uint32_t handle_runtime_right_button_down()
                 runtime_pointer_event_state_object = region->state_object;
             }
             runtime_pointer_event_record[11] |= 8;
-            runtime_pointer_event_record[0] = reinterpret_cast<uintptr_t>(region);
+            runtime_pointer_event_record[0] = (uintptr_t)region;
             enqueue_runtime_pointer_event();
             return 0;
         }
@@ -1371,7 +1365,7 @@ uint32_t handle_runtime_right_button_down()
             runtime_pointer_state_owner = object;
             if(visual == nullptr && (object->mouse_flags & SCRIPT_IMAGE_NATURAL_MOUSE) == 0)
             {
-                visual = static_cast<RuntimeVisualObject *>(create_or_update_runtime_visual_object(object, object->mouse_visual_name, 0, 0, 0, object->image_flags));
+                visual = (RuntimeVisualObject *)create_or_update_runtime_visual_object(object, object->mouse_visual_name, 0, 0, 0, object->image_flags);
                 visual->flags &= ~RUNTIME_VISUAL_RESOURCE_CHANGED;
                 visual->scene_identity = construct_runtime_resource(visual->file_name, 0, 0, 0, 0, 0, 0, visual->palette_flags | 2);
                 object->visual_object = visual;
@@ -1390,10 +1384,10 @@ uint32_t handle_runtime_right_button_down()
     else if(mode == RUNTIME_HOST_POINTER_MODE_MASK)
     {
         runtime_pointer_event_record[11] = 3;
-        RuntimePointerRegion *region = reinterpret_cast<RuntimePointerRegion *>(find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region));
+        RuntimePointerRegion *region = (RuntimePointerRegion *)find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
         if(region != nullptr)
         {
-            runtime_pointer_event_record[0] = reinterpret_cast<uintptr_t>(region);
+            runtime_pointer_event_record[0] = (uintptr_t)region;
             runtime_pointer_event_record[11] |= 8;
             if(region->state_object != nullptr && runtime_pointer_state_owner != region->state_object)
             {
@@ -1437,7 +1431,7 @@ uint32_t update_runtime_pointer_region(int32_t x, int32_t y)
         if(mode == 0 || mode == RUNTIME_HOST_POINTER_MODE_PRIMARY)
         {
             runtime_pointer_event_record[11] = 8;
-            runtime_pointer_event_record[0] = reinterpret_cast<uintptr_t>(selected);
+            runtime_pointer_event_record[0] = (uintptr_t)selected;
             enqueue_runtime_pointer_event();
             runtime_scene_control_flags = runtime_scene_control_flags & ~RUNTIME_HOST_PALETTE_STATE | RUNTIME_HOST_POINTER_MODE_PRIMARY;
             int32_t scene_index = select_pointer_region_scene(selected);
@@ -1475,7 +1469,7 @@ uint32_t update_runtime_pointer_region(int32_t x, int32_t y)
             if(selected->state_object != nullptr)
                 mask |= selected->state_object->command_mask;
             runtime_pointer_event_record[11] = 8;
-            runtime_pointer_event_record[0] = reinterpret_cast<uintptr_t>(selected);
+            runtime_pointer_event_record[0] = (uintptr_t)selected;
             enqueue_runtime_pointer_event();
             if(selected->state_object != runtime_pointer_state_owner)
             {
@@ -1531,7 +1525,7 @@ bool has_runtime_pointer_inventory_pack()
     {
         if((node->flags & RUNTIME_TREE_INVENTORY_PACK) != 0)
             return true;
-        node = get_next_runtime_tree_node(reinterpret_cast<RuntimeTreeNode *>(runtime_pointer_root_identity));
+        node = get_next_runtime_tree_node((RuntimeTreeNode *)runtime_pointer_root_identity);
     }
     return false;
 }
@@ -1626,7 +1620,7 @@ RuntimeTreeNode *begin_runtime_tree_enumeration(void *identity)
     if(child->child != nullptr)
     {
         root->iterator_current = child->child;
-        return get_next_runtime_tree_node(static_cast<RuntimeTreeNode *>(identity));
+        return get_next_runtime_tree_node((RuntimeTreeNode *)identity);
     }
     root->iterator_current = child->next;
     return child;
@@ -1649,7 +1643,7 @@ RuntimeTreeNode *get_next_runtime_tree_node(RuntimeTreeNode *root)
             if(current->next != nullptr)
                 return current;
             RuntimeTreeNode *parent = current->parent;
-            if(parent == root || parent == reinterpret_cast<RuntimeTreeNode *>(-1))
+            if(parent == root || parent == (RuntimeTreeNode *)-1)
                 return current;
             root->iterator_current = parent;
             root->iterator_ascending = 1;
@@ -1674,7 +1668,7 @@ int destroy_runtime_comment_trees()
                 destroy_runtime_tree_resources(node);
                 deactivate_runtime_tree_and_visuals(node, nullptr);
             }
-            node = get_next_runtime_tree_node(static_cast<RuntimeTreeNode *>(runtime_pointer_root_identity));
+            node = get_next_runtime_tree_node((RuntimeTreeNode *)runtime_pointer_root_identity);
         } while(node != nullptr);
         if(destroyed != 0)
         {
@@ -1714,7 +1708,7 @@ intptr_t deactivate_runtime_tree_and_visuals(void *identity, void *second)
         }
         if((node->flags & RUNTIME_TREE_COMMENT) != 0)
             deactivate_runtime_tree_node_comment(node);
-        result = reinterpret_cast<intptr_t>(destroy_runtime_tree_node(identity, second));
+        result = (intptr_t)destroy_runtime_tree_node(identity, second);
     }
     return result;
 }

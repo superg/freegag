@@ -85,10 +85,14 @@ FreeGAG detects the game from its primary archive: `GAG01.CDF` starts GAG: The I
 The complete command-line form is:
 
 ```text
-freegag [--cdf <path>] [--autorun | --gagboy]
+freegag [--cdf <path> | --cdf=<path>] [--autorun | --gagboy] [--help]
 ```
 
-Use `--cdf <path>` to start from a particular CDF archive instead of using automatic `GAG01.CDF`/`GARY.CDF` detection. The path may be absolute or relative to the current working directory. FreeGAG uses the selected CDF's directory for preferences, saved games, `XTETDLL.SFS`, and any sibling CDF archives requested by game scripts, so keep those files together.
+Use `--cdf <path>` to start from a particular CDF archive instead of using automatic `GAG01.CDF`/`GARY.CDF` detection. An absolute path is used directly, while a relative path containing a directory is resolved from the current working directory. A filename without a directory is resolved from the current working directory first and the FreeGAG executable directory second. FreeGAG uses the selected CDF's directory for `XTETDLL.SFS` and sibling CDF archives requested by game scripts, so keep those game-data files together.
+
+Without `--cdf`, FreeGAG checks the current working directory first and the executable directory second. Within each directory, `GARY.CDF` takes precedence over `GAG01.CDF`.
+
+Use `--help` or `-h` to print command-line usage. The `--cdf=<path>` form is equivalent to `--cdf <path>`. When `--cdf` is repeated, the last path is used.
 
 Use `--autorun` to display the original autorun frontend stored in the selected archive. The obsolete Install control is inactive and performs no installation work. Play starts that archive's normal `START.CFG` in the same FreeGAG process, while Exit closes FreeGAG normally without creating or updating the gameplay autosave.
 
@@ -102,11 +106,11 @@ freegag --cdf /path/to/GAG02.CDF --autorun
 freegag --cdf /path/to/GAG01.CDF --gagboy
 ```
 
-`--autorun` and `--gagboy` are mutually exclusive. An explicitly selected file named `GARY.CDF` uses Gary-specific window and save-file behavior; other CDF filenames use GAG behavior.
+When `--autorun` and `--gagboy` are repeated or combined, the last startup-mode option is used. An explicitly selected file named `GARY.CDF` uses Gary-specific window and save-file behavior; other CDF filenames use GAG behavior.
 
 ## Configuration
 
-FreeGAG creates `freegag.ini` in the selected game-data directory and updates it when settings change. With automatic archive detection, this is the directory containing the detected `GAG01.CDF` or `GARY.CDF`; with `--cdf`, it is the selected CDF's directory. Close the game before editing the file so your changes are not overwritten on exit.
+FreeGAG creates `freegag.ini` in the current working directory and updates it when settings change. Saved games are also read from and written to the current working directory, independently of the selected game-data directory. Close the game before editing the file so your changes are not overwritten on exit.
 
 Section and setting names are case-sensitive. Boolean values may be written as `true` or `false` in any capitalization.
 

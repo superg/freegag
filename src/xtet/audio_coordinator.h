@@ -28,20 +28,10 @@ class AudioCoordinator
 {
 public:
     bool initialize(const SceneDescription &scene, const std::map<std::string, WavePcm> &waves, const AudioHostCallbacks &callbacks);
-
-
     bool initializeLoopQueue();
-
-
     bool queueRandom(const std::string &link, uint32_t random_value);
-
-
     bool setLoopPlaying(bool playing);
-
-
     void destroy();
-
-
     bool valid() const;
 
 private:

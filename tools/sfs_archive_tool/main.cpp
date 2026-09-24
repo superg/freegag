@@ -3,6 +3,7 @@
 #include <charconv>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -27,8 +28,8 @@ bool ends_with_ascii_case_insensitive(std::string_view text, std::string_view su
     text.remove_prefix(text.size() - suffix.size());
     for(size_t index = 0; index < suffix.size(); ++index)
     {
-        const auto left = static_cast<unsigned char>(text[index]);
-        const auto right = static_cast<unsigned char>(suffix[index]);
+        const auto left = (unsigned char)text[index];
+        const auto right = (unsigned char)suffix[index];
         if(std::tolower(left) != std::tolower(right))
             return false;
     }
@@ -41,7 +42,7 @@ bool names_equal(std::string_view left, std::string_view right)
     if(left.size() != right.size())
         return false;
     return std::equal(left.begin(), left.end(), right.begin(),
-        [](char left_character, char right_character) { return std::tolower(static_cast<unsigned char>(left_character)) == std::tolower(static_cast<unsigned char>(right_character)); });
+        [](char left_character, char right_character) { return std::tolower((unsigned char)left_character) == std::tolower((unsigned char)right_character); });
 }
 
 
@@ -52,15 +53,13 @@ bool is_reserved_windows_name(std::string_view name)
     const auto equals = [stem](std::string_view candidate)
     {
         return stem.size() == candidate.size()
-            && std::equal(stem.begin(), stem.end(), candidate.begin(), candidate.end(),
-                [](char left, char right) { return std::toupper(static_cast<unsigned char>(left)) == std::toupper(static_cast<unsigned char>(right)); });
+            && std::equal(stem.begin(), stem.end(), candidate.begin(), candidate.end(), [](char left, char right) { return std::toupper((unsigned char)left) == std::toupper((unsigned char)right); });
     };
     if(equals("CON") || equals("PRN") || equals("AUX") || equals("NUL"))
         return true;
     if(stem.size() == 4 && stem[3] >= '1' && stem[3] <= '9')
     {
-        const std::string prefix{ static_cast<char>(std::toupper(static_cast<unsigned char>(stem[0]))), static_cast<char>(std::toupper(static_cast<unsigned char>(stem[1]))),
-            static_cast<char>(std::toupper(static_cast<unsigned char>(stem[2]))) };
+        const std::string prefix{ (char)std::toupper((unsigned char)stem[0]), (char)std::toupper((unsigned char)stem[1]), (char)std::toupper((unsigned char)stem[2]) };
         return prefix == "COM" || prefix == "LPT";
     }
     return false;
@@ -72,7 +71,7 @@ void validate_resource_name(std::string_view name)
     if(name.empty() || name.size() > 0xe3 || name == "." || name == ".." || name == "..." || name.back() == ' ' || name.back() == '.' || is_reserved_windows_name(name))
         throw std::runtime_error("unsafe resource filename: " + std::string(name));
     for(unsigned char character : name)
-        if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find(static_cast<char>(character)) != std::string_view::npos)
+        if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find((char)character) != std::string_view::npos)
             throw std::runtime_error("unsafe resource filename: " + std::string(name));
 }
 
@@ -82,7 +81,7 @@ void validate_output_name(std::string_view name)
     if(name.empty() || name.size() > 255 || name == "." || name == ".." || name.back() == ' ' || name.back() == '.' || is_reserved_windows_name(name))
         throw std::runtime_error("unsafe output filename: " + std::string(name));
     for(unsigned char character : name)
-        if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find(static_cast<char>(character)) != std::string_view::npos)
+        if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find((char)character) != std::string_view::npos)
             throw std::runtime_error("unsafe output filename: " + std::string(name));
 }
 
@@ -168,7 +167,7 @@ private:
 
 void write_bytes(std::ofstream &stream, const void *data, size_t size)
 {
-    stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
+    stream.write((const char *)data, (std::streamsize)size);
     if(!stream)
         throw std::runtime_error("could not write output file");
 }
@@ -179,12 +178,12 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path, std::string_vi
     const uintmax_t wide_size = std::filesystem::file_size(path);
     if(wide_size > std::numeric_limits<uint32_t>::max())
         throw std::runtime_error(std::string(description) + " exceeds the SFS 32-bit size limit: " + path.string());
-    std::vector<uint8_t> result(static_cast<size_t>(wide_size));
+    std::vector<uint8_t> result((size_t)wide_size);
     std::ifstream stream(path, std::ios::binary);
     if(!stream)
         throw std::runtime_error("could not read " + std::string(description) + ": " + path.string());
     if(!result.empty())
-        stream.read(reinterpret_cast<char *>(result.data()), static_cast<std::streamsize>(result.size()));
+        stream.read((char *)result.data(), (std::streamsize)result.size());
     if(!stream && !result.empty())
         throw std::runtime_error("could not read " + std::string(description) + ": " + path.string());
     return result;
@@ -515,7 +514,7 @@ int main(int argc, char **argv)
     }
     catch(const std::exception &exception)
     {
-        std::cerr << "sfs_archive_tool: " << exception.what() << '\n';
+        std::cerr << std::format("sfs_archive_tool: {}\n", exception.what());
         return 1;
     }
     return 0;

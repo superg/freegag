@@ -12,7 +12,7 @@ namespace freegag
 
 RuntimeMediaBackend *create_runtime_bitmap_backend(uint32_t, uint32_t extension_bytes, void *bitmap_data)
 {
-    auto *backend = static_cast<RuntimeMediaBackend *>(allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, sizeof(RuntimeMediaBackend) + extension_bytes));
+    auto *backend = (RuntimeMediaBackend *)allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, sizeof(RuntimeMediaBackend) + extension_bytes);
     if(backend == nullptr)
         return nullptr;
     if(extension_bytes != 0)
@@ -20,8 +20,8 @@ RuntimeMediaBackend *create_runtime_bitmap_backend(uint32_t, uint32_t extension_
     backend->type = 0xac;
     backend->identity = backend;
     backend->source_data = bitmap_data;
-    backend->bitmap_file = decode_bitmap_file_header(static_cast<const uint8_t *>(bitmap_data));
-    backend->bitmap_format = decode_bitmap_info_header(static_cast<const uint8_t *>(bitmap_data) + sizeof(BitmapFileHeader));
+    backend->bitmap_file = decode_bitmap_file_header((const uint8_t *)bitmap_data);
+    backend->bitmap_format = decode_bitmap_info_header((const uint8_t *)bitmap_data + sizeof(BitmapFileHeader));
     if(backend->bitmap_file.bfType != 0x4d42)
     {
         backend->error_state = 1;
@@ -53,10 +53,10 @@ RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, 
     RuntimeAnimationBackend *backend = nullptr;
     if(storage == 0x01000000)
     {
-        backend = static_cast<RuntimeAnimationBackend *>(allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, sizeof(RuntimeAnimationBackend) + extension_bytes));
+        backend = (RuntimeAnimationBackend *)allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, sizeof(RuntimeAnimationBackend) + extension_bytes);
         if(backend == nullptr)
             return nullptr;
-        backend->base.stream_record = static_cast<AsyncFileRecord *>(data);
+        backend->base.stream_record = (AsyncFileRecord *)data;
         backend->base.format_data = &backend->header;
         if(extension_bytes != 0)
             backend->base.extension_data = backend + 1;
@@ -65,16 +65,16 @@ RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, 
         if(signature == 0xaf11)
         {
             backend->base.frame_duration = (backend->header.frame_duration * 5 + 5) * 2;
-            backend->data_start = static_cast<uint8_t *>(data) + sizeof(RuntimeAnimationFileHeader);
+            backend->data_start = (uint8_t *)data + sizeof(RuntimeAnimationFileHeader);
             backend->base.frame_header = backend->data_start;
-            backend->data_end = static_cast<uint8_t *>(backend->data_start) + static_cast<RuntimeAnimationFrameHeader *>(backend->data_start)->size;
+            backend->data_end = (uint8_t *)backend->data_start + ((RuntimeAnimationFrameHeader *)backend->data_start)->size;
             backend->base.error_state = 0;
         }
         else if(signature == 0xaf12)
         {
             backend->base.frame_duration = backend->header.frame_duration;
-            backend->data_start = static_cast<uint8_t *>(data) + backend->header.data_start_offset;
-            backend->data_end = static_cast<uint8_t *>(data) + backend->header.data_end_offset;
+            backend->data_start = (uint8_t *)data + backend->header.data_start_offset;
+            backend->data_end = (uint8_t *)data + backend->header.data_end_offset;
             backend->base.error_state = 0;
         }
         else
@@ -86,12 +86,12 @@ RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, 
     }
     else if(storage == 0x02000000)
     {
-        auto *record = static_cast<AsyncFileRecord *>(data);
+        auto *record = (AsyncFileRecord *)data;
         const uint32_t saved_position = get_async_file_position(record);
         RuntimeAnimationFileHeader header;
         uint32_t bytes_read;
         read_async_file_record(record, &header, sizeof(header), &bytes_read, 0);
-        backend = static_cast<RuntimeAnimationBackend *>(allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, sizeof(RuntimeAnimationBackend) + extension_bytes));
+        backend = (RuntimeAnimationBackend *)allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, sizeof(RuntimeAnimationBackend) + extension_bytes);
         if(backend == nullptr)
             return nullptr;
         backend->base.format_data = &backend->header;
@@ -105,8 +105,8 @@ RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, 
         if(signature == 0xaf12)
         {
             backend->base.frame_duration = backend->header.frame_duration;
-            backend->data_start = reinterpret_cast<void *>(static_cast<uintptr_t>(saved_position) + backend->header.data_start_offset);
-            backend->data_end = reinterpret_cast<void *>(static_cast<uintptr_t>(saved_position) + backend->header.data_end_offset);
+            backend->data_start = (void *)((uintptr_t)saved_position + backend->header.data_start_offset);
+            backend->data_end = (void *)((uintptr_t)saved_position + backend->header.data_end_offset);
             backend->base.error_state = 0;
         }
         else if(signature != 0xaf11)
@@ -114,7 +114,7 @@ RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, 
             backend->base.error_state = 1;
             backend->base.media_flags |= RUNTIME_MEDIA_INITIALIZING;
         }
-        set_async_file_position(record, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(backend->data_start)));
+        set_async_file_position(record, (uint32_t)(uintptr_t)backend->data_start);
     }
     else
     {
@@ -196,7 +196,7 @@ uint32_t get_runtime_media_backend_type(void *identity)
 
 uint8_t classify_runtime_media_data(const void *data)
 {
-    const auto *bytes = static_cast<const uint8_t *>(data);
+    const auto *bytes = (const uint8_t *)data;
     uint16_t signature;
     std::memcpy(&signature, bytes + 4, sizeof(signature));
     if(signature == 0xaf12)
@@ -233,15 +233,15 @@ uint32_t configure_runtime_bitmap_backend(void *identity, const DisplaySceneDesc
     if(callback == nullptr)
         callback = &backend->palette_version;
     backend->comparison_palette = callback;
-    backend->destination_x = static_cast<uint16_t>(descriptor->x);
-    backend->destination_y = static_cast<uint16_t>(descriptor->y);
-    backend->destination_stride = static_cast<uint16_t>(descriptor->stride != 0 ? descriptor->stride : static_cast<uint16_t>(descriptor->width));
-    backend->destination_reserved = static_cast<uint16_t>(descriptor->height);
+    backend->destination_x = (uint16_t)descriptor->x;
+    backend->destination_y = (uint16_t)descriptor->y;
+    backend->destination_stride = (uint16_t)(descriptor->stride != 0 ? descriptor->stride : (uint16_t)descriptor->width);
+    backend->destination_reserved = (uint16_t)descriptor->height;
     backend->destination_bits_per_pixel = descriptor->bits_per_pixel != 0 ? descriptor->bits_per_pixel : 8;
-    backend->destination_pixels = reinterpret_cast<uint8_t *>(descriptor->pixels);
+    backend->destination_pixels = (uint8_t *)descriptor->pixels;
     if(backend->destination_bits_per_pixel == 32 && descriptor->indexed_pixels != 0)
     {
-        backend->indexed_pixels = reinterpret_cast<uint8_t *>(descriptor->indexed_pixels);
+        backend->indexed_pixels = (uint8_t *)descriptor->indexed_pixels;
         backend->indexed_stride = descriptor->indexed_stride;
         backend->indexed_origin_x = backend->destination_x;
         backend->indexed_origin_y = backend->destination_y;
@@ -266,28 +266,27 @@ uint32_t configure_runtime_animation_backend(void *identity, const DisplaySceneD
         comparison_palette = &backend->palette_version;
     backend->comparison_palette = comparison_palette;
     backend->animation_callback = callback;
-    backend->destination_x = static_cast<uint16_t>(descriptor->x);
-    backend->destination_y = static_cast<uint16_t>(descriptor->y);
-    backend->destination_stride = static_cast<uint16_t>(descriptor->stride != 0 ? descriptor->stride : static_cast<uint16_t>(descriptor->width));
-    backend->destination_reserved = static_cast<uint16_t>(descriptor->height);
+    backend->destination_x = (uint16_t)descriptor->x;
+    backend->destination_y = (uint16_t)descriptor->y;
+    backend->destination_stride = (uint16_t)(descriptor->stride != 0 ? descriptor->stride : (uint16_t)descriptor->width);
+    backend->destination_reserved = (uint16_t)descriptor->height;
     backend->destination_bits_per_pixel = descriptor->bits_per_pixel != 0 ? descriptor->bits_per_pixel : 8;
-    backend->destination_pixels = reinterpret_cast<uint8_t *>(descriptor->pixels);
+    backend->destination_pixels = (uint8_t *)descriptor->pixels;
     if(backend->destination_bits_per_pixel == 32)
     {
-        const auto *resource = static_cast<const RuntimeResourceObject *>(backend->extension_data);
+        const auto *resource = (const RuntimeResourceObject *)backend->extension_data;
         backend->indexed_stride = descriptor->indexed_stride;
         backend->indexed_width = resource != nullptr ? resource->output_width : descriptor->width;
         backend->indexed_height = resource != nullptr ? resource->output_height : descriptor->height;
         backend->indexed_origin_x = backend->destination_x;
         backend->indexed_origin_y = backend->destination_y;
-        backend->indexed_pixels = reinterpret_cast<uint8_t *>(descriptor->indexed_pixels);
+        backend->indexed_pixels = (uint8_t *)descriptor->indexed_pixels;
         if(backend->indexed_pixels == nullptr)
         {
             backend->indexed_stride = resource != nullptr ? resource->output_width : descriptor->width;
             backend->indexed_origin_x = 0;
             backend->indexed_origin_y = 0;
-            backend->indexed_pixels =
-                static_cast<uint8_t *>(allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, static_cast<size_t>(backend->indexed_stride) * backend->indexed_height));
+            backend->indexed_pixels = (uint8_t *)allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, (size_t)backend->indexed_stride * backend->indexed_height);
             backend->owns_indexed_pixels = backend->indexed_pixels != nullptr;
         }
         if(backend->indexed_pixels == nullptr)
@@ -315,10 +314,10 @@ uint32_t configure_runtime_animation_backend(void *identity, const DisplaySceneD
 
 void configure_runtime_resource_palette(RuntimeResourceObject *resource)
 {
-    auto *backend = static_cast<RuntimeMediaBackend *>(resource->backend);
-    const auto *palette = reinterpret_cast<const uint32_t *>(backend->palette_entries);
-    auto *scene = reinterpret_cast<DisplaySceneNode *>(static_cast<uintptr_t>(resource->scene_identifier));
-    const intptr_t owner = reinterpret_cast<intptr_t>(resource);
+    auto *backend = (RuntimeMediaBackend *)resource->backend;
+    const auto *palette = (const uint32_t *)backend->palette_entries;
+    auto *scene = (DisplaySceneNode *)(uintptr_t)resource->scene_identifier;
+    const intptr_t owner = (intptr_t)resource;
     if((resource->type_flags & 1) == 0)
     {
         if(set_display_scene_primary_owner(resource->scene_identifier, owner, false) && ((resource->backend_flags & RUNTIME_MEDIA_NO_PALETTE) == 0 || runtime_resource_palette_bits_per_pixel > 8))
@@ -336,8 +335,8 @@ void configure_runtime_resource_palette(RuntimeResourceObject *resource)
 
 uint8_t convert_runtime_bitmap_to_surface(RuntimeMediaBackend *backend)
 {
-    auto *format = static_cast<BitmapInfoHeader *>(backend->format_data);
-    const uint8_t *source_palette = static_cast<const uint8_t *>(backend->source_data) + sizeof(BitmapFileHeader) + format->biSize;
+    auto *format = (BitmapInfoHeader *)backend->format_data;
+    const uint8_t *source_palette = (const uint8_t *)backend->source_data + sizeof(BitmapFileHeader) + format->biSize;
     for(uint32_t index = 0; index < 0x100; ++index)
     {
         const uint8_t blue = source_palette[index * 4];
@@ -345,7 +344,7 @@ uint8_t convert_runtime_bitmap_to_surface(RuntimeMediaBackend *backend)
         const uint8_t red = source_palette[index * 4 + 2];
         backend->palette_entries[index] = { red, green, blue, 1 };
     }
-    const uint8_t *source = static_cast<const uint8_t *>(backend->source_data) + backend->bitmap_file.bfOffBits;
+    const uint8_t *source = (const uint8_t *)backend->source_data + backend->bitmap_file.bfOffBits;
     const uint16_t destination_x = backend->destination_x;
     const uint16_t destination_y = backend->destination_y;
     const uint16_t destination_stride = backend->destination_stride;
@@ -358,21 +357,21 @@ uint8_t convert_runtime_bitmap_to_surface(RuntimeMediaBackend *backend)
         height = -height;
     if(backend->destination_bits_per_pixel == 32)
     {
-        const uint32_t source_stride = (static_cast<uint32_t>(width) + 3) & ~3u;
-        auto *destination_pixels = reinterpret_cast<uint32_t *>(destination_base);
+        const uint32_t source_stride = ((uint32_t)width + 3) & ~3u;
+        auto *destination_pixels = (uint32_t *)destination_base;
         uint8_t result = 0;
         for(int32_t y = 0; y < height; ++y)
         {
-            const uint32_t source_y = signed_height < 0 ? static_cast<uint32_t>(y) : static_cast<uint32_t>(height - y - 1);
-            const uint8_t *source_row = source + static_cast<size_t>(source_y) * source_stride;
-            uint32_t *destination_row = destination_pixels + static_cast<size_t>(destination_y + y) * destination_stride + destination_x;
+            const uint32_t source_y = signed_height < 0 ? (uint32_t)y : (uint32_t)(height - y - 1);
+            const uint8_t *source_row = source + (size_t)source_y * source_stride;
+            uint32_t *destination_row = destination_pixels + (size_t)(destination_y + y) * destination_stride + destination_x;
             for(int32_t x = 0; x < width; ++x)
             {
                 result = source_row[x];
                 const PaletteEntry color = backend->palette_entries[result];
-                destination_row[x] = (result == 0 ? 0u : 0xff000000u) | static_cast<uint32_t>(color.peRed) << 16 | static_cast<uint32_t>(color.peGreen) << 8 | color.peBlue;
+                destination_row[x] = (result == 0 ? 0u : 0xff000000u) | (uint32_t)color.peRed << 16 | (uint32_t)color.peGreen << 8 | color.peBlue;
                 if(backend->indexed_pixels != nullptr)
-                    backend->indexed_pixels[static_cast<size_t>(backend->indexed_origin_y + y) * backend->indexed_stride + backend->indexed_origin_x + x] = result;
+                    backend->indexed_pixels[(size_t)(backend->indexed_origin_y + y) * backend->indexed_stride + backend->indexed_origin_x + x] = result;
             }
         }
         return result;
@@ -387,12 +386,12 @@ uint8_t convert_runtime_bitmap_to_surface(RuntimeMediaBackend *backend)
         destination += destination_stride * (height - 1);
         destination_row_adjustment = -(destination_stride + width);
     }
-    const uint32_t source_row_padding = (static_cast<uint32_t>(width) + 3 & ~3u) - static_cast<uint32_t>(width);
+    const uint32_t source_row_padding = ((uint32_t)width + 3 & ~3u) - (uint32_t)width;
     uint8_t result = 0;
     do
     {
         result = source[width - 1];
-        std::memcpy(destination, source, static_cast<size_t>(width));
+        std::memcpy(destination, source, (size_t)width);
         source += width + source_row_padding;
         destination += width + destination_row_adjustment;
         --height;
@@ -455,7 +454,7 @@ RuntimeAnimationControlResult process_runtime_animation_control(RuntimeAnimation
         return RuntimeAnimationControlResult::WAIT;
     if((backend.media_flags & RUNTIME_MEDIA_FULL_REFRESH_PENDING) != 0)
     {
-        const auto *header = static_cast<const uint8_t *>(backend.format_data);
+        const auto *header = (const uint8_t *)backend.format_data;
         uint16_t width = 0;
         uint16_t height = 0;
         std::memcpy(&width, header + 8, sizeof(width));
@@ -479,7 +478,7 @@ RuntimeAnimationControlResult process_runtime_animation_control(RuntimeAnimation
         if(storage == 0x1000000)
             animation->source_cursor = animation->data_start;
         else if(storage == 0x2000000)
-            set_async_file_position(backend.stream_record, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(animation->data_start)));
+            set_async_file_position(backend.stream_record, (uint32_t)(uintptr_t)animation->data_start);
         if(backend.sound_handle != 0)
         {
             destroy_runtime_sound_handle(backend.sound_handle);
@@ -525,11 +524,11 @@ void schedule_runtime_animation_frame(RuntimeMediaBackend *backend, uint32_t cur
         backend->timing_correction += (current_time - backend->previous_frame_time) - backend->frame_duration;
     backend->previous_frame_time = current_time;
     uint32_t next_frame_time = current_time;
-    if(backend->timing_correction < static_cast<int32_t>(backend->frame_duration))
+    if(backend->timing_correction < (int32_t)backend->frame_duration)
     {
         uint32_t duration = backend->frame_duration;
         if(backend->timing_correction < 0)
-            duration = static_cast<uint32_t>(static_cast<int32_t>(duration << 2) / 3);
+            duration = (uint32_t)((int32_t)(duration << 2) / 3);
         else
             next_frame_time -= backend->timing_correction;
         next_frame_time += duration;
@@ -549,7 +548,7 @@ bool acquire_runtime_animation_frame(RuntimeAnimationBackend *animation)
     if(storage == 0x1000000)
     {
         backend.frame_header = animation->source_cursor;
-        backend.frame_buffer = static_cast<RuntimeAnimationFrameHeader *>(animation->source_cursor) + 1;
+        backend.frame_buffer = (RuntimeAnimationFrameHeader *)animation->source_cursor + 1;
     }
     else if(storage == 0x2000000)
     {
@@ -562,7 +561,7 @@ bool acquire_runtime_animation_frame(RuntimeAnimationBackend *animation)
         }
     }
     ++backend.frame_number;
-    const auto *frame_header = static_cast<const RuntimeAnimationFrameHeader *>(backend.frame_header);
+    const auto *frame_header = (const RuntimeAnimationFrameHeader *)backend.frame_header;
     if(frame_header->signature != 0xf1fa)
     {
         fail_runtime_animation(&backend, 1);
@@ -616,27 +615,27 @@ void materialize_runtime_animation_xrgb(RuntimeMediaBackend *backend)
     {
         left = 0;
         top = 0;
-        right = static_cast<int32_t>(backend->indexed_width);
-        bottom = static_cast<int32_t>(backend->indexed_height);
+        right = (int32_t)backend->indexed_width;
+        bottom = (int32_t)backend->indexed_height;
     }
-    const int32_t maximum_width = std::max(0, std::min(static_cast<int32_t>(backend->indexed_width), static_cast<int32_t>(backend->destination_stride) - backend->destination_x));
-    const int32_t maximum_height = std::max(0, std::min(static_cast<int32_t>(backend->indexed_height), static_cast<int32_t>(backend->destination_reserved) - backend->destination_y));
+    const int32_t maximum_width = std::max(0, std::min((int32_t)backend->indexed_width, (int32_t)backend->destination_stride - backend->destination_x));
+    const int32_t maximum_height = std::max(0, std::min((int32_t)backend->indexed_height, (int32_t)backend->destination_reserved - backend->destination_y));
     left = std::clamp(left, 0, maximum_width);
     top = std::clamp(top, 0, maximum_height);
     right = std::clamp(right, 0, maximum_width);
     bottom = std::clamp(bottom, 0, maximum_height);
     if(left >= right || top >= bottom)
         return;
-    auto *destination = reinterpret_cast<uint32_t *>(backend->destination_pixels);
+    auto *destination = (uint32_t *)backend->destination_pixels;
     for(int32_t y = top; y < bottom; ++y)
     {
-        const uint8_t *source_row = backend->indexed_pixels + static_cast<size_t>(backend->indexed_origin_y + y) * backend->indexed_stride + backend->indexed_origin_x;
-        uint32_t *destination_row = destination + static_cast<size_t>(backend->destination_y + y) * backend->destination_stride + backend->destination_x;
+        const uint8_t *source_row = backend->indexed_pixels + (size_t)(backend->indexed_origin_y + y) * backend->indexed_stride + backend->indexed_origin_x;
+        uint32_t *destination_row = destination + (size_t)(backend->destination_y + y) * backend->destination_stride + backend->destination_x;
         for(int32_t x = left; x < right; ++x)
         {
             const uint8_t index = source_row[x];
             const PaletteEntry color = backend->palette_entries[index];
-            destination_row[x] = (index == 0 ? 0u : 0xff000000u) | static_cast<uint32_t>(color.peRed) << 16 | static_cast<uint32_t>(color.peGreen) << 8 | color.peBlue;
+            destination_row[x] = (index == 0 ? 0u : 0xff000000u) | (uint32_t)color.peRed << 16 | (uint32_t)color.peGreen << 8 | color.peBlue;
         }
     }
 }
@@ -648,23 +647,23 @@ void decode_runtime_animation_frame_chunks(RuntimeAnimationBackend *animation)
     animation->source_cursor = backend.frame_buffer;
     backend.media_flags |= RUNTIME_MEDIA_DECODE_STARTED;
     backend.animation_callback(&backend);
-    const uint16_t chunk_count = static_cast<const RuntimeAnimationFrameHeader *>(backend.frame_header)->chunk_count;
+    const uint16_t chunk_count = ((const RuntimeAnimationFrameHeader *)backend.frame_header)->chunk_count;
     for(uint32_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index)
     {
         backend.chunk_header = animation->source_cursor;
-        const auto *chunk = static_cast<const RuntimeAnimationChunkHeader *>(backend.chunk_header);
+        const auto *chunk = (const RuntimeAnimationChunkHeader *)backend.chunk_header;
         const uint16_t chunk_type = chunk->type;
         uint32_t payload_size = 0;
         if(chunk_type == 0x10)
         {
-            const auto *format = static_cast<const RuntimeAnimationFileHeader *>(backend.format_data);
-            payload_size = static_cast<uint32_t>(format->width) * format->height;
+            const auto *format = (const RuntimeAnimationFileHeader *)backend.format_data;
+            payload_size = (uint32_t)format->width * format->height;
         }
         else
         {
             payload_size = chunk->size - sizeof(RuntimeAnimationChunkHeader);
         }
-        animation->source_cursor = static_cast<uint8_t *>(animation->source_cursor) + sizeof(RuntimeAnimationChunkHeader);
+        animation->source_cursor = (uint8_t *)animation->source_cursor + sizeof(RuntimeAnimationChunkHeader);
         bool marks_pixels = true;
         switch(chunk_type)
         {
@@ -702,7 +701,7 @@ void decode_runtime_animation_frame_chunks(RuntimeAnimationBackend *animation)
         }
         if(marks_pixels)
             backend.media_flags |= RUNTIME_MEDIA_PIXELS_CHANGED;
-        animation->source_cursor = static_cast<uint8_t *>(animation->source_cursor) + payload_size;
+        animation->source_cursor = (uint8_t *)animation->source_cursor + payload_size;
     }
     backend.media_flags |= RUNTIME_MEDIA_FRAME_DECODED;
     materialize_runtime_animation_xrgb(&backend);
@@ -713,7 +712,7 @@ void decode_runtime_animation_frame_chunks(RuntimeAnimationBackend *animation)
 void complete_runtime_animation_frame(RuntimeAnimationBackend *animation)
 {
     RuntimeMediaBackend &backend = animation->base;
-    const int32_t presentation_threshold = static_cast<int32_t>(backend.frame_duration * 4u);
+    const int32_t presentation_threshold = (int32_t)(backend.frame_duration * 4u);
     if((backend.media_flags & RUNTIME_MEDIA_SKIP_PRESENTATION) == 0 && (backend.timing_correction <= presentation_threshold || (backend.media_flags & RUNTIME_MEDIA_SYNCHRONIZED_TIMING) != 0))
     {
         if(backend.animation_callback(&backend) != 0)
@@ -727,7 +726,7 @@ void complete_runtime_animation_frame(RuntimeAnimationBackend *animation)
     }
     if((backend.media_flags & RUNTIME_MEDIA_ONE_STEP) != 0)
         backend.media_flags |= RUNTIME_MEDIA_PAUSED;
-    const uint16_t total_frames = static_cast<const RuntimeAnimationFileHeader *>(backend.format_data)->frame_count;
+    const uint16_t total_frames = ((const RuntimeAnimationFileHeader *)backend.format_data)->frame_count;
     if((backend.media_flags & RUNTIME_MEDIA_LOOP) == 0 && total_frames == backend.frame_number)
     {
         backend.media_flags |= RUNTIME_MEDIA_PAUSED;
@@ -746,7 +745,7 @@ void complete_runtime_animation_frame(RuntimeAnimationBackend *animation)
         if(storage == 0x1000000)
             animation->source_cursor = animation->data_end;
         else if(storage == 0x2000000)
-            set_async_file_position(backend.stream_record, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(animation->data_end)));
+            set_async_file_position(backend.stream_record, (uint32_t)(uintptr_t)animation->data_end);
     }
 }
 
@@ -755,17 +754,17 @@ void process_runtime_animation_audio_chunks(RuntimeAnimationBackend *animation)
 {
     RuntimeMediaBackend &backend = animation->base;
     animation->source_cursor = backend.frame_buffer;
-    const uint16_t chunk_count = static_cast<const RuntimeAnimationFrameHeader *>(backend.frame_header)->chunk_count;
+    const uint16_t chunk_count = ((const RuntimeAnimationFrameHeader *)backend.frame_header)->chunk_count;
     for(uint32_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index)
     {
         backend.chunk_header = animation->source_cursor;
-        auto *chunk = static_cast<RuntimeAnimationChunkHeader *>(backend.chunk_header);
+        auto *chunk = (RuntimeAnimationChunkHeader *)backend.chunk_header;
         const uint16_t chunk_type = chunk->type;
         uint32_t payload_size = 0;
         if(chunk_type == 0x10)
         {
-            const auto *format = static_cast<const RuntimeAnimationFileHeader *>(backend.format_data);
-            payload_size = static_cast<uint32_t>(format->width) * format->height;
+            const auto *format = (const RuntimeAnimationFileHeader *)backend.format_data;
+            payload_size = (uint32_t)format->width * format->height;
         }
         else
         {
@@ -800,7 +799,7 @@ void process_runtime_animation_audio_chunks(RuntimeAnimationBackend *animation)
                 }
                 else if(storage == 0x2000000)
                 {
-                    uint8_t *destination = static_cast<uint8_t *>(backend.audio_buffer);
+                    uint8_t *destination = (uint8_t *)backend.audio_buffer;
                     if((backend.media_flags & RUNTIME_MEDIA_AUDIO_STARTED) == 0)
                     {
                         backend.media_flags |= RUNTIME_MEDIA_AUDIO_STARTED;
@@ -859,7 +858,7 @@ void process_runtime_animation_audio_chunks(RuntimeAnimationBackend *animation)
                 {
                     const uint32_t half_size = payload_size >> 1;
                     queue_runtime_sound_data(backend.sound_handle, backend.audio_buffer, half_size, 1);
-                    queue_runtime_sound_data(backend.sound_handle, static_cast<uint8_t *>(backend.audio_buffer) + half_size, half_size, 0);
+                    queue_runtime_sound_data(backend.sound_handle, (uint8_t *)backend.audio_buffer + half_size, half_size, 0);
                     resume_runtime_sound(backend.sound_handle, 0);
                     bool sound_available = true;
                     while(sound_status.schedule_marker == 0 && (backend.media_flags & RUNTIME_MEDIA_STOP_REQUESTED) == 0)
@@ -888,17 +887,17 @@ void process_runtime_animation_audio_chunks(RuntimeAnimationBackend *animation)
         }
         else if(chunk_type == 0x600 && (backend.media_flags & RUNTIME_MEDIA_AUDIO_DISABLED) == 0)
         {
-            auto *sound_chunk = reinterpret_cast<RuntimeAnimationSoundFormatChunk *>(chunk);
+            auto *sound_chunk = (RuntimeAnimationSoundFormatChunk *)chunk;
             backend.sound_handle = create_runtime_sound_handle(&sound_chunk->format);
         }
-        animation->source_cursor = static_cast<uint8_t *>(animation->source_cursor) + payload_size;
+        animation->source_cursor = (uint8_t *)animation->source_cursor + payload_size;
     }
 }
 
 
 void run_runtime_animation_thread(void *backend_pointer)
 {
-    auto *animation = static_cast<RuntimeAnimationBackend *>(backend_pointer);
+    auto *animation = (RuntimeAnimationBackend *)backend_pointer;
     uint32_t wait_milliseconds = 0;
     for(;;)
     {
@@ -927,11 +926,11 @@ void run_runtime_animation_thread(void *backend_pointer)
 
 void decode_runtime_animation_palette(RuntimeMediaBackend *backend)
 {
-    auto *source = static_cast<const uint8_t *>(reinterpret_cast<RuntimeAnimationBackend *>(backend)->source_cursor);
+    auto *source = (const uint8_t *)((RuntimeAnimationBackend *)backend)->source_cursor;
     uint16_t packet_count = 0;
     std::memcpy(&packet_count, source, sizeof(packet_count));
     source += 2;
-    auto *palette_entries = reinterpret_cast<uint8_t *>(backend->palette_entries);
+    auto *palette_entries = (uint8_t *)backend->palette_entries;
     do
     {
         const uint8_t skip = *source++;
@@ -959,7 +958,7 @@ void decode_runtime_animation_palette(RuntimeMediaBackend *backend)
 // Shared implementation for the two MVZ chunk decoders.
 void decode_runtime_animation_mvz(RuntimeMediaBackend *backend, bool packet_counted)
 {
-    const auto *source = static_cast<const uint8_t *>(reinterpret_cast<RuntimeAnimationBackend *>(backend)->source_cursor);
+    const auto *source = (const uint8_t *)((RuntimeAnimationBackend *)backend)->source_cursor;
     const auto read_word = [](const uint8_t *value)
     {
         uint16_t result = 0;
@@ -981,12 +980,12 @@ void decode_runtime_animation_mvz(RuntimeMediaBackend *backend, bool packet_coun
     const uint32_t top = area_y * scale_y;
     const uint32_t output_width = area_width * scale_x;
     const uint32_t output_height = area_height * scale_y;
-    backend->dirty_left = static_cast<int32_t>(left);
-    backend->dirty_top = static_cast<int32_t>(top);
+    backend->dirty_left = (int32_t)left;
+    backend->dirty_top = (int32_t)top;
     const uint32_t right = left + output_width;
     const uint32_t bottom = top + output_height;
-    backend->dirty_right = static_cast<int32_t>(right);
-    backend->dirty_bottom = static_cast<int32_t>(bottom);
+    backend->dirty_right = (int32_t)right;
+    backend->dirty_bottom = (int32_t)bottom;
     const auto map_value = [](uint8_t value) { return value; };
     const uint32_t destination_x = origin_x + left;
     const uint32_t destination_y = origin_y + top;
@@ -1043,14 +1042,14 @@ void decode_runtime_animation_mvz(RuntimeMediaBackend *backend, bool packet_coun
                 uint32_t source_y = 0;
                 if(type == 2)
                 {
-                    const uint32_t value = static_cast<uint32_t>(control) << 8 | *source++;
+                    const uint32_t value = (uint32_t)control << 8 | *source++;
                     count = 3;
                     source_x = value & 0x1ff;
                     source_y = y - ((value >> 9) & 0x1f);
                 }
                 else
                 {
-                    const uint32_t value = static_cast<uint32_t>(control) << 16 | static_cast<uint32_t>(source[0]) << 8 | source[1];
+                    const uint32_t value = (uint32_t)control << 16 | (uint32_t)source[0] << 8 | source[1];
                     source += 2;
                     count = value & 0x1f;
                     source_x = (value >> 5) & 0x3ff;
@@ -1072,7 +1071,7 @@ void decode_runtime_animation_mvz(RuntimeMediaBackend *backend, bool packet_coun
 
 void decode_runtime_animation_literal(RuntimeMediaBackend *backend)
 {
-    const auto *header = static_cast<const uint8_t *>(backend->format_data);
+    const auto *header = (const uint8_t *)backend->format_data;
     uint16_t source_width = 0;
     uint16_t source_height = 0;
     std::memcpy(&source_width, header + 8, sizeof(source_width));
@@ -1085,13 +1084,13 @@ void decode_runtime_animation_literal(RuntimeMediaBackend *backend)
     const uint32_t effective_horizontal_scale = horizontal_scale < 2 ? 1 : horizontal_scale;
     const uint32_t output_width = source_width * effective_horizontal_scale;
     const uint32_t output_height = source_height * backend->scale_y;
-    const auto *source = static_cast<const uint8_t *>(reinterpret_cast<RuntimeAnimationBackend *>(backend)->source_cursor);
+    const auto *source = (const uint8_t *)((RuntimeAnimationBackend *)backend)->source_cursor;
     uint8_t *destination = destination_base + origin_y * destination_stride + origin_x;
     const uint32_t destination_row_adjustment = destination_stride - output_width;
     backend->dirty_left = 0;
     backend->dirty_top = 0;
-    backend->dirty_right = static_cast<int32_t>(output_width);
-    backend->dirty_bottom = static_cast<int32_t>(output_height);
+    backend->dirty_right = (int32_t)output_width;
+    backend->dirty_bottom = (int32_t)output_height;
     for(uint16_t row = 0; row < source_height; ++row)
     {
         const uint8_t *source_row = source;
@@ -1112,7 +1111,7 @@ void decode_runtime_animation_literal(RuntimeMediaBackend *backend)
 
 void decode_runtime_animation_byte_run(RuntimeMediaBackend *backend)
 {
-    const auto *header = static_cast<const uint8_t *>(backend->format_data);
+    const auto *header = (const uint8_t *)backend->format_data;
     uint16_t source_width = 0;
     uint16_t source_height = 0;
     std::memcpy(&source_width, header + 8, sizeof(source_width));
@@ -1125,13 +1124,13 @@ void decode_runtime_animation_byte_run(RuntimeMediaBackend *backend)
     const uint32_t output_width = source_width * effective_horizontal_scale;
     const uint32_t output_height = source_height * backend->scale_y;
     const auto map_value = [](uint8_t value) { return value; };
-    const auto *source = static_cast<const uint8_t *>(reinterpret_cast<RuntimeAnimationBackend *>(backend)->source_cursor);
+    const auto *source = (const uint8_t *)((RuntimeAnimationBackend *)backend)->source_cursor;
     uint8_t *destination = destination_base + origin_y * destination_stride + origin_x;
     const uint32_t destination_row_adjustment = destination_stride - output_width;
     backend->dirty_left = 0;
     backend->dirty_top = 0;
-    backend->dirty_right = static_cast<int32_t>(output_width);
-    backend->dirty_bottom = static_cast<int32_t>(output_height);
+    backend->dirty_right = (int32_t)output_width;
+    backend->dirty_bottom = (int32_t)output_height;
     for(uint16_t row = 0; row < source_height; ++row)
     {
         const uint8_t *source_row = source;
@@ -1141,8 +1140,8 @@ void decode_runtime_animation_byte_run(RuntimeMediaBackend *backend)
             uint32_t produced = 0;
             do
             {
-                const int8_t encoded_count = static_cast<int8_t>(*source++);
-                const uint32_t count = encoded_count < 0 ? static_cast<uint32_t>(-encoded_count) : static_cast<uint32_t>(encoded_count);
+                const int8_t encoded_count = (int8_t)*source++;
+                const uint32_t count = encoded_count < 0 ? (uint32_t)-encoded_count : (uint32_t)encoded_count;
                 if(encoded_count < 0)
                 {
                     for(uint32_t index = 0; index < count; ++index)
@@ -1168,7 +1167,7 @@ void decode_runtime_animation_byte_run(RuntimeMediaBackend *backend)
 
 void decode_runtime_animation_delta_flc(RuntimeMediaBackend *backend)
 {
-    const auto *header = static_cast<const uint8_t *>(backend->format_data);
+    const auto *header = (const uint8_t *)backend->format_data;
     uint16_t source_width = 0;
     std::memcpy(&source_width, header + 8, sizeof(source_width));
     const uint16_t origin_x = backend->indexed_pixels != nullptr ? backend->indexed_origin_x : backend->destination_x;
@@ -1185,7 +1184,7 @@ void decode_runtime_animation_delta_flc(RuntimeMediaBackend *backend)
         std::memcpy(&result, value, sizeof(result));
         return result;
     };
-    const auto *source = static_cast<const uint8_t *>(reinterpret_cast<RuntimeAnimationBackend *>(backend)->source_cursor);
+    const auto *source = (const uint8_t *)((RuntimeAnimationBackend *)backend)->source_cursor;
     uint16_t remaining_lines = 0;
     std::memcpy(&remaining_lines, source, sizeof(remaining_lines));
     source += 2;
@@ -1195,10 +1194,10 @@ void decode_runtime_animation_delta_flc(RuntimeMediaBackend *backend)
         for(;;)
         {
             const int16_t control = read_signed_word(source);
-            if(control >= 0 || (static_cast<uint16_t>(control) & 0x4000) == 0)
+            if(control >= 0 || ((uint16_t)control & 0x4000) == 0)
                 break;
             source += 2;
-            current_y += -static_cast<int32_t>(control) * static_cast<int32_t>(scale_y);
+            current_y += -(int32_t)control * (int32_t)scale_y;
         }
         const uint8_t *line_source = source;
         const uint8_t *line_end = source;
@@ -1210,9 +1209,9 @@ void decode_runtime_animation_delta_flc(RuntimeMediaBackend *backend)
             uint8_t *destination_row = destination_base + (origin_y + current_y) * destination_stride + origin_x;
             if(packet_count < 0)
             {
-                const uint8_t value = map_value(static_cast<uint8_t>(packet_count));
+                const uint8_t value = map_value((uint8_t)packet_count);
                 std::memset(destination_row + output_width - scale_x, value, scale_x);
-                backend->dirty_right = static_cast<int32_t>(output_width);
+                backend->dirty_right = (int32_t)output_width;
                 packet_count = read_signed_word(source);
                 source += 2;
             }
@@ -1221,13 +1220,13 @@ void decode_runtime_animation_delta_flc(RuntimeMediaBackend *backend)
             int32_t current_x = 0;
             for(int16_t packet = 0; packet < packet_count; ++packet)
             {
-                current_x += static_cast<uint32_t>(*source++) * scale_x;
+                current_x += (uint32_t)*source++ * scale_x;
                 if(current_x < backend->dirty_left)
                     backend->dirty_left = current_x;
-                const int8_t encoded_count = static_cast<int8_t>(*source++);
+                const int8_t encoded_count = (int8_t)*source++;
                 if(encoded_count >= 0)
                 {
-                    const uint32_t count = static_cast<uint32_t>(encoded_count) * 2;
+                    const uint32_t count = (uint32_t)encoded_count * 2;
                     for(uint32_t index = 0; index < count; ++index)
                     {
                         const uint8_t value = map_value(*source++);
@@ -1237,7 +1236,7 @@ void decode_runtime_animation_delta_flc(RuntimeMediaBackend *backend)
                 }
                 else
                 {
-                    const uint32_t count = static_cast<uint32_t>(-encoded_count);
+                    const uint32_t count = (uint32_t)-encoded_count;
                     const uint8_t first = map_value(*source++);
                     const uint8_t second = map_value(*source++);
                     for(uint32_t index = 0; index < count; ++index)

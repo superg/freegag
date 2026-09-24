@@ -127,8 +127,8 @@ bool constrain_display_rectangle_to_surface(DisplayRectangle *rectangle)
 
 int process_scene_node_callbacks(DisplaySceneNode *node)
 {
-    DisplayTraversalState state{ DISPLAY_TRAVERSAL_QUERY, runtime_milliseconds(), static_cast<uint32_t>(node->width), static_cast<uint32_t>(node->height), node->callback_first_position,
-        node->callback_current_position, &node->accumulated_rectangle.left, &display_clip_bounds, nullptr };
+    DisplayTraversalState state{ DISPLAY_TRAVERSAL_QUERY, runtime_milliseconds(), (uint32_t)node->width, (uint32_t)node->height, node->callback_first_position, node->callback_current_position,
+        &node->accumulated_rectangle.left, &display_clip_bounds, nullptr };
     int result = DISPLAY_TRAVERSAL_UNCHANGED;
     for(DisplaySceneCallbackNode *callback = node->callbacks; callback != nullptr; callback = callback->next)
     {
@@ -288,10 +288,10 @@ void merge_display_rectangle(DisplayRectangle *destination, const DisplayRectang
     int32_t bottom = source->bottom;
     if(transform != nullptr)
     {
-        left = static_cast<int32_t>((static_cast<uint32_t>(left) & 0xffff0000) | static_cast<uint16_t>(static_cast<int16_t>(left) + transform->x));
-        right = static_cast<int32_t>((static_cast<uint32_t>(right) & 0xffff0000) | static_cast<uint16_t>(static_cast<int16_t>(right) + transform->x));
-        top = static_cast<int32_t>((static_cast<uint32_t>(top) & 0xffff0000) | static_cast<uint16_t>(static_cast<int16_t>(top) + transform->y));
-        bottom = static_cast<int32_t>((static_cast<uint32_t>(bottom) & 0xffff0000) | static_cast<uint16_t>(static_cast<int16_t>(bottom) + transform->y));
+        left = (int32_t)(((uint32_t)left & 0xffff0000) | (uint16_t)((int16_t)left + transform->x));
+        right = (int32_t)(((uint32_t)right & 0xffff0000) | (uint16_t)((int16_t)right + transform->x));
+        top = (int32_t)(((uint32_t)top & 0xffff0000) | (uint16_t)((int16_t)top + transform->y));
+        bottom = (int32_t)(((uint32_t)bottom & 0xffff0000) | (uint16_t)((int16_t)bottom + transform->y));
     }
     if(left < destination->left)
         destination->left = left;
@@ -307,9 +307,9 @@ void merge_display_rectangle(DisplayRectangle *destination, const DisplayRectang
             destination->left = 0;
         if(destination->top < 0)
             destination->top = 0;
-        if(static_cast<int32_t>(transform->width) < destination->right)
+        if((int32_t)transform->width < destination->right)
             destination->right = transform->width;
-        if(static_cast<int32_t>(transform->height) < destination->bottom)
+        if((int32_t)transform->height < destination->bottom)
             destination->bottom = transform->height;
     }
 }
@@ -507,7 +507,7 @@ intptr_t query_display_scene_by_index(int32_t index, DisplaySceneDescriptor *des
     DisplaySceneNode *selected = nullptr;
     for(DisplaySceneNode *node = display_scene_head; node != nullptr; node = node->next)
     {
-        if(static_cast<int32_t>(node->scene_index) == index)
+        if((int32_t)node->scene_index == index)
         {
             if(selected == nullptr || node->storage == DisplaySceneStorage::XRGB_COMPOSITION)
                 selected = node;
@@ -522,11 +522,11 @@ intptr_t query_display_scene_by_index(int32_t index, DisplaySceneDescriptor *des
         {
             descriptor->x = 0;
             descriptor->y = 0;
-            descriptor->width = static_cast<int16_t>(selected->width);
-            descriptor->height = static_cast<int16_t>(selected->height);
+            descriptor->width = (int16_t)selected->width;
+            descriptor->height = (int16_t)selected->height;
             descriptor->pixels = selected->callback_first_position;
             descriptor->bits_per_pixel = selected->rectangle_callback_format.bits_per_pixel;
-            descriptor->stride = static_cast<uint32_t>(selected->sync_secondary_position) / (selected->rectangle_callback_format.bits_per_pixel >> 3);
+            descriptor->stride = (uint32_t)selected->sync_secondary_position / (selected->rectangle_callback_format.bits_per_pixel >> 3);
         }
         if(callback_format != nullptr)
             *callback_format = selected->rectangle_callback_format;
@@ -547,15 +547,15 @@ uint32_t blit_display_scene(DisplaySceneNode *destination, int32_t destination_x
 {
     if(destination == nullptr || source == nullptr || destination->storage != DisplaySceneStorage::XRGB_COMPOSITION)
         return DISPLAY_OPERATION_FAILED;
-    uint32_t result = begin_display_scene_update(reinterpret_cast<intptr_t>(source));
+    uint32_t result = begin_display_scene_update((intptr_t)source);
     if(result == DISPLAY_OPERATION_SUCCESS)
     {
-        result = begin_display_scene_update(reinterpret_cast<intptr_t>(destination));
+        result = begin_display_scene_update((intptr_t)destination);
         if(result == DISPLAY_OPERATION_SUCCESS)
         {
             DisplayRectangleTransform transform{};
-            transform.width = static_cast<uint16_t>(destination->width);
-            transform.height = static_cast<uint16_t>(destination->height);
+            transform.width = (uint16_t)destination->width;
+            transform.height = (uint16_t)destination->height;
 
             if(source->storage == DisplaySceneStorage::INDEXED_SOURCE && source->rectangle_callback_format.palette_source != nullptr)
             {
@@ -576,9 +576,9 @@ uint32_t blit_display_scene(DisplaySceneNode *destination, int32_t destination_x
                 else
                     composite_transparent_32_to_32(destination, destination_x, destination_y, source, rectangle, nullptr, 0);
             }
-            end_display_scene_update(reinterpret_cast<intptr_t>(destination), &transform, rectangle);
+            end_display_scene_update((intptr_t)destination, &transform, rectangle);
         }
-        end_display_scene_update(reinterpret_cast<intptr_t>(source), nullptr, nullptr);
+        end_display_scene_update((intptr_t)source, nullptr, nullptr);
     }
     return result;
 }
@@ -724,13 +724,13 @@ uint32_t update_display_root_region(DisplaySceneNode *scene, DisplayRectangle *r
         return DISPLAY_OPERATION_FAILED;
     if(scene == nullptr)
         scene = display_scene_root;
-    uint32_t result = begin_display_scene_update(reinterpret_cast<intptr_t>(scene));
+    uint32_t result = begin_display_scene_update((intptr_t)scene);
     if(result == DISPLAY_OPERATION_SUCCESS)
     {
-        DisplayRectangleTransform transform{ 0, 0, static_cast<uint16_t>(scene->width), static_cast<uint16_t>(scene->height) };
+        DisplayRectangleTransform transform{ 0, 0, (uint16_t)scene->width, (uint16_t)scene->height };
         if(scene->root_rectangle_callback != nullptr)
             scene->root_rectangle_callback(scene, rectangle, callback_value);
-        end_display_scene_update(reinterpret_cast<intptr_t>(scene), &transform, rectangle);
+        end_display_scene_update((intptr_t)scene, &transform, rectangle);
     }
     return result;
 }
@@ -756,10 +756,10 @@ uint32_t add_display_scene_callback(intptr_t identifier, int (*callback)(Display
                 for(DisplaySceneCallbackNode *entry = node->callbacks; entry != nullptr; entry = entry->next)
                     previous = entry;
                 RuntimeHeap *heap = runtime_process_heap();
-                auto *entry = static_cast<DisplaySceneCallbackNode *>(allocate_runtime_heap(heap, 0, context_size + sizeof(DisplaySceneCallbackNode)));
+                auto *entry = (DisplaySceneCallbackNode *)allocate_runtime_heap(heap, 0, context_size + sizeof(DisplaySceneCallbackNode));
                 if(entry != nullptr)
                 {
-                    entry->identity = reinterpret_cast<uintptr_t>(entry);
+                    entry->identity = (uintptr_t)entry;
                     entry->next = nullptr;
                     entry->flags = flags;
                     entry->callback = callback;
@@ -785,9 +785,9 @@ uint32_t add_display_scene_callback(intptr_t identifier, int (*callback)(Display
                             buffer_position = nullptr;
                         if(buffer_position != nullptr)
                         {
-                            const size_t pixel_bytes = static_cast<size_t>(node->rectangle_callback_format.bits_per_pixel >> 3);
-                            void *buffer = allocate_runtime_heap(heap, 0, static_cast<size_t>(node->width) * static_cast<size_t>(node->height) * pixel_bytes);
-                            *buffer_position = reinterpret_cast<intptr_t>(buffer);
+                            const size_t pixel_bytes = (size_t)(node->rectangle_callback_format.bits_per_pixel >> 3);
+                            void *buffer = allocate_runtime_heap(heap, 0, (size_t)node->width * (size_t)node->height * pixel_bytes);
+                            *buffer_position = (intptr_t)buffer;
                             if(buffer == nullptr)
                             {
                                 --node->state_60;
@@ -834,10 +834,10 @@ void fill_display_scene_rectangle_8(DisplaySceneNode *node, DisplayRectangle *re
     int32_t row_count = bottom - top;
     if(row_width != 0 && left <= right && row_count != 0 && top <= bottom)
     {
-        auto *row = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(node->callback_first_position)) + top * node->sync_secondary_position + left;
+        auto *row = (uint8_t *)(uintptr_t)node->callback_first_position + top * node->sync_secondary_position + left;
         do
         {
-            std::memset(row, static_cast<uint8_t>(value), row_width);
+            std::memset(row, (uint8_t)value, row_width);
             row += node->sync_secondary_position;
             --row_count;
         } while(row_count != 0);
@@ -947,17 +947,16 @@ bool prepare_composite_region(DisplaySceneNode *destination, int32_t destination
 void composite_indexed_pixels(DisplaySceneNode *destination, DisplaySceneNode *source, void *source_state, const CompositeRegion &region, bool transparent, bool convert_palette,
     uint32_t destination_bits)
 {
-    auto *source_row = reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(source->callback_position)) + region.source_y * source->sync_secondary_position + region.source_x;
-    auto *destination_row = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(destination->callback_position)) + region.destination_y * destination->sync_secondary_position
-                          + region.destination_x * (destination_bits >> 3);
+    auto *source_row = (const uint8_t *)(uintptr_t)source->callback_position + region.source_y * source->sync_secondary_position + region.source_x;
+    auto *destination_row = (uint8_t *)(uintptr_t)destination->callback_position + region.destination_y * destination->sync_secondary_position + region.destination_x * (destination_bits >> 3);
     const uint32_t *palette = nullptr;
     if(convert_palette)
-        palette = static_cast<const DisplayPixelFormatDescriptor *>(source_state)->palette_entries;
+        palette = ((const DisplayPixelFormatDescriptor *)source_state)->palette_entries;
     for(int32_t row_index = 0; row_index < region.height; ++row_index)
     {
         if(destination_bits == 32)
         {
-            auto *destination_pixels = reinterpret_cast<uint32_t *>(destination_row);
+            auto *destination_pixels = (uint32_t *)destination_row;
             for(int32_t column = 0; column < region.width; ++column)
             {
                 const uint8_t source_pixel = source_row[column];
@@ -967,12 +966,12 @@ void composite_indexed_pixels(DisplaySceneNode *destination, DisplaySceneNode *s
         }
         else if(destination_bits == 16)
         {
-            auto *destination_pixels = reinterpret_cast<uint16_t *>(destination_row);
+            auto *destination_pixels = (uint16_t *)destination_row;
             for(int32_t column = 0; column < region.width; ++column)
             {
                 uint8_t source_pixel = source_row[column];
                 if(!transparent || source_pixel != 0)
-                    destination_pixels[column] = static_cast<uint16_t>(palette[source_pixel]);
+                    destination_pixels[column] = (uint16_t)palette[source_pixel];
             }
         }
         else
@@ -981,7 +980,7 @@ void composite_indexed_pixels(DisplaySceneNode *destination, DisplaySceneNode *s
             {
                 uint8_t source_pixel = source_row[column];
                 if(!transparent || source_pixel != 0)
-                    destination_row[column] = convert_palette ? static_cast<uint8_t>(palette[source_pixel]) : source_pixel;
+                    destination_row[column] = convert_palette ? (uint8_t)palette[source_pixel] : source_pixel;
             }
         }
         source_row += source->sync_secondary_position;
@@ -1004,14 +1003,12 @@ void composite_xrgb_pixels(DisplaySceneNode *destination, int32_t destination_x,
     CompositeRegion region{};
     if(!prepare_composite_region(destination, destination_x, destination_y, source, rectangle, mode, region))
         return;
-    auto *source_row = reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(source->callback_position)) + region.source_y * source->sync_secondary_position
-                     + region.source_x * static_cast<int32_t>(sizeof(uint32_t));
-    auto *destination_row = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(destination->callback_position)) + region.destination_y * destination->sync_secondary_position
-                          + region.destination_x * static_cast<int32_t>(sizeof(uint32_t));
+    auto *source_row = (const uint8_t *)(uintptr_t)source->callback_position + region.source_y * source->sync_secondary_position + region.source_x * (int32_t)sizeof(uint32_t);
+    auto *destination_row = (uint8_t *)(uintptr_t)destination->callback_position + region.destination_y * destination->sync_secondary_position + region.destination_x * (int32_t)sizeof(uint32_t);
     for(int32_t row_index = 0; row_index < region.height; ++row_index)
     {
-        const auto *source_pixels = reinterpret_cast<const uint32_t *>(source_row);
-        auto *destination_pixels = reinterpret_cast<uint32_t *>(destination_row);
+        const auto *source_pixels = (const uint32_t *)source_row;
+        auto *destination_pixels = (uint32_t *)destination_row;
         if(transparent)
         {
             for(int32_t column = 0; column < region.width; ++column)
@@ -1020,7 +1017,7 @@ void composite_xrgb_pixels(DisplaySceneNode *destination, int32_t destination_x,
         }
         else
         {
-            std::memcpy(destination_pixels, source_pixels, static_cast<size_t>(region.width) * sizeof(uint32_t));
+            std::memcpy(destination_pixels, source_pixels, (size_t)region.width * sizeof(uint32_t));
         }
         source_row += source->sync_secondary_position;
         destination_row += destination->sync_secondary_position;
@@ -1117,21 +1114,21 @@ void build_indexed_to_16_palette(DisplayPixelFormatDescriptor *source_state, con
     uint32_t green_bits = count_bits(destination_state->green_mask, green_shift);
     uint32_t blue_bits = count_bits(destination_state->blue_mask, blue_shift);
     const uint32_t *source_palette = source_state->palette_source;
-    auto *destination_palette = const_cast<uint32_t *>(source_state->palette_entries);
+    auto *destination_palette = (uint32_t *)source_state->palette_entries;
     for(uint32_t index = 0; index < source_state->palette_count; ++index)
     {
         uint32_t color = source_palette[index];
         auto rounded_component = [](uint8_t component, uint32_t bits)
         {
-            uint8_t rounding = static_cast<uint8_t>(1u << (((8u - bits) >> 1) & 31));
-            uint16_t rounded = static_cast<uint16_t>(component) + rounding;
-            return static_cast<uint8_t>(rounded > 0xff ? 0xff : rounded);
+            uint8_t rounding = (uint8_t)(1u << (((8u - bits) >> 1) & 31));
+            uint16_t rounded = (uint16_t)component + rounding;
+            return (uint8_t)(rounded > 0xff ? 0xff : rounded);
         };
-        uint8_t red = rounded_component(static_cast<uint8_t>(color), red_bits);
-        uint8_t green = rounded_component(static_cast<uint8_t>(color >> 8), green_bits);
-        uint8_t blue = rounded_component(static_cast<uint8_t>(color >> 16), blue_bits);
-        destination_palette[index] = (static_cast<uint32_t>(red >> ((8u - red_bits) & 31)) << (red_shift & 31)) | (static_cast<uint32_t>(green >> ((8u - green_bits) & 31)) << (green_shift & 31))
-                                   | (static_cast<uint32_t>(blue >> ((8u - blue_bits) & 31)) << (blue_shift & 31));
+        uint8_t red = rounded_component((uint8_t)color, red_bits);
+        uint8_t green = rounded_component((uint8_t)(color >> 8), green_bits);
+        uint8_t blue = rounded_component((uint8_t)(color >> 16), blue_bits);
+        destination_palette[index] = ((uint32_t)(red >> ((8u - red_bits) & 31)) << (red_shift & 31)) | ((uint32_t)(green >> ((8u - green_bits) & 31)) << (green_shift & 31))
+                                   | ((uint32_t)(blue >> ((8u - blue_bits) & 31)) << (blue_shift & 31));
     }
 }
 
@@ -1141,7 +1138,7 @@ void build_indexed_to_32_palette(DisplayPixelFormatDescriptor *source_state)
     if(source_state->bits_per_pixel != 8 || source_state->palette_source == nullptr || source_state->palette_entries == nullptr)
         return;
     const uint32_t *source_palette = source_state->palette_source;
-    auto *destination_palette = const_cast<uint32_t *>(source_state->palette_entries);
+    auto *destination_palette = (uint32_t *)source_state->palette_entries;
     for(uint32_t index = 0; index < source_state->palette_count; ++index)
     {
         const uint32_t color = source_palette[index];
@@ -1161,7 +1158,7 @@ void build_indexed_to_indexed_palette(DisplayPixelFormatDescriptor *source_state
     uint32_t destination_count = destination_state->palette_count;
     const uint32_t *source_palette = source_state->palette_source;
     const uint32_t *destination_palette = destination_state->palette_source;
-    auto *mapping = const_cast<uint32_t *>(source_state->palette_entries);
+    auto *mapping = (uint32_t *)source_state->palette_entries;
     for(uint32_t source_index = 0; source_index < source_count; ++source_index)
     {
         uint32_t threshold = 0;
@@ -1200,7 +1197,7 @@ bool configure_display_scene_palette(DisplaySceneNode *node, const uint32_t *pal
     if(node == nullptr)
         node = display_scene_root;
     bool result = false;
-    if(begin_display_scene_update(reinterpret_cast<intptr_t>(node)) == 0)
+    if(begin_display_scene_update((intptr_t)node) == 0)
     {
         if(node->rectangle_callback_format.bits_per_pixel == 8)
         {
@@ -1268,7 +1265,7 @@ bool configure_display_scene_palette(DisplaySceneNode *node, const uint32_t *pal
                 }
             }
         }
-        end_display_scene_update(reinterpret_cast<intptr_t>(node), nullptr, nullptr);
+        end_display_scene_update((intptr_t)node, nullptr, nullptr);
     }
     return result;
 }
@@ -1458,17 +1455,17 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
             if(!matching_scene)
             {
                 RuntimeHeap *heap = runtime_process_heap();
-                auto *node = static_cast<DisplaySceneNode *>(allocate_runtime_heap(heap, 8, sizeof(DisplaySceneNode)));
+                auto *node = (DisplaySceneNode *)allocate_runtime_heap(heap, 8, sizeof(DisplaySceneNode));
                 if(node != nullptr)
                 {
                     uint32_t bytes_per_pixel = format->bits_per_pixel >> 3;
                     uint32_t pixel_bytes;
                     if(requested_index == DISPLAY_SCENE_ROOT_INDEX)
                     {
-                        pixel_bytes = bytes_per_pixel * static_cast<uint32_t>(display_height) * static_cast<uint32_t>(display_width);
+                        pixel_bytes = bytes_per_pixel * (uint32_t)display_height * (uint32_t)display_width;
                         display_scene_root = node;
                         node->callback_first_position = display_scene_root_primary_position;
-                        node->sync_secondary_position = static_cast<int32_t>(bytes_per_pixel * display_width);
+                        node->sync_secondary_position = (int32_t)(bytes_per_pixel * display_width);
                         node->width = display_width;
                         node->height = display_height;
                     }
@@ -1476,12 +1473,12 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                     {
                         pixel_bytes = bytes_per_pixel * height * width;
                         void *pixels = allocate_runtime_heap(heap, 0, pixel_bytes);
-                        node->callback_first_position = reinterpret_cast<intptr_t>(pixels);
+                        node->callback_first_position = (intptr_t)pixels;
                         if(pixels != nullptr)
                         {
-                            node->sync_secondary_position = static_cast<int32_t>(bytes_per_pixel * width);
-                            node->width = static_cast<int32_t>(width);
-                            node->height = static_cast<int32_t>(height);
+                            node->sync_secondary_position = (int32_t)(bytes_per_pixel * width);
+                            node->width = (int32_t)width;
+                            node->height = (int32_t)height;
                             node->x = requested_x;
                             node->y = y;
                             node->previous_x = requested_x;
@@ -1490,14 +1487,14 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                     }
                     if(node->callback_first_position != 0 && requested_storage == DisplaySceneStorage::XRGB_COMPOSITION)
                     {
-                        const size_t indexed_bytes = static_cast<size_t>(node->width) * static_cast<size_t>(node->height);
-                        node->indexed_backing = reinterpret_cast<intptr_t>(allocate_runtime_heap(heap, runtime_heap_zero_memory, indexed_bytes));
+                        const size_t indexed_bytes = (size_t)node->width * (size_t)node->height;
+                        node->indexed_backing = (intptr_t)allocate_runtime_heap(heap, runtime_heap_zero_memory, indexed_bytes);
                     }
                     if((node->callback_first_position == 0 && requested_index != DISPLAY_SCENE_ROOT_INDEX)
                         || (requested_storage == DisplaySceneStorage::XRGB_COMPOSITION && node->indexed_backing == 0))
                     {
                         if(node->callback_first_position != 0 && requested_index != DISPLAY_SCENE_ROOT_INDEX)
-                            free_runtime_heap(heap, 0, reinterpret_cast<void *>(static_cast<uintptr_t>(node->callback_first_position)));
+                            free_runtime_heap(heap, 0, (void *)(uintptr_t)node->callback_first_position);
                         free_runtime_heap(heap, 0, node);
                     }
                     else
@@ -1505,13 +1502,13 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                         if(node->callback_first_position != 0)
                         {
                             if((flags & DISPLAY_SCENE_PRIMARY) != 0)
-                                std::memset(reinterpret_cast<void *>(static_cast<uintptr_t>(node->callback_first_position)), 0, pixel_bytes);
+                                std::memset((void *)(uintptr_t)node->callback_first_position, 0, pixel_bytes);
                             if(requested_index == DISPLAY_SCENE_ROOT_INDEX)
                                 display_scene_root_secondary_position = node->sync_secondary_position;
                         }
                         node->callback_position = node->callback_first_position;
                         node->storage = requested_storage;
-                        node->identifier = reinterpret_cast<intptr_t>(node);
+                        node->identifier = (intptr_t)node;
                         node->surface = &display_scene_surface_state;
                         node->flags = (flags & ~(DISPLAY_SCENE_XRGB_COMPOSITION | DISPLAY_SCENE_PRIMARY_OWNER | DISPLAY_SCENE_PRIMARY | DISPLAY_SCENE_INDEXED)) | DISPLAY_SCENE_UPDATE_PENDING;
                         node->scene_index = requested_index;
@@ -1526,13 +1523,13 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                             node->flags |= flags & ~(DISPLAY_SCENE_PRIMARY_OWNER | DISPLAY_SCENE_PRIMARY | DISPLAY_SCENE_PRESERVE_POSITION | DISPLAY_SCENE_PRESERVE_DIMENSIONS);
                             descriptor->x = 0;
                             descriptor->y = 0;
-                            descriptor->width = static_cast<int16_t>(width);
-                            descriptor->height = static_cast<int16_t>(height);
+                            descriptor->width = (int16_t)width;
+                            descriptor->height = (int16_t)height;
                             descriptor->pixels = node->callback_first_position;
                             descriptor->bits_per_pixel = format->bits_per_pixel;
                             descriptor->stride = width;
                             descriptor->indexed_pixels = node->indexed_backing;
-                            descriptor->indexed_stride = static_cast<uint32_t>(node->width);
+                            descriptor->indexed_stride = (uint32_t)node->width;
                         }
                         ++display_scene_count;
                         if(previous == nullptr)
@@ -1558,10 +1555,10 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                         requested_x = existing->x;
                     if(y < existing->y)
                         y = existing->y;
-                    if(static_cast<uint32_t>(existing->x + existing->width) < static_cast<uint32_t>(requested_x) + width)
-                        requested_x = (existing->width - static_cast<int32_t>(width)) + existing->x;
-                    if(static_cast<uint32_t>(existing->y + existing->height) < static_cast<uint32_t>(y) + height)
-                        y = (existing->height - static_cast<int32_t>(height)) + existing->y;
+                    if((uint32_t)(existing->x + existing->width) < (uint32_t)requested_x + width)
+                        requested_x = (existing->width - (int32_t)width) + existing->x;
+                    if((uint32_t)(existing->y + existing->height) < (uint32_t)y + height)
+                        y = (existing->height - (int32_t)height) + existing->y;
                 }
                 int32_t offset_x = requested_x - existing->x;
                 int32_t offset_y = y - existing->y;
@@ -1574,8 +1571,7 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                         break;
                     }
                 }
-                bool fits = offset_x >= 0 && offset_y >= 0 && static_cast<uint32_t>(offset_x) + width <= static_cast<uint32_t>(existing->width)
-                         && static_cast<uint32_t>(offset_y) + height <= static_cast<uint32_t>(existing->height);
+                bool fits = offset_x >= 0 && offset_y >= 0 && (uint32_t)offset_x + width <= (uint32_t)existing->width && (uint32_t)offset_y + height <= (uint32_t)existing->height;
                 uint32_t existing_flags = existing->flags;
                 if((existing_flags & DISPLAY_SCENE_INDEXED) != 0 || owner_exists || !fits || (existing->owner_count == 0 && (existing_flags & DISPLAY_SCENE_STATIC) == 0))
                 {
@@ -1585,9 +1581,9 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                         locked_node = false;
                         if((flags & DISPLAY_SCENE_PRESERVE_DIMENSIONS) != 0)
                         {
-                            if(width <= static_cast<uint32_t>(existing->width))
+                            if(width <= (uint32_t)existing->width)
                                 width = existing->width;
-                            if(height <= static_cast<uint32_t>(existing->height))
+                            if(height <= (uint32_t)existing->height)
                                 height = existing->height;
                         }
                         if((flags & DISPLAY_SCENE_PRESERVE_POSITION) != 0)
@@ -1599,7 +1595,7 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                         {
                             uint32_t pixel_bytes = (format->bits_per_pixel >> 3) * height * width;
                             if(existing->rectangle_callback_format.bits_per_pixel == format->bits_per_pixel
-                                && ((existing_flags & DISPLAY_SCENE_FIXED_SIZE) == 0 || (width == static_cast<uint32_t>(existing->width) && height == static_cast<uint32_t>(existing->height)))
+                                && ((existing_flags & DISPLAY_SCENE_FIXED_SIZE) == 0 || (width == (uint32_t)existing->width && height == (uint32_t)existing->height))
                                 && ((existing_flags & DISPLAY_SCENE_FIXED_POSITION) == 0 || (requested_x == existing->x && y == existing->y)))
                             {
                                 DisplayRectangle old_rectangle{ existing->x, existing->y, existing->x + existing->width, existing->y + existing->height };
@@ -1608,14 +1604,14 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                                 void *alternate;
                                 void *indexed_backing;
                                 bool allocation_success = true;
-                                const bool dimensions_changed = existing->width != static_cast<int32_t>(width) || existing->height != static_cast<int32_t>(height);
+                                const bool dimensions_changed = existing->width != (int32_t)width || existing->height != (int32_t)height;
                                 RuntimeHeap *heap = runtime_process_heap();
                                 if(!dimensions_changed)
                                 {
-                                    primary = reinterpret_cast<void *>(static_cast<uintptr_t>(existing->callback_first_position));
-                                    current = reinterpret_cast<void *>(static_cast<uintptr_t>(existing->callback_current_position));
-                                    alternate = reinterpret_cast<void *>(static_cast<uintptr_t>(existing->callback_alternate_position));
-                                    indexed_backing = reinterpret_cast<void *>(static_cast<uintptr_t>(existing->indexed_backing));
+                                    primary = (void *)(uintptr_t)existing->callback_first_position;
+                                    current = (void *)(uintptr_t)existing->callback_current_position;
+                                    alternate = (void *)(uintptr_t)existing->callback_alternate_position;
+                                    indexed_backing = (void *)(uintptr_t)existing->indexed_backing;
                                 }
                                 else
                                 {
@@ -1640,7 +1636,7 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                                     }
                                     if(existing->storage == DisplaySceneStorage::XRGB_COMPOSITION && allocation_success)
                                     {
-                                        const size_t indexed_bytes = static_cast<size_t>(width) * static_cast<size_t>(height);
+                                        const size_t indexed_bytes = (size_t)width * (size_t)height;
                                         indexed_backing = allocate_runtime_heap(heap, runtime_heap_zero_memory, indexed_bytes);
                                         if(indexed_backing == nullptr)
                                             allocation_success = false;
@@ -1651,17 +1647,17 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                                     if(dimensions_changed)
                                     {
                                         if(existing->callback_alternate_position != 0)
-                                            free_runtime_heap(heap, 0, reinterpret_cast<void *>(static_cast<uintptr_t>(existing->callback_alternate_position)));
+                                            free_runtime_heap(heap, 0, (void *)(uintptr_t)existing->callback_alternate_position);
                                         if(existing->callback_current_position != 0)
-                                            free_runtime_heap(heap, 0, reinterpret_cast<void *>(static_cast<uintptr_t>(existing->callback_current_position)));
-                                        free_runtime_heap(heap, 0, reinterpret_cast<void *>(static_cast<uintptr_t>(existing->callback_first_position)));
+                                            free_runtime_heap(heap, 0, (void *)(uintptr_t)existing->callback_current_position);
+                                        free_runtime_heap(heap, 0, (void *)(uintptr_t)existing->callback_first_position);
                                         if(existing->indexed_backing != 0)
-                                            free_runtime_heap(heap, 0, reinterpret_cast<void *>(static_cast<uintptr_t>(existing->indexed_backing)));
+                                            free_runtime_heap(heap, 0, (void *)(uintptr_t)existing->indexed_backing);
                                     }
-                                    existing->callback_first_position = reinterpret_cast<intptr_t>(primary);
-                                    existing->callback_current_position = reinterpret_cast<intptr_t>(current);
-                                    existing->callback_alternate_position = reinterpret_cast<intptr_t>(alternate);
-                                    existing->indexed_backing = reinterpret_cast<intptr_t>(indexed_backing);
+                                    existing->callback_first_position = (intptr_t)primary;
+                                    existing->callback_current_position = (intptr_t)current;
+                                    existing->callback_alternate_position = (intptr_t)alternate;
+                                    existing->indexed_backing = (intptr_t)indexed_backing;
                                     queue_display_rectangle(&old_rectangle);
                                     if((flags & DISPLAY_SCENE_PRIMARY_OWNER) != 0 && existing->primary_owner == 0)
                                         existing->primary_owner = owner;
@@ -1669,13 +1665,13 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                                     {
                                         std::memset(primary, 0, pixel_bytes);
                                         if(indexed_backing != nullptr)
-                                            std::memset(indexed_backing, 0, static_cast<size_t>(width) * height);
+                                            std::memset(indexed_backing, 0, (size_t)width * height);
                                     }
                                     existing->owners[0] = owner;
                                     existing->owner_count = 1;
                                     existing->reference_count = 0;
-                                    existing->callback_position = reinterpret_cast<intptr_t>(primary);
-                                    existing->sync_secondary_position = static_cast<int32_t>((format->bits_per_pixel >> 3) * width);
+                                    existing->callback_position = (intptr_t)primary;
+                                    existing->sync_secondary_position = (int32_t)((format->bits_per_pixel >> 3) * width);
                                     existing->width = width;
                                     existing->height = height;
                                     existing->x = requested_x;
@@ -1685,13 +1681,13 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                                     existing->flags = flags | DISPLAY_SCENE_UPDATE_PENDING;
                                     descriptor->x = 0;
                                     descriptor->y = 0;
-                                    descriptor->width = static_cast<int16_t>(width);
-                                    descriptor->height = static_cast<int16_t>(height);
-                                    descriptor->pixels = reinterpret_cast<intptr_t>(primary);
+                                    descriptor->width = (int16_t)width;
+                                    descriptor->height = (int16_t)height;
+                                    descriptor->pixels = (intptr_t)primary;
                                     descriptor->bits_per_pixel = format->bits_per_pixel;
                                     descriptor->stride = width;
                                     descriptor->indexed_pixels = existing->indexed_backing;
-                                    descriptor->indexed_stride = static_cast<uint32_t>(existing->width);
+                                    descriptor->indexed_stride = (uint32_t)existing->width;
                                     result = existing;
                                 }
                                 else
@@ -1723,24 +1719,20 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                         if((flags & DISPLAY_SCENE_PRIMARY) != 0 && existing->owner_count == 0)
                         {
                             const uint32_t pixel_bytes = existing->rectangle_callback_format.bits_per_pixel >> 3;
-                            std::memset(reinterpret_cast<void *>(static_cast<uintptr_t>(existing->callback_first_position)), 0,
-                                static_cast<uint32_t>(existing->width) * static_cast<uint32_t>(existing->height) * pixel_bytes);
+                            std::memset((void *)(uintptr_t)existing->callback_first_position, 0, (uint32_t)existing->width * (uint32_t)existing->height * pixel_bytes);
                             if(existing->indexed_backing != 0)
-                            {
-                                std::memset(reinterpret_cast<void *>(static_cast<uintptr_t>(existing->indexed_backing)), 0,
-                                    static_cast<size_t>(existing->width) * static_cast<size_t>(existing->height));
-                            }
+                                std::memset((void *)(uintptr_t)existing->indexed_backing, 0, (size_t)existing->width * (size_t)existing->height);
                         }
                         existing->owners[existing->owner_count] = owner;
-                        descriptor->x = static_cast<int16_t>(offset_x);
-                        descriptor->y = static_cast<int16_t>(offset_y);
-                        descriptor->width = static_cast<int16_t>(existing->width);
-                        descriptor->height = static_cast<int16_t>(existing->height);
+                        descriptor->x = (int16_t)offset_x;
+                        descriptor->y = (int16_t)offset_y;
+                        descriptor->width = (int16_t)existing->width;
+                        descriptor->height = (int16_t)existing->height;
                         descriptor->pixels = existing->callback_first_position;
                         descriptor->bits_per_pixel = existing->rectangle_callback_format.bits_per_pixel;
-                        descriptor->stride = static_cast<uint32_t>(existing->sync_secondary_position) / (existing->rectangle_callback_format.bits_per_pixel >> 3);
+                        descriptor->stride = (uint32_t)existing->sync_secondary_position / (existing->rectangle_callback_format.bits_per_pixel >> 3);
                         descriptor->indexed_pixels = existing->indexed_backing;
-                        descriptor->indexed_stride = static_cast<uint32_t>(existing->width);
+                        descriptor->indexed_stride = (uint32_t)existing->width;
                         ++existing->owner_count;
                     }
                 }
@@ -1833,7 +1825,7 @@ uint32_t *initialize_display_scene_host(intptr_t primary_position, const Display
         if(display_scene_worker_thread == nullptr)
         {
             display_lock_flags |= DISPLAY_SCENE_HOST_SHUTDOWN_REQUESTED;
-            release_display_scene_node(reinterpret_cast<intptr_t>(display_scene_root), 0);
+            release_display_scene_node((intptr_t)display_scene_root, 0);
             delete display_lock_release_event;
             delete display_lock_gate_event;
             delete display_lock_mutex;
@@ -1869,7 +1861,7 @@ uint32_t shutdown_display_scene_host()
         delete display_scene_worker_thread;
         display_scene_worker_thread = nullptr;
     }
-    release_display_scene_node(reinterpret_cast<intptr_t>(display_scene_root), 0);
+    release_display_scene_node((intptr_t)display_scene_root, 0);
     delete display_lock_release_event;
     delete display_lock_gate_event;
     delete display_lock_mutex;
@@ -2014,7 +2006,7 @@ uint32_t release_display_scene_node(intptr_t identifier, intptr_t owner)
                                 }
                             }
                         }
-                        if(static_cast<int32_t>(node->scene_index) != DISPLAY_SCENE_ROOT_INDEX || (display_lock_flags & DISPLAY_SCENE_HOST_SHUTDOWN_REQUESTED) != 0)
+                        if((int32_t)node->scene_index != DISPLAY_SCENE_ROOT_INDEX || (display_lock_flags & DISPLAY_SCENE_HOST_SHUTDOWN_REQUESTED) != 0)
                         {
                             if(remaining_owner == 0 && node->owner_count < node->reference_count)
                             {
@@ -2043,15 +2035,15 @@ uint32_t release_display_scene_node(intptr_t identifier, intptr_t owner)
                                     callback = next_callback;
                                 }
                                 if(node->callback_alternate_position != 0)
-                                    free_runtime_heap(heap, 0, reinterpret_cast<void *>(static_cast<uintptr_t>(node->callback_alternate_position)));
+                                    free_runtime_heap(heap, 0, (void *)(uintptr_t)node->callback_alternate_position);
                                 if(node->callback_current_position != 0)
-                                    free_runtime_heap(heap, 0, reinterpret_cast<void *>(static_cast<uintptr_t>(node->callback_current_position)));
-                                if(static_cast<int32_t>(node->scene_index) == DISPLAY_SCENE_ROOT_INDEX)
+                                    free_runtime_heap(heap, 0, (void *)(uintptr_t)node->callback_current_position);
+                                if((int32_t)node->scene_index == DISPLAY_SCENE_ROOT_INDEX)
                                     display_scene_root = nullptr;
                                 else
-                                    free_runtime_heap(heap, 0, reinterpret_cast<void *>(static_cast<uintptr_t>(node->callback_first_position)));
+                                    free_runtime_heap(heap, 0, (void *)(uintptr_t)node->callback_first_position);
                                 if(node->indexed_backing != 0)
-                                    free_runtime_heap(heap, 0, reinterpret_cast<void *>(static_cast<uintptr_t>(node->indexed_backing)));
+                                    free_runtime_heap(heap, 0, (void *)(uintptr_t)node->indexed_backing);
                                 free_runtime_heap(heap, 0, node);
                                 retained_node = nullptr;
                             }
@@ -2098,13 +2090,12 @@ void fill_display_scene_rectangle_16(DisplaySceneNode *node, DisplayRectangle *r
     int32_t row_count = bottom - top;
     if(row_width != 0 && left <= right && row_count != 0 && top <= bottom)
     {
-        auto *row = reinterpret_cast<uint16_t *>(
-            reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(node->callback_first_position)) + top * node->sync_secondary_position + left * static_cast<int32_t>(sizeof(uint16_t)));
+        auto *row = (uint16_t *)((uint8_t *)(uintptr_t)node->callback_first_position + top * node->sync_secondary_position + left * (int32_t)sizeof(uint16_t));
         do
         {
             for(int32_t column = 0; column < row_width; ++column)
-                row[column] = static_cast<uint16_t>(value);
-            row = reinterpret_cast<uint16_t *>(reinterpret_cast<uint8_t *>(row) + node->sync_secondary_position);
+                row[column] = (uint16_t)value;
+            row = (uint16_t *)((uint8_t *)row + node->sync_secondary_position);
             --row_count;
         } while(row_count != 0);
     }
@@ -2121,15 +2112,15 @@ void fill_display_scene_rectangle_32(DisplaySceneNode *node, DisplayRectangle *r
     const int32_t bottom = std::clamp(rectangle->bottom, 0, node->height);
     if(left >= right || top >= bottom)
         return;
-    auto *row = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(node->callback_first_position)) + top * node->sync_secondary_position + left * static_cast<int32_t>(sizeof(uint32_t));
+    auto *row = (uint8_t *)(uintptr_t)node->callback_first_position + top * node->sync_secondary_position + left * (int32_t)sizeof(uint32_t);
     for(int32_t y = top; y < bottom; ++y)
     {
-        std::fill_n(reinterpret_cast<uint32_t *>(row), right - left, static_cast<uint32_t>(value));
+        std::fill_n((uint32_t *)row, right - left, (uint32_t)value);
         row += node->sync_secondary_position;
     }
     if(node->indexed_backing != 0)
     {
-        auto *indexed_row = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(node->indexed_backing)) + static_cast<size_t>(top) * node->width + left;
+        auto *indexed_row = (uint8_t *)(uintptr_t)node->indexed_backing + (size_t)top * node->width + left;
         for(int32_t y = top; y < bottom; ++y)
         {
             std::fill_n(indexed_row, right - left, uint8_t{ 0 });
@@ -2202,13 +2193,13 @@ uint32_t dispatch_display_scene_update(void *target, uint32_t options)
     {
         result = DISPLAY_OPERATION_FAILED;
         DisplayRectangle local_rectangle;
-        DisplayRectangle *rectangle = static_cast<DisplayRectangle *>(target);
+        DisplayRectangle *rectangle = (DisplayRectangle *)target;
         if((options & 0x100) != 0)
         {
             local_rectangle = { display_width, display_height, 0, 0 };
-            DisplaySceneNode *node = static_cast<DisplaySceneNode *>(target);
+            DisplaySceneNode *node = (DisplaySceneNode *)target;
             rectangle = &local_rectangle;
-            if(contains_display_scene_node(reinterpret_cast<intptr_t>(node)))
+            if(contains_display_scene_node((intptr_t)node))
                 accumulate_scene_node_rectangle(rectangle, node);
         }
         uint32_t attempts = 0;

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -45,8 +46,8 @@ bool ends_with_ascii_case_insensitive(std::string_view text, std::string_view su
     text.remove_prefix(text.size() - suffix.size());
     for(size_t index = 0; index < suffix.size(); ++index)
     {
-        const auto left = static_cast<unsigned char>(text[index]);
-        const auto right = static_cast<unsigned char>(suffix[index]);
+        const auto left = (unsigned char)text[index];
+        const auto right = (unsigned char)suffix[index];
         if(std::tolower(left) != std::tolower(right))
             return false;
     }
@@ -59,7 +60,7 @@ bool names_equal(std::string_view left, std::string_view right)
     if(left.size() != right.size())
         return false;
     return std::equal(left.begin(), left.end(), right.begin(),
-        [](char left_character, char right_character) { return std::tolower(static_cast<unsigned char>(left_character)) == std::tolower(static_cast<unsigned char>(right_character)); });
+        [](char left_character, char right_character) { return std::tolower((unsigned char)left_character) == std::tolower((unsigned char)right_character); });
 }
 
 
@@ -70,15 +71,13 @@ bool is_reserved_windows_name(std::string_view name)
     const auto equals = [stem](std::string_view candidate)
     {
         return stem.size() == candidate.size()
-            && std::equal(stem.begin(), stem.end(), candidate.begin(), candidate.end(),
-                [](char left, char right) { return std::toupper(static_cast<unsigned char>(left)) == std::toupper(static_cast<unsigned char>(right)); });
+            && std::equal(stem.begin(), stem.end(), candidate.begin(), candidate.end(), [](char left, char right) { return std::toupper((unsigned char)left) == std::toupper((unsigned char)right); });
     };
     if(equals("CON") || equals("PRN") || equals("AUX") || equals("NUL"))
         return true;
     if(stem.size() == 4 && stem[3] >= '1' && stem[3] <= '9')
     {
-        const std::string prefix{ static_cast<char>(std::toupper(static_cast<unsigned char>(stem[0]))), static_cast<char>(std::toupper(static_cast<unsigned char>(stem[1]))),
-            static_cast<char>(std::toupper(static_cast<unsigned char>(stem[2]))) };
+        const std::string prefix{ (char)std::toupper((unsigned char)stem[0]), (char)std::toupper((unsigned char)stem[1]), (char)std::toupper((unsigned char)stem[2]) };
         return prefix == "COM" || prefix == "LPT";
     }
     return false;
@@ -90,7 +89,7 @@ void validate_resource_name(std::string_view name)
     if(name.empty() || name.size() >= sizeof(CdfEntry::name) || name == "." || name == ".." || name.back() == ' ' || name.back() == '.' || is_reserved_windows_name(name))
         throw std::runtime_error("unsafe resource filename: " + std::string(name));
     for(unsigned char character : name)
-        if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find(static_cast<char>(character)) != std::string_view::npos)
+        if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find((char)character) != std::string_view::npos)
             throw std::runtime_error("unsafe resource filename: " + std::string(name));
 }
 
@@ -100,7 +99,7 @@ void validate_physical_name(std::string_view name)
     if(name.empty() || name.size() > 255 || name == "." || name == ".." || name.back() == ' ' || name.back() == '.' || is_reserved_windows_name(name))
         throw std::runtime_error("unsafe physical filename: " + std::string(name));
     for(unsigned char character : name)
-        if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find(static_cast<char>(character)) != std::string_view::npos)
+        if(character < 0x20 || character == 0x7f || std::string_view("<>:\"/\\|?*").find((char)character) != std::string_view::npos)
             throw std::runtime_error("unsafe physical filename: " + std::string(name));
 }
 
@@ -187,15 +186,15 @@ private:
 uint32_t checked_position(std::fstream &stream)
 {
     const std::streampos position = stream.tellp();
-    if(position == std::streampos(-1) || position > static_cast<std::streamoff>(std::numeric_limits<uint32_t>::max()))
+    if(position == std::streampos(-1) || position > (std::streamoff)(std::numeric_limits<uint32_t>::max()))
         throw std::runtime_error("CDF archive exceeds its 32-bit format limit");
-    return static_cast<uint32_t>(position);
+    return (uint32_t)position;
 }
 
 
 void write_bytes(std::fstream &stream, const void *data, size_t size)
 {
-    stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
+    stream.write((const char *)data, (std::streamsize)size);
     if(!stream)
         throw std::runtime_error("could not write output file");
 }
@@ -220,7 +219,7 @@ public:
         const uintmax_t wide_size = std::filesystem::file_size(path);
         if(wide_size > std::numeric_limits<uint32_t>::max())
             throw std::runtime_error("CDF archive exceeds its 32-bit format limit");
-        file_size_ = static_cast<uint32_t>(wide_size);
+        file_size_ = (uint32_t)wide_size;
         if(file_size_ < kHeaderSize)
             throw std::runtime_error("truncated CDF archive");
 
@@ -239,10 +238,10 @@ public:
         if(index_offset_ < kHeaderSize)
             throw std::runtime_error("invalid CDF index position");
 
-        const uint64_t decoded_index_size = static_cast<uint64_t>(entry_count) * sizeof(CdfEntry);
+        const uint64_t decoded_index_size = (uint64_t)entry_count * sizeof(CdfEntry);
         if(decoded_index_size > std::numeric_limits<uint32_t>::max())
             throw std::runtime_error("CDF index is too large");
-        const std::vector<uint8_t> index = decode_container(index_offset_, index_size, static_cast<uint32_t>(decoded_index_size), true);
+        const std::vector<uint8_t> index = decode_container(index_offset_, index_size, (uint32_t)decoded_index_size, true);
         entries_.resize(entry_count);
         std::memcpy(entries_.data(), index.data(), index.size());
 
@@ -253,7 +252,7 @@ public:
             if(terminator == std::end(entry.name))
                 throw std::runtime_error("CDF index contains an unterminated filename");
             validate_resource_name(std::string_view(entry.name, terminator));
-            if(entry.file_offset < kHeaderSize || entry.file_offset > index_offset_ || entry.uncompressed_size > index_data_size_ - std::min(index_data_size_, static_cast<uint32_t>(total_size)))
+            if(entry.file_offset < kHeaderSize || entry.file_offset > index_offset_ || entry.uncompressed_size > index_data_size_ - std::min(index_data_size_, (uint32_t)total_size))
                 throw std::runtime_error("CDF index contains invalid entry bounds");
             total_size += entry.uncompressed_size;
             if(total_size > std::numeric_limits<uint32_t>::max())
@@ -292,7 +291,7 @@ private:
             return;
         stream_.clear();
         stream_.seekg(position, std::ios::beg);
-        stream_.read(static_cast<char *>(destination), static_cast<std::streamsize>(size));
+        stream_.read((char *)destination, (std::streamsize)size);
         if(!stream_)
             throw std::runtime_error("could not read CDF archive");
     }
@@ -301,10 +300,10 @@ private:
     std::vector<uint8_t> decode_container(uint32_t position, uint32_t available_size, uint32_t decoded_size, bool require_exact_size)
     {
         const uint32_t chunk_count = decoded_size / CDF_BLOCK_SIZE + (decoded_size % CDF_BLOCK_SIZE != 0 ? 1 : 0);
-        const uint64_t table_size_wide = static_cast<uint64_t>(chunk_count + 1) * sizeof(uint32_t);
+        const uint64_t table_size_wide = (uint64_t)(chunk_count + 1) * sizeof(uint32_t);
         if(table_size_wide > available_size)
             throw std::runtime_error("truncated CDF chunk table");
-        const uint32_t table_size = static_cast<uint32_t>(table_size_wide);
+        const uint32_t table_size = (uint32_t)table_size_wide;
         std::vector<uint32_t> offsets(chunk_count + 1);
         read_at(position, offsets.data(), table_size);
         if(offsets.front() != table_size || offsets.back() > available_size || (require_exact_size && offsets.back() != available_size) || !std::is_sorted(offsets.begin(), offsets.end()))
@@ -321,7 +320,7 @@ private:
             read_at(position + offsets[chunk], compressed.data(), compressed_size);
             const uint32_t output_size = std::min(CDF_BLOCK_SIZE, decoded_size - output_position);
             const int actual_size = freegag::decode_cdf_block(compressed.data(), compressed_size, result.data() + output_position, output_size);
-            if(actual_size != static_cast<int>(output_size))
+            if(actual_size != (int)output_size)
                 throw std::runtime_error("could not decode CDF chunk");
             output_position += output_size;
         }
@@ -351,7 +350,7 @@ std::string manifest_name(const CdfEntry &entry)
     {
         for(auto position = terminator; position != last_nonzero.base(); ++position)
         {
-            const auto value = static_cast<uint8_t>(*position);
+            const auto value = (uint8_t)*position;
             result += "\\x";
             result += digits[value >> 4];
             result += digits[value & 0x0f];
@@ -396,7 +395,7 @@ ManifestEntry decode_manifest_name(std::string_view encoded)
         const int low = hex_digit(encoded[position + 3]);
         if(high < 0 || low < 0 || output_position >= result.serialized_name.size())
             throw std::runtime_error("malformed escaped CDF filename field");
-        result.serialized_name[output_position++] = static_cast<char>((high << 4) | low);
+        result.serialized_name[output_position++] = (char)((high << 4) | low);
     }
     if(result.serialized_name[visible_name.size()] != '\0')
         throw std::runtime_error("escaped CDF filename tail must begin with \\x00");
@@ -418,7 +417,7 @@ uint8_t parse_manifest_flag(std::string_view text, uint32_t line_number)
     const auto conversion = std::from_chars(begin, end, value, 10);
     if(conversion.ec != std::errc{} || conversion.ptr != end || value > std::numeric_limits<uint8_t>::max())
         throw std::runtime_error("invalid flag on manifest line " + std::to_string(line_number));
-    return static_cast<uint8_t>(value);
+    return (uint8_t)value;
 }
 
 
@@ -502,12 +501,12 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path)
     const uintmax_t wide_size = std::filesystem::file_size(path);
     if(wide_size > std::numeric_limits<uint32_t>::max())
         throw std::runtime_error("resource exceeds the CDF 32-bit size limit: " + path.string());
-    std::vector<uint8_t> result(static_cast<size_t>(wide_size));
+    std::vector<uint8_t> result((size_t)wide_size);
     std::ifstream stream(path, std::ios::binary);
     if(!stream)
         throw std::runtime_error("could not read resource: " + path.string());
     if(!result.empty())
-        stream.read(reinterpret_cast<char *>(result.data()), static_cast<std::streamsize>(result.size()));
+        stream.read((char *)result.data(), (std::streamsize)result.size());
     if(!stream && !result.empty())
         throw std::runtime_error("could not read resource: " + path.string());
     return result;
@@ -603,7 +602,7 @@ uint32_t write_compressed_container(std::fstream &stream, freegag::LegacyGzipCom
     for(uint32_t chunk = 0; chunk < chunk_count; ++chunk)
     {
         const uint32_t block_size = std::min(CDF_BLOCK_SIZE, source_size - source_position);
-        const uint32_t compressed_size = freegag::encode_cdf_block(compression, source + source_position, block_size, compressed.data(), static_cast<uint32_t>(compressed.size()));
+        const uint32_t compressed_size = freegag::encode_cdf_block(compression, source + source_position, block_size, compressed.data(), (uint32_t)compressed.size());
         if(compressed_size == 0)
             throw std::runtime_error("could not encode CDF chunk");
         write_bytes(stream, compressed.data(), compressed_size);
@@ -638,7 +637,7 @@ void build_archive(const std::filesystem::path &requested_manifest)
     TemporaryOutput output(destination);
     std::fstream &stream = output.stream();
     uint32_t index_size = 0;
-    const uint32_t entry_count = static_cast<uint32_t>(manifest.size());
+    const uint32_t entry_count = (uint32_t)manifest.size();
     uint32_t total_size = 0;
     write_bytes(stream, freegag::CDF_97A_SIGNATURE, sizeof(freegag::CDF_97A_SIGNATURE));
     write_bytes(stream, &index_size, sizeof(index_size));
@@ -660,7 +659,7 @@ void build_archive(const std::filesystem::path &requested_manifest)
         entry.flags = manifest_entry.flags;
         std::memcpy(entry.name, manifest_entry.serialized_name.data(), manifest_entry.serialized_name.size());
         entry.file_offset = checked_position(stream);
-        entry.uncompressed_size = static_cast<uint32_t>(content.size());
+        entry.uncompressed_size = (uint32_t)content.size();
         if((entry.flags & CDF_ENTRY_COMPRESSED) != 0)
             write_compressed_container(stream, compression, content.data(), entry.uncompressed_size);
         else
@@ -668,7 +667,7 @@ void build_archive(const std::filesystem::path &requested_manifest)
         total_size += entry.uncompressed_size;
     }
 
-    index_size = write_compressed_container(stream, compression, reinterpret_cast<const uint8_t *>(index.data()), static_cast<uint32_t>(index.size() * sizeof(CdfEntry)));
+    index_size = write_compressed_container(stream, compression, (const uint8_t *)index.data(), (uint32_t)(index.size() * sizeof(CdfEntry)));
     seek_output(stream, 7);
     write_bytes(stream, &index_size, sizeof(index_size));
     write_bytes(stream, &entry_count, sizeof(entry_count));
@@ -708,7 +707,7 @@ int main(int argc, char **argv)
     }
     catch(const std::exception &exception)
     {
-        std::cerr << "cdf_archive_tool: " << exception.what() << '\n';
+        std::cerr << std::format("cdf_archive_tool: {}\n", exception.what());
         return 1;
     }
     return 0;

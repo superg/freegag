@@ -24,11 +24,11 @@ uint32_t dispatch_game_input(uint32_t gameplay_state, const freegag::RuntimeInpu
             callbacks.key_down(event.key);
         break;
     case freegag::RuntimeInputType::BUTTON_DOWN:
-        if(event.button == freegag::RuntimeMouseButton::LEFT && callbacks.mouse_button)
+        if(event.button == SDL_BUTTON_LEFT && callbacks.mouse_button)
             callbacks.mouse_button(true);
         break;
     case freegag::RuntimeInputType::BUTTON_UP:
-        if(event.button == freegag::RuntimeMouseButton::LEFT && callbacks.mouse_button)
+        if(event.button == SDL_BUTTON_LEFT && callbacks.mouse_button)
             callbacks.mouse_button(false);
         break;
     default:
@@ -38,7 +38,7 @@ uint32_t dispatch_game_input(uint32_t gameplay_state, const freegag::RuntimeInpu
 }
 
 
-void handle_game_key_down(uint32_t &gameplay_state, uint32_t key, uint32_t current_time, uint32_t result_input_deadline, uint32_t score, const GameKeyDownCallbacks &callbacks)
+void handle_game_key_down(uint32_t &gameplay_state, SDL_Keycode key, uint32_t current_time, uint32_t result_input_deadline, uint32_t score, const GameKeyDownCallbacks &callbacks)
 {
     if(gameplay_state == 2 || gameplay_state == 3)
     {
@@ -56,7 +56,7 @@ void handle_game_key_down(uint32_t &gameplay_state, uint32_t key, uint32_t curre
             callbacks.drain_keyboard();
         return;
     }
-    if(key == 0x1b)
+    if(key == SDLK_ESCAPE)
     {
         gameplay_state = 0;
         if(callbacks.stop_gameplay)

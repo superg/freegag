@@ -90,24 +90,24 @@ uint32_t archive_input_size(CdfArchive *archive)
 bool seek_archive_output(CdfArchive *archive, uint32_t offset)
 {
     archive->output.clear();
-    archive->output.seekp(static_cast<std::streamoff>(offset), std::ios::beg);
-    return static_cast<bool>(archive->output);
+    archive->output.seekp((std::streamoff)offset, std::ios::beg);
+    return (bool)archive->output;
 }
 
 
 uint32_t archive_output_position(CdfArchive *archive)
 {
     const std::streampos position = archive->output.tellp();
-    if(position == std::streampos(-1) || position > static_cast<std::streamoff>(UINT32_MAX))
+    if(position == std::streampos(-1) || position > (std::streamoff)UINT32_MAX)
         return 0;
-    return static_cast<uint32_t>(position);
+    return (uint32_t)position;
 }
 
 
 bool write_archive_output(CdfArchive *archive, const void *source, uint32_t size)
 {
-    archive->output.write(static_cast<const char *>(source), static_cast<std::streamsize>(size));
-    return static_cast<bool>(archive->output);
+    archive->output.write((const char *)source, (std::streamsize)size);
+    return (bool)archive->output;
 }
 
 
@@ -145,7 +145,7 @@ CdfArchive *open_cdf_archive(const char *path, intptr_t alternate_stream)
     }
     else
     {
-        auto *host = reinterpret_cast<AsyncFileHost *>(alternate_stream);
+        auto *host = (AsyncFileHost *)alternate_stream;
         archive->archive_input_record = open_async_file_record(host, path, 0, 0, 0);
         if(archive->archive_input_record == nullptr)
         {
@@ -270,7 +270,7 @@ int read_compressed_cdf_entry(CdfArchive *archive, uint16_t entry_index, void *d
 
         if(bytes_read == offset_table_size && offsets[0] == offset_table_size && std::is_sorted(offsets.begin(), offsets.end()))
         {
-            auto *output = static_cast<uint8_t *>(destination);
+            auto *output = (uint8_t *)destination;
             uint32_t chunk_index = 0;
             uint32_t data_chunk_count = chunk_count - 1;
             while(chunk_index < data_chunk_count)
@@ -283,7 +283,7 @@ int read_compressed_cdf_entry(CdfArchive *archive, uint16_t entry_index, void *d
                     break;
 
                 uint32_t output_size = remaining_size > 0x8000 ? 0x8000 : remaining_size;
-                if(decode_cdf_block(compressed_buffer.data(), compressed_size, output, output_size) != static_cast<int>(output_size))
+                if(decode_cdf_block(compressed_buffer.data(), compressed_size, output, output_size) != (int)output_size)
                     break;
                 remaining_size -= output_size;
                 output += output_size;
@@ -317,7 +317,7 @@ int read_cdf_entry(CdfArchive *archive, uint8_t selector, const char *name, void
                 return read_uncompressed_cdf_entry(archive, index, destination);
             return read_compressed_cdf_entry(archive, index, destination);
         }
-        index = static_cast<uint16_t>(index + 1);
+        index = (uint16_t)(index + 1);
     }
     return 0;
 }
@@ -328,7 +328,7 @@ uint32_t close_cdf_archive(CdfArchive *archive)
     if(archive == nullptr)
         return 0;
 
-    delete[] static_cast<uint8_t *>(archive->entry_storage);
+    delete[] (uint8_t *)archive->entry_storage;
     close_archive_handles(archive);
     delete archive;
     return 1;
@@ -358,7 +358,7 @@ int initialize_cdf_index(CdfArchive *archive)
         if(archive->entry_storage == nullptr)
             return 0;
         for(uint32_t index = 0; index < archive->entry_count; ++index)
-            archive->entries[index] = static_cast<CdfEntry *>(archive->entry_storage) + index;
+            archive->entries[index] = (CdfEntry *)archive->entry_storage + index;
 
         uint32_t chunk_count = remaining_size >> 15;
         if((remaining_size & 0x7fff) != 0)
@@ -366,7 +366,7 @@ int initialize_cdf_index(CdfArchive *archive)
         void *compressed_buffer = new (std::nothrow) uint8_t[0x10000]{};
         void *output_buffer = new (std::nothrow) uint8_t[0x8000]{};
         uint32_t offset_table_size = (chunk_count + 1) * sizeof(uint32_t);
-        auto *offsets = reinterpret_cast<uint32_t *>(new (std::nothrow) uint8_t[offset_table_size]{});
+        auto *offsets = (uint32_t *)new (std::nothrow) uint8_t[offset_table_size]{};
         if(compressed_buffer != nullptr && output_buffer != nullptr && offsets != nullptr)
         {
             archive->error = CDF_ERROR_READ_FAILED;
@@ -385,9 +385,9 @@ int initialize_cdf_index(CdfArchive *archive)
                     if(bytes_read != compressed_size)
                         break;
                     uint32_t output_size = remaining_size > 0x8000 ? 0x8000 : remaining_size;
-                    if(decode_cdf_block(compressed_buffer, compressed_size, output_buffer, output_size) != static_cast<int>(output_size))
+                    if(decode_cdf_block(compressed_buffer, compressed_size, output_buffer, output_size) != (int)output_size)
                         break;
-                    std::memcpy(static_cast<uint8_t *>(archive->entry_storage) + output_offset, output_buffer, output_size);
+                    std::memcpy((uint8_t *)archive->entry_storage + output_offset, output_buffer, output_size);
                     output_offset += output_size;
                     remaining_size -= output_size;
                     ++chunk_index;
@@ -400,11 +400,11 @@ int initialize_cdf_index(CdfArchive *archive)
             }
         }
         if(compressed_buffer != nullptr)
-            delete[] static_cast<uint8_t *>(compressed_buffer);
+            delete[] (uint8_t *)compressed_buffer;
         if(output_buffer != nullptr)
-            delete[] static_cast<uint8_t *>(output_buffer);
+            delete[] (uint8_t *)output_buffer;
         if(offsets != nullptr)
-            delete[] reinterpret_cast<uint8_t *>(offsets);
+            delete[] (uint8_t *)offsets;
     }
     else
     {
@@ -423,7 +423,7 @@ int initialize_cdf_index(CdfArchive *archive)
             archive->entry_storage = new (std::nothrow) uint8_t[0x2c08]{};
             if(compressed_index != nullptr && archive->entry_storage != nullptr)
             {
-                auto *storage = static_cast<Cdf96aIndexStorage *>(archive->entry_storage);
+                auto *storage = (Cdf96aIndexStorage *)archive->entry_storage;
                 for(uint32_t index = 0; index < archive->entry_count; ++index)
                     archive->entries[index] = &storage->entries[index];
             }
@@ -437,7 +437,7 @@ int initialize_cdf_index(CdfArchive *archive)
             archive->entry_storage = new (std::nothrow) uint8_t[archive->entry_count * sizeof(CdfEntry)]{};
             if(compressed_index != nullptr && archive->entry_storage != nullptr)
                 for(uint32_t index = 0; index < archive->entry_count; ++index)
-                    archive->entries[index] = static_cast<CdfEntry *>(archive->entry_storage) + index;
+                    archive->entries[index] = (CdfEntry *)archive->entry_storage + index;
         }
 
         if(compressed_index != nullptr && archive->entry_storage != nullptr)
@@ -456,12 +456,12 @@ int initialize_cdf_index(CdfArchive *archive)
             }
         }
         if(compressed_index != nullptr)
-            delete[] static_cast<uint8_t *>(compressed_index);
+            delete[] (uint8_t *)compressed_index;
     }
 
     if(result == 0 && archive->entry_storage != nullptr)
     {
-        delete[] static_cast<uint8_t *>(archive->entry_storage);
+        delete[] (uint8_t *)archive->entry_storage;
         archive->entry_storage = nullptr;
     }
     return result;
@@ -475,7 +475,7 @@ uint32_t write_uncompressed_cdf_entry(CdfArchive *archive, const void *data)
     uint32_t chunk_size = remaining < 0x200000 ? remaining : 0x200000;
     archive->error = CDF_ERROR_NONE;
     seek_archive_output(archive, entry->file_offset);
-    const auto *source = static_cast<const uint8_t *>(data);
+    const auto *source = (const uint8_t *)data;
     while(remaining != 0)
     {
         if(!write_archive_output(archive, source, chunk_size))
@@ -500,7 +500,7 @@ uint32_t write_compressed_cdf_index(CdfArchive *archive)
     uint32_t remaining = archive->entry_count * sizeof(CdfEntry);
     const uint32_t block_count = (remaining >> 15) + ((remaining & 0x7fff) != 0 ? 1 : 0) + 1;
     archive->error = CDF_ERROR_ALLOCATION_FAILED;
-    auto *source = reinterpret_cast<const uint8_t *>(archive->entries[0]);
+    auto *source = (const uint8_t *)archive->entries[0];
     std::vector<uint8_t> compressed(0x10000);
     const uint32_t table_size = block_count * sizeof(uint32_t);
     std::vector<uint32_t> offsets(block_count);
@@ -554,7 +554,7 @@ uint32_t write_compressed_cdf_entry(CdfArchive *archive, const void *data)
     std::vector<uint8_t> compressed(0x10000);
     const uint32_t table_size = block_count * sizeof(uint32_t);
     std::vector<uint32_t> offsets(block_count);
-    const auto *source = static_cast<const uint8_t *>(data);
+    const auto *source = (const uint8_t *)data;
     if(source != nullptr)
     {
         offsets[0] = table_size;
@@ -604,7 +604,7 @@ uint32_t finalize_cdf_writer(CdfArchive *archive)
     write_archive_output(archive, &archive->write_entry_index, 4);
     write_archive_output(archive, &archive->index_data_size, 4);
     archive->output.flush();
-    delete[] static_cast<uint8_t *>(archive->entry_storage);
+    delete[] (uint8_t *)archive->entry_storage;
     delete archive;
     return 0;
 }
@@ -626,7 +626,7 @@ uint32_t append_cdf_writer_entry(CdfArchive *archive, const char *name, const vo
     }
     else
     {
-        entry->flags = static_cast<uint8_t>(entry->flags | CDF_ENTRY_COMPRESSED);
+        entry->flags = (uint8_t)(entry->flags | CDF_ENTRY_COMPRESSED);
         result = write_compressed_cdf_entry(archive, data);
     }
     ++archive->write_entry_index;
@@ -665,13 +665,13 @@ CdfArchive *create_cdf_writer(const char *path, uint32_t capacity)
     archive->entry_count = capacity & 0xffff;
     archive->write_entry_index = 0;
     archive->index_data_size = 0;
-    archive->entries[0] = static_cast<CdfEntry *>(archive->entry_storage);
+    archive->entries[0] = (CdfEntry *)archive->entry_storage;
     for(uint32_t index = 1; index < archive->entry_count; ++index)
-        archive->entries[index] = static_cast<CdfEntry *>(archive->entry_storage) + index;
+        archive->entries[index] = (CdfEntry *)archive->entry_storage + index;
     if(!write_archive_output(archive, archive->signature, 7) || !write_archive_output(archive, &archive->index_size, 4) || !write_archive_output(archive, &archive->entry_count, 4)
         || !write_archive_output(archive, &archive->index_data_size, 4))
     {
-        delete[] static_cast<uint8_t *>(archive->entry_storage);
+        delete[] (uint8_t *)archive->entry_storage;
         delete archive;
         return nullptr;
     }
@@ -711,7 +711,7 @@ uint32_t write_comment_cdf_package(const char *path, const void *comment, const 
         return CDF_ERROR_ALLOCATION_FAILED;
     if(comment != nullptr)
     {
-        const uint32_t size = static_cast<uint32_t>(std::strlen(static_cast<const char *>(comment)) + 1);
+        const uint32_t size = (uint32_t)(std::strlen((const char *)comment) + 1);
         if(append_cdf_writer_entry(archive, "COMMENT.TXT", comment, size, 0) == 0)
         {
             const uint32_t error = get_cdf_error(archive);
@@ -721,11 +721,11 @@ uint32_t write_comment_cdf_package(const char *path, const void *comment, const 
     }
     if(bitmap != nullptr)
     {
-        const BitmapInfoHeader info_header = decode_bitmap_info_header(static_cast<const uint8_t *>(bitmap) + sizeof(BitmapFileHeader));
+        const BitmapInfoHeader info_header = decode_bitmap_info_header((const uint8_t *)bitmap + sizeof(BitmapFileHeader));
         if(info_header.biBitCount == 8)
         {
             const uint32_t pixel_offset = sizeof(BitmapFileHeader) + sizeof(BitmapInfoHeader) + 0x100 * sizeof(BitmapColor);
-            const uint32_t bitmap_size = static_cast<uint32_t>(info_header.biWidth * info_header.biHeight) + pixel_offset;
+            const uint32_t bitmap_size = (uint32_t)(info_header.biWidth * info_header.biHeight) + pixel_offset;
             if(append_cdf_writer_entry(archive, "COMMENT.BMP", bitmap, bitmap_size, 1) == 0)
             {
                 const uint32_t error = get_cdf_error(archive);

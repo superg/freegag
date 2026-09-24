@@ -49,8 +49,6 @@ struct SceneDescription
 };
 
 bool load_scene_description(const SfsArchive &archive, const std::vector<std::string> &root_scripts, SceneDescription &description);
-
-
 std::vector<const SceneNode *> find_scene_links(const SceneDescription &description, const std::string &link);
 
 }

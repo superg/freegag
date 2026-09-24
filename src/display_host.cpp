@@ -4,9 +4,10 @@
 #include <array>
 #include <chrono>
 #include <condition_variable>
-#include <cstdio>
 #include <cstring>
 #include <deque>
+#include <format>
+#include <iostream>
 #include <mutex>
 #include <new>
 #include <thread>
@@ -64,8 +65,8 @@ void update_front_buffer(const DisplayRectangle &requested, uint32_t mode)
 
     for(int32_t y = rectangle.top; y < rectangle.bottom; ++y)
     {
-        const size_t offset = static_cast<size_t>(y) * presenter.width + rectangle.left;
-        const size_t count = static_cast<size_t>(rectangle.right - rectangle.left);
+        const size_t offset = (size_t)y * presenter.width + rectangle.left;
+        const size_t count = (size_t)(rectangle.right - rectangle.left);
         if(mode == 1)
             std::copy_n(presenter.root_pixels.data() + offset, count, presenter.front_pixels.data() + offset);
         else if(mode == 2)
@@ -98,10 +99,7 @@ bool upload_and_present(const std::vector<uint32_t> &snapshot)
         if(!SDL_LockTexture(presenter.texture, nullptr, &texture_pixels, &pitch))
             return false;
         for(int32_t y = 0; y < presenter.height; ++y)
-        {
-            std::memcpy(static_cast<uint8_t *>(texture_pixels) + static_cast<size_t>(y) * pitch, snapshot.data() + static_cast<size_t>(y) * presenter.width,
-                static_cast<size_t>(presenter.width) * sizeof(uint32_t));
-        }
+            std::memcpy((uint8_t *)texture_pixels + (size_t)y * pitch, snapshot.data() + (size_t)y * presenter.width, (size_t)presenter.width * sizeof(uint32_t));
         SDL_UnlockTexture(presenter.texture);
         presenter.texture_has_frame = true;
         return SDL_SetRenderDrawColor(presenter.renderer, 0, 0, 0, 0xff) && SDL_RenderClear(presenter.renderer) && SDL_RenderTexture(presenter.renderer, presenter.texture, nullptr, nullptr)
@@ -128,7 +126,7 @@ void fail_runtime_presentation()
     if(presenter.runtime_failure_reported)
         return;
     presenter.runtime_failure_reported = true;
-    std::fprintf(stderr, "SDL presenter failed: %s\n", SDL_GetError());
+    std::cerr << std::format("SDL presenter failed: {}\n", SDL_GetError());
     post_application_event(HostApplicationCommand::CLOSE_REQUESTED);
 }
 
@@ -211,25 +209,25 @@ bool initialize_runtime_graphics()
     if(surface == nullptr)
         return false;
 
-    runtime_game_host_context.palette_entries = reinterpret_cast<PaletteEntry *>(get_display_palette_entries());
+    runtime_game_host_context.palette_entries = (PaletteEntry *)get_display_palette_entries();
 
     auto *descriptor = &runtime_display_context.display_pixel_format;
     *descriptor = { 0, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0, nullptr, nullptr };
     runtime_game_host_context.bits_per_pixel = 32;
 
-    runtime_display_host = initialize_display_scene_host(reinterpret_cast<intptr_t>(surface), descriptor, runtime_game_host_context.width, runtime_game_host_context.height,
-        reinterpret_cast<int (*)(void *, void *, uint32_t)>(&update_runtime_target), &runtime_game_host_context, 0x0f);
+    runtime_display_host = initialize_display_scene_host((intptr_t)surface, descriptor, runtime_game_host_context.width, runtime_game_host_context.height,
+        (int (*)(void *, void *, uint32_t)) & update_runtime_target, &runtime_game_host_context, 0x0f);
     if(runtime_display_host == nullptr)
         return false;
 
-    runtime_display_scene_identifier = reinterpret_cast<intptr_t>(acquire_display_scene_node(0, 0, 0, runtime_game_host_context.width, runtime_game_host_context.height, 0x20022, 0, nullptr, nullptr));
+    runtime_display_scene_identifier = (intptr_t)acquire_display_scene_node(0, 0, 0, runtime_game_host_context.width, runtime_game_host_context.height, 0x20022, 0, nullptr, nullptr);
     if(runtime_display_scene_identifier == 0)
         return false;
 
     DisplaySceneNode *node = lock_display_scene_node(runtime_display_scene_identifier);
     if(node == nullptr)
         return false;
-    runtime_game_host_context.framebuffer = reinterpret_cast<void *>(node->callback_first_position);
+    runtime_game_host_context.framebuffer = (void *)node->callback_first_position;
     unlock_display_scene_node(runtime_display_scene_identifier);
 
     if(acquire_display_lock(nullptr, nullptr, nullptr) == 0)
@@ -274,7 +272,7 @@ uint32_t initialize_sdl_presenter(int32_t width, int32_t height, const char *win
 
     if(!SDL_InitSubSystem(SDL_INIT_VIDEO))
     {
-        std::fprintf(stderr, "Unable to initialize SDL video: %s\n", SDL_GetError());
+        std::cerr << std::format("Unable to initialize SDL video: {}\n", SDL_GetError());
         display_palette_flags = 0;
         return 1;
     }
@@ -288,7 +286,7 @@ uint32_t initialize_sdl_presenter(int32_t width, int32_t height, const char *win
     }
     if(presenter.renderer == nullptr)
     {
-        std::fprintf(stderr, "Unable to initialize SDL presenter: %s\n", SDL_GetError());
+        std::cerr << std::format("Unable to initialize SDL presenter: {}\n", SDL_GetError());
         shutdown_sdl_presenter();
         return 1;
     }
@@ -347,9 +345,9 @@ void begin_sdl_presenter_shutdown()
 }
 
 
-bool convert_sdl_presenter_event(SDL_Event *event)
+bool convert_sdl_presenter_event(SDL_Event &event)
 {
-    return presenter.renderer != nullptr && event != nullptr && SDL_ConvertEventToRenderCoordinates(presenter.renderer, event);
+    return SDL_ConvertEventToRenderCoordinates(presenter.renderer, &event);
 }
 
 
@@ -429,8 +427,8 @@ bool get_sdl_presenter_mouse_position(int32_t *x, int32_t *y)
     int window_origin_y;
     if(SDL_GetWindowPosition(presenter.window, &window_origin_x, &window_origin_y))
     {
-        window_x = global_x - static_cast<float>(window_origin_x);
-        window_y = global_y - static_cast<float>(window_origin_y);
+        window_x = global_x - (float)window_origin_x;
+        window_y = global_y - (float)window_origin_y;
     }
     else
     {
@@ -440,15 +438,15 @@ bool get_sdl_presenter_mouse_position(int32_t *x, int32_t *y)
     float logical_y;
     if(!SDL_RenderCoordinatesFromWindow(presenter.renderer, window_x, window_y, &logical_x, &logical_y))
         return false;
-    *x = static_cast<int32_t>(logical_x);
-    *y = static_cast<int32_t>(logical_y);
+    *x = (int32_t)logical_x;
+    *y = (int32_t)logical_y;
     return true;
 }
 
 
 void operate_display_surface(int32_t x, int32_t y, int32_t width, int32_t height, int32_t mode)
 {
-    queue_presentation({ x, y, x + width, y + height }, static_cast<uint32_t>(mode));
+    queue_presentation({ x, y, x + width, y + height }, (uint32_t)mode);
 }
 
 
@@ -479,7 +477,7 @@ uint32_t begin_display_target(void **pixels, DisplayRectangle *rectangle, uint32
     } while(busy != 0);
 
     *pixels = presenter.root_pixels.data();
-    *pitch = static_cast<uint32_t>(presenter.width * sizeof(uint32_t));
+    *pitch = (uint32_t)(presenter.width * sizeof(uint32_t));
     *rectangle = { 0, 0, presenter.width, presenter.height };
     if(!presenter.root_pixels.empty())
         return DISPLAY_TARGET_SUCCESS;
@@ -508,13 +506,13 @@ void *create_display_surface(int32_t width, int32_t height)
     teardown_display_palette_surface();
     presenter.width = width;
     presenter.height = height;
-    presenter.root_pixels.assign(static_cast<size_t>(width) * height, 0);
-    presenter.front_pixels.assign(static_cast<size_t>(width) * height, 0);
+    presenter.root_pixels.assign((size_t)width * height, 0);
+    presenter.front_pixels.assign((size_t)width * height, 0);
     presenter.available_snapshots.clear();
     presenter.queued_snapshots.clear();
     for(size_t index = 0; index < presenter.snapshot_buffers.size(); ++index)
     {
-        presenter.snapshot_buffers[index].assign(static_cast<size_t>(width) * height, 0);
+        presenter.snapshot_buffers[index].assign((size_t)width * height, 0);
         presenter.available_snapshots.push_back(index);
     }
     display_palette_width = width;
@@ -523,7 +521,7 @@ void *create_display_surface(int32_t width, int32_t height)
     display_palette_pixels = presenter.root_pixels.data();
     if(!create_presenter_texture())
     {
-        std::fprintf(stderr, "Unable to create SDL presenter texture: %s\n", SDL_GetError());
+        std::cerr << std::format("Unable to create SDL presenter texture: {}\n", SDL_GetError());
         teardown_display_palette_surface();
         return nullptr;
     }

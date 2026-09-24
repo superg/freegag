@@ -146,8 +146,8 @@ bool decode_rli_animation(const std::string &path, const std::vector<uint8_t> &b
                 return false;
             for(int32_t palette_index = 0; palette_index < record.palette_count; ++palette_index)
             {
-                const size_t source_offset = data_offset + static_cast<size_t>(palette_index) * 4;
-                const size_t destination_index = static_cast<size_t>(record.palette_start + palette_index);
+                const size_t source_offset = data_offset + (size_t)palette_index * 4;
+                const size_t destination_index = (size_t)(record.palette_start + palette_index);
                 current_palette[destination_index] = { bytes[source_offset], bytes[source_offset + 1], bytes[source_offset + 2] };
                 current_palette_defined[destination_index] = 1;
             }

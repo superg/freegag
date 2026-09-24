@@ -2,9 +2,9 @@
 #include <array>
 #include <atomic>
 #include <chrono>
-#include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <format>
 #include <map>
 #include <mutex>
 #include <stdexcept>
@@ -31,7 +31,7 @@ namespace
 
 uint32_t current_time_milliseconds()
 {
-    return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+    return (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 struct GameState
@@ -127,7 +127,7 @@ bool get_framebuffer(xtet::XrgbFramebuffer &framebuffer)
         return false;
     const auto palette_source = g_game.bitmaps.find("f01.bmp");
     const auto *palette = palette_source != g_game.bitmaps.end() ? &palette_source->second.palette : g_game.bitmaps.empty() ? nullptr : &g_game.bitmaps.begin()->second.palette;
-    framebuffer = { static_cast<uint32_t *>(g_game.host_context->framebuffer), g_game.host_context->width, g_game.host_context->height, g_game.host_context->width, palette };
+    framebuffer = { (uint32_t *)g_game.host_context->framebuffer, g_game.host_context->width, g_game.host_context->height, g_game.host_context->width, palette };
     return true;
 }
 
@@ -157,8 +157,7 @@ bool present_level_face(uint32_t level, bool excited)
 {
     if(level < 1 || level > 10)
         return false;
-    char path[16];
-    std::snprintf(path, sizeof(path), excited ? "f%02u!.bmp" : "f%02u.bmp", level);
+    const std::string path = excited ? std::format("f{:02}!.bmp", level) : std::format("f{:02}.bmp", level);
     const auto bitmap = g_game.bitmaps.find(path);
     const std::vector<const xtet::SceneNode *> homes = xtet::find_scene_links(g_game.scene, "home_scr");
     if(bitmap == g_game.bitmaps.end() || homes.size() != 1 || homes[0]->children.size() < 2 || !homes[0]->children[1].position)
@@ -179,8 +178,7 @@ bool render_gameplay_frame(const xtet::FallingFigurine *excluded_first, const xt
     const xtet::GameProgress &progress = g_game.gameplay_runtime.progress();
     if(progress.level > 1)
     {
-        char path[16];
-        std::snprintf(path, sizeof(path), g_game.level_effect_active ? "f%02u!.bmp" : "f%02u.bmp", progress.level);
+        const std::string path = g_game.level_effect_active ? std::format("f{:02}!.bmp", progress.level) : std::format("f{:02}.bmp", progress.level);
         const auto face = g_game.bitmaps.find(path);
         const std::vector<const xtet::SceneNode *> homes = xtet::find_scene_links(g_game.scene, "home_scr");
         if(face == g_game.bitmaps.end() || homes.size() != 1 || homes[0]->children.size() < 2 || !homes[0]->children[1].position
@@ -362,7 +360,7 @@ bool initialize_audio(const xtet::GameHostServices &services)
 }
 
 
-void handle_gameplay_key(uint32_t key)
+void handle_gameplay_key(SDL_Keycode key)
 {
     xtet::XrgbFramebuffer framebuffer;
     if(!get_framebuffer(framebuffer))
@@ -482,11 +480,11 @@ bool render_initial_frame()
 }
 
 
-void dispatch_key_down(uint32_t key)
+void dispatch_key_down(SDL_Keycode key)
 {
     xtet::GameProgress &progress = g_game.gameplay_runtime.progress();
     const xtet::GameKeyDownCallbacks key_callbacks{ []() { stop_gameplay(); }, [](uint32_t score) { post_game_result(score); }, []() { post_game_termination(); },
-        [](uint32_t gameplay_key) { handle_gameplay_key(gameplay_key); }, []() { drain_keyboard_messages(); } };
+        [](SDL_Keycode gameplay_key) { handle_gameplay_key(gameplay_key); }, []() { drain_keyboard_messages(); } };
     xtet::handle_game_key_down(progress.gameplay_state, key, current_time_milliseconds(), g_game.gameplay_runtime.resultInputDeadline(), progress.score, key_callbacks);
 }
 
@@ -553,7 +551,7 @@ void handle_mouse_button(bool pressed)
     if(progress.gameplay_state == 2 || progress.gameplay_state == 3)
     {
         if(pressed)
-            dispatch_key_down(0);
+            dispatch_key_down(SDLK_UNKNOWN);
         return;
     }
     if(!pressed)
@@ -570,7 +568,7 @@ void handle_mouse_button(bool pressed)
                 g_host_event_callback(xtet::HostEventType::RESUME, 0, nullptr, 0);
         }
         else if(button == 7)
-            dispatch_key_down(0x1b);
+            dispatch_key_down(SDLK_ESCAPE);
         return;
     }
     if(progress.gameplay_state != 1)
@@ -582,10 +580,10 @@ void handle_mouse_button(bool pressed)
             throw std::runtime_error("XTET restart failed");
         break;
     case 1:
-        handle_gameplay_key(0x26);
+        handle_gameplay_key(SDLK_UP);
         break;
     case 2:
-        handle_gameplay_key(0x25);
+        handle_gameplay_key(SDLK_LEFT);
         break;
     case 3:
         if(xtet::set_game_paused(progress.gameplay_state, true, [](bool playing) { return g_game.audio.setLoopPlaying(playing); }))
@@ -608,13 +606,13 @@ void handle_mouse_button(bool pressed)
         }
         break;
     case 5:
-        handle_gameplay_key(0x28);
+        handle_gameplay_key(SDLK_DOWN);
         break;
     case 6:
-        handle_gameplay_key(0x27);
+        handle_gameplay_key(SDLK_RIGHT);
         break;
     case 7:
-        dispatch_key_down(0x1b);
+        dispatch_key_down(SDLK_ESCAPE);
         break;
     default:
         break;
@@ -682,7 +680,7 @@ uint32_t xtet::dispatch_game_input(const freegag::RuntimeInputEvent &event)
         return 1;
     xtet::GameInputCallbacks callbacks;
     callbacks.destroy = []() { stop_gameplay(); };
-    callbacks.key_down = [](uint32_t key) { dispatch_key_down(key); };
+    callbacks.key_down = [](SDL_Keycode key) { dispatch_key_down(key); };
     callbacks.mouse_button = [](bool pressed) { handle_mouse_button(pressed); };
     return xtet::dispatch_game_input(g_game.gameplay_runtime.progress().gameplay_state, event, callbacks);
 }

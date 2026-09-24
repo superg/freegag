@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <optional>
 #include "audio_types.h"
 #include "runtime_services.h"
 #include "shared_binary_file.h"
@@ -159,7 +160,7 @@ struct AsyncFileRecord
     uint32_t start_offset;
     uint32_t end_offset;
     uint32_t current_offset;
-    uint32_t timestamp;
+    std::optional<uint32_t> timestamp;
     void *buffer;
     void *buffer_cursor;
     uint32_t buffered_bytes;

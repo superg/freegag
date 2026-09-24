@@ -108,7 +108,7 @@ SDL_AudioSpec make_runtime_sound_input_spec(const RuntimePcmFormat &format)
     SDL_AudioSpec specification{};
     specification.format = format.bits_per_sample == 8 ? SDL_AUDIO_U8 : SDL_AUDIO_S16LE;
     specification.channels = format.channel_count;
-    specification.freq = static_cast<int>(format.samples_per_second);
+    specification.freq = (int)format.samples_per_second;
     return specification;
 }
 
@@ -162,11 +162,11 @@ void consume_runtime_sound_bytes(RuntimeSoundSlot &slot, size_t requested_bytes,
         const size_t wanted = requested_bytes - slot.transfer_buffer.size();
         size_t copied = (std::min)(remaining, wanted);
         if(slot.schedule_marker == 0 && segment.schedule_offset < schedule_block_size)
-            copied = (std::min)(copied, static_cast<size_t>(schedule_block_size - segment.schedule_offset));
+            copied = (std::min)(copied, (size_t)(schedule_block_size - segment.schedule_offset));
         slot.transfer_buffer.insert(slot.transfer_buffer.end(), segment.data + segment.offset, segment.data + segment.offset + copied);
-        segment.offset += static_cast<uint32_t>(copied);
+        segment.offset += (uint32_t)copied;
         if(segment.schedule_offset <= schedule_block_size)
-            segment.schedule_offset += static_cast<uint32_t>(copied);
+            segment.schedule_offset += (uint32_t)copied;
         if(segment.offset == segment.size)
             complete_runtime_sound_segment(slot, marker);
     }
@@ -181,7 +181,7 @@ void consume_runtime_sound_bytes(RuntimeSoundSlot &slot, size_t requested_bytes,
 
 void SDLCALL provide_runtime_sound_data(void *userdata, SDL_AudioStream *stream, int additional_amount, int)
 {
-    auto *slot = static_cast<RuntimeSoundSlot *>(userdata);
+    auto *slot = (RuntimeSoundSlot *)userdata;
     if(additional_amount <= 0)
         return;
     std::vector<uint8_t> data;
@@ -190,16 +190,16 @@ void SDLCALL provide_runtime_sound_data(void *userdata, SDL_AudioStream *stream,
         if(!slot->active || !slot->callback_enabled || !runtime_sound_slot_should_advance(*slot))
             return;
         const size_t alignment = slot->format.block_alignment;
-        const size_t requested = (static_cast<size_t>(additional_amount) + alignment - 1) / alignment * alignment;
+        const size_t requested = ((size_t)additional_amount + alignment - 1) / alignment * alignment;
         consume_runtime_sound_bytes(*slot, requested, runtime_milliseconds());
-        if(slot->transfer_buffer.size() > static_cast<size_t>((std::numeric_limits<int>::max)()))
+        if(slot->transfer_buffer.size() > (size_t)(std::numeric_limits<int>::max)())
         {
             slot->stream_failed = true;
             return;
         }
         data = slot->transfer_buffer;
     }
-    if(!data.empty() && !SDL_PutAudioStreamData(stream, data.data(), static_cast<int>(data.size())))
+    if(!data.empty() && !SDL_PutAudioStreamData(stream, data.data(), (int)data.size()))
     {
         std::lock_guard lock(slot->mutex);
         slot->stream_failed = true;
@@ -425,7 +425,7 @@ void update_runtime_sound_fade(RuntimeSoundSlot &slot, std::chrono::steady_clock
     }
     const auto elapsed = current_time - slot.fade_start_time;
     const auto duration = slot.fade_end_time - slot.fade_start_time;
-    const float progress = static_cast<float>(std::chrono::duration<double>(elapsed).count() / std::chrono::duration<double>(duration).count());
+    const float progress = (float)(std::chrono::duration<double>(elapsed).count() / std::chrono::duration<double>(duration).count());
     slot.gain = slot.fade_start_gain + (slot.fade_target_gain - slot.fade_start_gain) * progress;
     gain_changed = true;
 }
@@ -433,16 +433,16 @@ void update_runtime_sound_fade(RuntimeSoundSlot &slot, std::chrono::steady_clock
 
 void advance_silent_runtime_sound_slot(RuntimeSoundSlot &slot, std::chrono::steady_clock::time_point current_time)
 {
-    const uint64_t elapsed_nanoseconds = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(current_time - slot.silent_update_time).count());
+    const uint64_t elapsed_nanoseconds = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(current_time - slot.silent_update_time).count();
     slot.silent_update_time = current_time;
     const uint64_t byte_numerator = slot.silent_fraction + elapsed_nanoseconds * slot.format.average_bytes_per_second;
     const uint64_t elapsed_bytes = byte_numerator / nanoseconds_per_second;
     slot.silent_fraction = byte_numerator % nanoseconds_per_second;
     const uint64_t available_bytes = elapsed_bytes + slot.silent_unaligned_bytes;
     const uint64_t aligned_bytes = available_bytes - available_bytes % slot.format.block_alignment;
-    slot.silent_unaligned_bytes = static_cast<uint32_t>(available_bytes - aligned_bytes);
+    slot.silent_unaligned_bytes = (uint32_t)(available_bytes - aligned_bytes);
     if(aligned_bytes != 0)
-        consume_runtime_sound_bytes(slot, static_cast<size_t>(aligned_bytes), runtime_milliseconds());
+        consume_runtime_sound_bytes(slot, (size_t)aligned_bytes, runtime_milliseconds());
 }
 
 
@@ -605,7 +605,7 @@ uint32_t create_runtime_sound_handle(const RuntimePcmFormat *source_format)
     uint32_t handle = 1;
     const std::shared_ptr<RuntimeSoundSlot> slot = std::make_shared<RuntimeSoundSlot>();
     slot->format = *source_format;
-    slot->format.block_alignment = static_cast<uint16_t>(source_format->channel_count * source_format->bits_per_sample / 8);
+    slot->format.block_alignment = (uint16_t)(source_format->channel_count * source_format->bits_per_sample / 8);
     slot->format.average_bytes_per_second = slot->format.block_alignment * source_format->samples_per_second;
     {
         std::lock_guard registry_lock(runtime_sound_registry_mutex);
@@ -631,14 +631,14 @@ uint32_t queue_runtime_sound_data(uint32_t handle, const void *data, uint32_t si
         return 0;
     if(replace != 0)
     {
-        replace_runtime_sound_segments(slot, static_cast<const uint8_t *>(data), size);
+        replace_runtime_sound_segments(slot, (const uint8_t *)data, size);
     }
     else
     {
         std::lock_guard lock(slot->mutex);
         if(!slot->active)
             return 0;
-        slot->segments.push_back({ static_cast<const uint8_t *>(data), size, 0, 0 });
+        slot->segments.push_back({ (const uint8_t *)data, size, 0, 0 });
         slot->playback_marker = 0;
     }
     runtime_sound_worker_condition.notify_all();
@@ -840,7 +840,7 @@ uint32_t set_runtime_sound_volume(uint32_t handle, uint8_t volume)
     const std::shared_ptr<RuntimeSoundSlot> slot = find_runtime_sound_slot(handle);
     if(slot == nullptr)
         return 0;
-    const float gain = static_cast<float>((std::min)(volume, static_cast<uint8_t>(100))) / 100.0f;
+    const float gain = (float)(std::min)(volume, (uint8_t)100) / 100.0f;
     std::lock_guard lifecycle_lock(runtime_sound_lifecycle_mutex);
     SDL_AudioStream *stream = nullptr;
     {

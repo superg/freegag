@@ -427,19 +427,19 @@ GameplayMoveResult process_falling_move(FallingFigurine &figurine, FigurineMove 
 }
 
 
-GameplayInput translate_gameplay_key(uint32_t virtual_key)
+GameplayInput translate_gameplay_key(SDL_Keycode key)
 {
-    switch(virtual_key)
+    switch(key)
     {
-    case 0x20:
+    case SDLK_SPACE:
         return GameplayInput::HARD_DROP;
-    case 0x25:
+    case SDLK_LEFT:
         return GameplayInput::LEFT;
-    case 0x26:
+    case SDLK_UP:
         return GameplayInput::ROTATE;
-    case 0x27:
+    case SDLK_RIGHT:
         return GameplayInput::RIGHT;
-    case 0x28:
+    case SDLK_DOWN:
         return GameplayInput::DOWN;
     default:
         return GameplayInput::NONE;

@@ -21,8 +21,8 @@ bool archive_index_ends_with_ascii_case_insensitive(std::string_view text, std::
     text.remove_prefix(text.size() - suffix.size());
     for(size_t index = 0; index < suffix.size(); ++index)
     {
-        const auto left = static_cast<unsigned char>(text[index]);
-        const auto right = static_cast<unsigned char>(suffix[index]);
+        const auto left = (unsigned char)text[index];
+        const auto right = (unsigned char)suffix[index];
         if(std::tolower(left) != std::tolower(right))
             return false;
     }
@@ -32,7 +32,7 @@ bool archive_index_ends_with_ascii_case_insensitive(std::string_view text, std::
 
 std::string archive_index_ascii_case_fold(std::string text)
 {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char character) { return (char)std::tolower(character); });
     return text;
 }
 
@@ -59,8 +59,8 @@ ArchiveContentIndex::Key ArchiveContentIndex::hash_file(const std::filesystem::p
     uintmax_t position = 0;
     while(position < size)
     {
-        const size_t count = static_cast<size_t>(std::min<uintmax_t>(buffer.size(), size - position));
-        stream.read(reinterpret_cast<char *>(buffer.data()), static_cast<std::streamsize>(count));
+        const size_t count = (size_t)std::min<uintmax_t>(buffer.size(), size - position);
+        stream.read((char *)buffer.data(), (std::streamsize)count);
         if(!stream)
             throw std::runtime_error("could not index existing resource: " + path.string());
         hash = archive_index_update_hash(hash, buffer.data(), count);
@@ -89,10 +89,10 @@ bool archive_index_file_matches(const std::filesystem::path &path, const std::ve
     while(position < expected.size())
     {
         const size_t count = std::min(buffer.size(), expected.size() - position);
-        stream.read(reinterpret_cast<char *>(buffer.data()), static_cast<std::streamsize>(count));
+        stream.read((char *)buffer.data(), (std::streamsize)count);
         if(!stream)
             throw std::runtime_error("could not compare existing resource: " + path.string());
-        if(!std::equal(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(count), expected.begin() + static_cast<std::ptrdiff_t>(position)))
+        if(!std::equal(buffer.begin(), buffer.begin() + (std::ptrdiff_t)count, expected.begin() + (std::ptrdiff_t)position))
             return false;
         position += count;
     }
@@ -114,8 +114,8 @@ bool archive_index_is_indexable_file(const std::filesystem::directory_entry &ent
 
 size_t ArchiveContentIndex::KeyHash::operator()(const Key &key) const
 {
-    const uint64_t mixed = key.hash ^ (static_cast<uint64_t>(key.size) + 0x9e3779b97f4a7c15ull + (key.hash << 6) + (key.hash >> 2));
-    return static_cast<size_t>(mixed);
+    const uint64_t mixed = key.hash ^ ((uint64_t)key.size + 0x9e3779b97f4a7c15ull + (key.hash << 6) + (key.hash >> 2));
+    return (size_t)mixed;
 }
 
 

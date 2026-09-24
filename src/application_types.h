@@ -2,6 +2,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
 #include "portable_types.h"
 #include "runtime_services.h"
 
@@ -30,6 +33,7 @@ struct CdfArchive;
 struct AsyncFileHost;
 struct AsyncFileRecord;
 struct ScriptRuntimeRoot;
+struct ScriptTextBuffer;
 struct RuntimeGameHostContext;
 struct DisplaySceneNode;
 struct DisplayPixelFormatDescriptor
@@ -80,7 +84,6 @@ enum ApplicationFlag : uint32_t
     APPLICATION_FULLSCREEN_AVAILABLE = 1u << 14,
     APPLICATION_CREDITS_ACTIVE = 1u << 16,
     APPLICATION_PREFERENCES_CHANGED = 1u << 18,
-    APPLICATION_SNAPSHOT_ACTIVE = 1u << 19,
     APPLICATION_LOAD_DISABLED = 1u << 20,
     APPLICATION_RESUME_DISABLED = 1u << 21,
     APPLICATION_NEW_GAME_DISABLED = 1u << 22,
@@ -91,6 +94,12 @@ enum ApplicationFlag : uint32_t
     APPLICATION_LOCKED = 1u << 30
 };
 
+struct ApplicationSnapshot
+{
+    std::vector<uint8_t> preview;
+    uint32_t flags{};
+};
+
 struct ApplicationState
 {
     int32_t width;
@@ -99,15 +108,14 @@ struct ApplicationState
     bool low_color_resources;
     bool pointer_inside_window;
     bool gary;
-    bool autorun_mode;
-    void *archive_context;
-    uint32_t saved_flags;
-    void *saved_memory;
-    uintptr_t script_state;
+    uint32_t host_event_type;
+    ScriptTextBuffer *script_state;
     char startup_config[0x104];
-    char installed_version[0x104];
-    char installation_path[0x104];
-    char executable_directory[0x104];
+    std::string user_data_directory;
+    std::string game_data_directory;
+    std::string startup_cdf;
+    std::string pending_runtime_resource_path;
+    std::optional<ApplicationSnapshot> snapshot;
     uint32_t flags;
 };
 
