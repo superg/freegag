@@ -140,12 +140,10 @@ inline DisplaySceneNode *&display_scene_head = display_scene_host_state.head;
 inline DisplaySceneSurface display_scene_surface_state{};
 inline ScriptRuntimeRoot *script_runtime_root;
 
-bool strings_equal(const char *left, const char *right);
-
 inline RuntimeCommandLoopState runtime_display_context{};
 inline ScriptRuntimeRoot graphics_script_runtime_root{};
 inline RuntimeSceneSlot *runtime_scene_slots = graphics_script_runtime_root.command_definitions;
-inline RuntimePointerRegion *&runtime_pointer_regions = graphics_script_runtime_root.global_pointer_regions;
+inline RuntimeTreeLink84 *&runtime_pointer_regions = graphics_script_runtime_root.global_link_0084_head;
 inline uint32_t &graphics_host_flags = runtime_display_context.flags;
 inline uint32_t &runtime_scene_control_flags = runtime_display_context.flags;
 inline uint32_t &runtime_resource_transition_flags = runtime_display_context.accumulated_tree_flags;
@@ -159,7 +157,7 @@ inline uintptr_t &runtime_state_value = runtime_display_context.deferred_state_v
 inline uintptr_t &saved_runtime_state_value = runtime_display_context.current_state_value;
 inline void *&saved_default_comment_scene_identity = runtime_display_context.saved_default_comment_scene_identity;
 inline void *&runtime_pointer_root_identity = runtime_display_context.runtime_tree_identity;
-inline RuntimePointerRegion *&active_runtime_pointer_region = runtime_display_context.active_pointer_region;
+inline RuntimeTreeLink84 *&active_runtime_pointer_region = runtime_display_context.active_pointer_region;
 
 inline uintptr_t runtime_pointer_event_record[16]{};
 inline uint32_t runtime_pointer_state_mask;
@@ -185,7 +183,6 @@ inline void release_runtime_text_input_scene_guard()
         runtime_text_input_guarded_scene = 0;
     }
 }
-inline char &runtime_display_reset_byte = runtime_display_context.input_text[0];
 inline std::optional<std::jthread> &runtime_display_thread = runtime_display_context.script_thread;
 inline intptr_t &runtime_display_scene_identifier = runtime_display_context.input_alternate_scene_identifier;
 inline void *&runtime_display_host = runtime_display_context.display_scene_host;
@@ -247,7 +244,6 @@ inline void *&current_runtime_resource = runtime_display_context.current_runtime
 inline bool async_file_enabled;
 inline AsyncFileHost *async_file_hosts;
 inline RuntimeMutex async_file_global_mutex;
-bool strings_equal(const char *left, const char *right);
 inline void enter_runtime_byte_queue_lock()
 {
     lock_runtime_mutex(&runtime_display_context.byte_queue_mutex);

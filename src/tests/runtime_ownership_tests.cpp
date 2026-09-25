@@ -31,16 +31,67 @@ bool test_resource_cache_ownership()
 }
 
 
-bool test_runtime_tree_name_ownership()
+bool test_runtime_string_ownership()
 {
     ScriptRuntimeRoot root{};
     auto *tree = add_owned_object(root.ownership.trees);
     tree->name = "KITCHEN";
+    tree->class_name = "INVENTORY_PACK";
     RuntimeTreeNode *published_tree = tree;
+    auto *context = add_owned_object(root.ownership.parser_contexts);
+    context->name = "KITCHEN";
+    context->creation_text = "Gary";
+    context->scratch_text = "VISIBLE";
+    context->parser.name = context->name;
+    context->parser.creation_text = &context->creation_text;
+    context->parser.scratch_text = &context->scratch_text;
+    const char *published_context_name = context->parser.name.data();
+    auto *object = add_owned_object(root.ownership.script_objects);
+    object->name = "Gary";
+    object->field_names[0] = "VISIBLE";
+    object->string_values[0] = "ON";
+    auto *visual = add_owned_object(root.ownership.visual_objects);
+    visual->name = "GaryMouse";
+    visual->file_name = "MOUSE.RWV";
+    auto *named = add_owned_object(root.ownership.named_nodes);
+    named->name = "MMediaObjectsList";
+    auto *entry = add_owned_object(root.ownership.resource_cache_entries);
+    entry->name = "Gary";
+    entry->full_name = "characters/Gary";
+    auto *zone = add_owned_object(root.ownership.links_0084);
+    zone->name = "KitchenDoor";
+    auto *fixed_name = add_owned_object(root.ownership.fixed_name_nodes);
+    fixed_name->serialized_value = "GARY.DE";
+    auto *primary = add_owned_object(root.ownership.primary_resource_links);
+    primary->file_name = "GARY.DE";
+    auto *secondary = add_owned_object(root.ownership.secondary_resource_links);
+    secondary->file_name = "MOUSE.DE";
+    root.command_definitions[0].name = "IView";
 
     for(uint32_t index = 0; index < 64; ++index)
+    {
         add_owned_object(root.ownership.trees);
-    if(tree != published_tree || tree->name != "KITCHEN")
+        add_owned_object(root.ownership.parser_contexts);
+        add_owned_object(root.ownership.script_objects);
+        add_owned_object(root.ownership.visual_objects);
+        add_owned_object(root.ownership.named_nodes);
+        add_owned_object(root.ownership.resource_cache_entries);
+        add_owned_object(root.ownership.links_0084);
+        add_owned_object(root.ownership.fixed_name_nodes);
+        add_owned_object(root.ownership.primary_resource_links);
+        add_owned_object(root.ownership.secondary_resource_links);
+    }
+    if(tree != published_tree || tree->name != "KITCHEN" || tree->class_name != "INVENTORY_PACK")
+        return false;
+    if(context->parser.name.data() != published_context_name || context->parser.name != "KITCHEN" || *context->parser.creation_text != "Gary" || *context->parser.scratch_text != "VISIBLE")
+        return false;
+    if(object->name != "Gary" || object->field_names[0] != "VISIBLE" || object->string_values[0] != "ON")
+        return false;
+    if(visual->name != "GaryMouse" || visual->file_name != "MOUSE.RWV")
+        return false;
+    if(named->name != "MMediaObjectsList" || entry->name != "Gary" || entry->full_name != "characters/Gary")
+        return false;
+    if(zone->name != "KitchenDoor" || fixed_name->serialized_value != "GARY.DE" || primary->file_name != "GARY.DE" || secondary->file_name != "MOUSE.DE" || root.command_definitions[0].name != "IView")
         return false;
     if(!remove_owned_object(root.ownership.trees, tree))
         return false;
@@ -84,12 +135,11 @@ bool test_display_scene_ownership()
 {
     DisplaySceneNode node{};
     auto *first = add_owned_object(node.owned_callbacks);
-    first->owned_context = { 1, 2, 3 };
-    first->context = first->owned_context.data();
-    void *first_context = first->context;
+    first->callback = [name = std::string("KitchenDoor")](DisplayTraversalState &) { return name == "KitchenDoor" ? 1 : 0; };
     auto *second = add_owned_object(node.owned_callbacks);
     second->identity = 2;
-    if(first->context != first_context || first->owned_context.data() != first_context)
+    DisplayTraversalState traversal{};
+    if(first->callback(traversal) != 1)
         return false;
     if(!remove_owned_object(node.owned_callbacks, first))
         return false;
@@ -116,9 +166,9 @@ int main()
         std::cerr << "resource cache ownership test failed\n";
         return 1;
     }
-    if(!freegag::test_runtime_tree_name_ownership())
+    if(!freegag::test_runtime_string_ownership())
     {
-        std::cerr << "runtime tree name ownership test failed\n";
+        std::cerr << "runtime string ownership test failed\n";
         return 1;
     }
     if(!freegag::test_media_buffer_ownership())

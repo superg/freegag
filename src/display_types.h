@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -165,22 +166,22 @@ struct RuntimeCommandLoopState
     void *display_scene_host;
     DisplayPixelFormatDescriptor display_pixel_format;
     intptr_t input_alternate_scene_identifier;
-    char first_runtime_path[0x104];
-    char second_runtime_path[0x104];
+    std::string first_runtime_path;
+    std::string second_runtime_path;
     uint16_t width;
     uint16_t height;
     RuntimeGameInputHandler game_input_handler;
     RuntimeGameDllExecute game_dll_execute;
-    uint32_t game_result_type;
-    uint8_t game_result_data[0x104];
-    char input_text[runtime_input_text_capacity];
+    std::optional<ScriptValue> game_result;
+    std::string input_text;
+    std::string input_display_text;
     RuntimeStandaloneTextState input_text_state;
     intptr_t input_scene_identifier;
     uint32_t input_text_flags;
     uint32_t input_scene_index;
     uint32_t input_caret_tick;
-    uint32_t input_cursor;
     uint32_t input_end;
+    bool input_text_ready;
     uint32_t queued_input_available;
     RuntimeQueuedInput queued_inputs[0x20];
     uint32_t queued_input_read_index;
@@ -232,7 +233,7 @@ struct RuntimeCommandLoopState
     void *current_runtime_resource;
     void *runtime_tree_identity;
     RuntimeTreeLink7C *active_script_link;
-    RuntimePointerRegion *active_pointer_region;
+    RuntimeTreeLink84 *active_pointer_region;
     std::vector<std::unique_ptr<RuntimeResourceObject>> resource_objects;
     std::optional<std::jthread> script_thread;
 };
@@ -280,9 +281,7 @@ struct DisplaySceneCallbackNode
     uintptr_t identity;
     DisplaySceneCallbackNode *next;
     uint32_t flags;
-    void *context;
-    int (*callback)(DisplayTraversalState *state);
-    std::vector<uint8_t> owned_context;
+    std::function<int(DisplayTraversalState &)> callback;
 };
 
 struct DisplayTraversalState
@@ -295,7 +294,6 @@ struct DisplayTraversalState
     intptr_t current_position;
     void *data;
     DisplayRectangle *clip_bounds;
-    void *callback_context;
 };
 
 struct DisplaySceneNode

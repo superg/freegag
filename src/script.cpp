@@ -1,4 +1,5 @@
 #include "script.h"
+#include <charconv>
 #include "runtime_internal.h"
 
 
@@ -24,69 +25,21 @@ int32_t select_bounded_random_value(int32_t minimum, int32_t maximum)
 }
 
 
-int copy_string(char *destination, const char *source)
+void begin_script_text_document(std::string &buffer)
 {
-    int length = 0;
-    while((*destination = *source) != '\0')
-    {
-        ++destination;
-        ++source;
-        ++length;
-    }
-
-    return length;
+    buffer += "[CFG]\r\n\r\n";
 }
 
 
-std::unique_ptr<ScriptTextBuffer> create_script_text_buffer()
+void end_script_text_document(std::string &buffer)
 {
-    constexpr uint32_t storage_size = 64000 - sizeof(uint32_t) * 2 - sizeof(char *);
-    auto buffer = std::make_unique<ScriptTextBuffer>();
-    buffer->storage.resize(storage_size);
-    buffer->length = 0;
-    buffer->capacity = (uint32_t)buffer->storage.size();
-    buffer->data = buffer->storage.data();
-
-    return buffer;
+    buffer += "\r\n[END]";
 }
 
 
-void clear_script_text_buffer(ScriptTextBuffer *buffer)
+void append_script_text_property(std::string &buffer, uint32_t property, std::string_view value)
 {
-    if(buffer != nullptr)
-        buffer->length = 0;
-}
-
-
-void begin_script_text_document(ScriptTextBuffer *buffer)
-{
-    if(buffer != nullptr)
-    {
-        buffer->length += copy_string(buffer->data + buffer->length, "[CFG]");
-        buffer->data[buffer->length++] = '\r';
-        buffer->data[buffer->length++] = '\n';
-        buffer->data[buffer->length++] = '\r';
-        buffer->data[buffer->length++] = '\n';
-    }
-}
-
-
-void end_script_text_document(ScriptTextBuffer *buffer)
-{
-    if(buffer != nullptr)
-    {
-        buffer->data[buffer->length++] = '\r';
-        buffer->data[buffer->length++] = '\n';
-        buffer->length += copy_string(buffer->data + buffer->length, "[END]");
-    }
-}
-
-
-void append_script_text_property(ScriptTextBuffer *buffer, uint32_t property, const char *value)
-{
-    if(buffer == nullptr)
-        return;
-    const char *name = nullptr;
+    std::string_view name;
     switch(property)
     {
     case 0x01:
@@ -172,41 +125,34 @@ void append_script_text_property(ScriptTextBuffer *buffer, uint32_t property, co
     default:
         return;
     }
-    buffer->length += copy_string(buffer->data + buffer->length, name);
-    buffer->data[buffer->length++] = '=';
-    if(value != nullptr)
+    buffer += name;
+    buffer += '=';
+    if(!value.empty())
     {
-        buffer->length += copy_string(buffer->data + buffer->length, value);
-        buffer->data[buffer->length++] = ' ';
+        buffer += value;
+        buffer += ' ';
     }
 }
 
 
-void end_script_text_statement(ScriptTextBuffer *buffer)
+void end_script_text_statement(std::string &buffer)
 {
-    if(buffer != nullptr)
-    {
-        if(buffer->data[buffer->length - 1] == ' ')
-            --buffer->length;
-        buffer->data[buffer->length++] = ';';
-        buffer->data[buffer->length++] = '\r';
-        buffer->data[buffer->length++] = '\n';
-    }
+    if(!buffer.empty() && buffer.back() == ' ')
+        buffer.pop_back();
+    buffer += ";\r\n";
 }
 
 // Shared helper for the slash-scope emitters.
-static void append_script_text_scope_name(ScriptTextBuffer *buffer, const char *name)
+static void append_script_text_scope_name(std::string &buffer, std::string_view name)
 {
-    buffer->data[buffer->length++] = '/';
-    buffer->length += copy_string(buffer->data + buffer->length, name);
-    buffer->data[buffer->length++] = ':';
+    buffer += '/';
+    buffer += name;
+    buffer += ':';
 }
 
 
-void append_script_text_scope(ScriptTextBuffer *buffer, uint32_t scope)
+void append_script_text_scope(std::string &buffer, uint32_t scope)
 {
-    if(buffer == nullptr)
-        return;
     switch(scope)
     {
     case SCRIPT_SCOPE_FILE:
@@ -239,116 +185,86 @@ void append_script_text_scope(ScriptTextBuffer *buffer, uint32_t scope)
 }
 
 
-void append_script_text_preload_directive(ScriptTextBuffer *buffer, uint32_t scope)
+void append_script_text_preload_directive(std::string &buffer, uint32_t scope)
 {
-    if(buffer != nullptr && scope == SCRIPT_SCOPE_PRELOAD)
+    if(scope == SCRIPT_SCOPE_PRELOAD)
         append_script_text_scope_name(buffer, "PRELOAD");
 }
 
 
-void append_script_text_scoped_tokens(ScriptTextBuffer *buffer, uint32_t scope, const char *text)
+void append_script_text_scoped_tokens(std::string &buffer, uint32_t scope, std::string_view text)
 {
-    if(text[0] == '\0')
+    if(text.empty())
         return;
 
-    int offset = 0;
+    size_t offset = 0;
     do
     {
-        int token_length = 0;
-        char token[32];
-        char character = text[offset];
-        while(character != '\0' && text[offset] != ':' && text[offset] != ' ')
+        std::string token;
+        while(offset < text.size() && text[offset] != ':' && text[offset] != ' ')
         {
-            token[token_length++] = text[offset];
+            token += text[offset];
             ++offset;
-            character = text[offset];
         }
-        if(token_length != 0)
+        if(!token.empty())
         {
-            token[token_length] = '\0';
             append_script_text_scope(buffer, scope);
-            if(text[offset] == ' ')
+            if(offset < text.size() && text[offset] == ' ')
             {
                 ++offset;
                 append_script_text_delimiter(buffer, token, ' ');
             }
-            else if(text[offset] == ':')
+            else if(offset < text.size() && text[offset] == ':')
             {
                 ++offset;
                 append_script_text_delimiter(buffer, token, ':');
-                token_length = 0;
-                character = text[offset];
-                while(character != '\0' && text[offset] > '/' && text[offset] < ':')
+                token.clear();
+                while(offset < text.size() && text[offset] > '/' && text[offset] < ':')
                 {
-                    token[token_length++] = text[offset];
+                    token += text[offset];
                     ++offset;
-                    character = text[offset];
                 }
-                if(token_length != 0)
+                if(!token.empty())
                 {
-                    token[token_length] = '\0';
-                    ++offset;
+                    if(offset < text.size())
+                        ++offset;
                     append_script_text_delimiter(buffer, token, ' ');
                 }
             }
         }
-    } while(text[offset] != '\0');
+    } while(offset < text.size());
 }
 
 
-void append_script_text_delimiter(ScriptTextBuffer *buffer, const char *text, char delimiter)
+void append_script_text_delimiter(std::string &buffer, std::string_view text, char delimiter)
 {
-    if(buffer != nullptr)
-    {
-        if(text != nullptr)
-            buffer->length += copy_string(buffer->data + buffer->length, text);
-        buffer->data[buffer->length++] = delimiter;
-    }
+    buffer += text;
+    buffer += delimiter;
 }
 
 
-void append_script_text_integer(ScriptTextBuffer *buffer, uint32_t value, char delimiter)
+void append_script_text_integer(std::string &buffer, uint32_t value, char delimiter)
 {
-    if(buffer != nullptr)
-    {
-        if((int32_t)value < 0)
-        {
-            value = 0 - value;
-            buffer->data[buffer->length++] = '-';
-        }
-        uint32_t divisor = 1;
-        uint32_t quotient = value / 10;
-        while(quotient != 0)
-        {
-            quotient = value / (divisor * 100);
-            divisor *= 10;
-        }
-        while(divisor != 0)
-        {
-            buffer->data[buffer->length++] = (char)(value / divisor) + '0';
-            value %= divisor;
-            divisor /= 10;
-        }
-        buffer->data[buffer->length++] = delimiter;
-    }
+    char digits[32];
+    const auto [end, error] = std::to_chars(std::begin(digits), std::end(digits), (int32_t)value);
+    if(error == std::errc())
+        buffer.append(digits, end);
+    buffer += delimiter;
 }
 
 
-int find_script_property_value(char *value, const char *property_name, const char *text, uint32_t text_length, uint32_t start_offset)
+std::optional<std::string> find_script_property_value(std::string_view property_name, std::string_view text, uint32_t start_offset)
 {
-    if(value != nullptr)
-        std::memset(value, 0, 32);
-
-    uint32_t offset = start_offset;
+    size_t offset = start_offset;
     while(true)
     {
-        if(offset < text_length)
+        if(offset < text.size())
         {
             while(text[offset] != '[' && text[offset] != '=')
             {
                 ++offset;
-                if(offset >= text_length)
-                    return -1;
+                if(offset >= text.size())
+                    return std::nullopt;
             }
 
             if(text[offset] != '[')
@@ -366,98 +282,55 @@ int find_script_property_value(char *value, const char *property_name, const cha
                     }
                 }
 
-                char candidate[32];
-                int candidate_length = 0;
-                while(text[offset] != '=' && candidate_length < 31)
-                    candidate[candidate_length++] = text[offset++];
+                const size_t candidate_start = offset;
+                while(text[offset] != '=')
+                    ++offset;
+                const std::string_view candidate = text.substr(candidate_start, offset - candidate_start);
                 ++offset;
-                candidate[candidate_length] = '\0';
-                if(strings_equal(candidate, property_name))
+                if(candidate == property_name)
                 {
-                    if(value != nullptr)
+                    const size_t value_start = offset;
+                    while(offset < text.size())
                     {
-                        int value_length = 0;
-                        while(offset < text_length)
-                        {
-                            const char character = text[offset];
-                            if(character == '[' || character == ':' || character == ';' || character == ' ' || character == '\r')
-                                break;
-                            value[value_length++] = character;
-                            ++offset;
-                            if(value_length >= 31)
-                                break;
-                        }
+                        const char character = text[offset];
+                        if(character == '[' || character == ':' || character == ';' || character == ' ' || character == '\r')
+                            break;
+                        ++offset;
                     }
-                    return (int)(offset + 1);
+
+                    return std::string(text.substr(value_start, offset - value_start));
                 }
             }
         }
 
-        if(offset >= text_length || text[offset] == '[')
-            return -1;
+        if(offset >= text.size() || text[offset] == '[')
+            return std::nullopt;
     }
 }
 
 
-int find_script_section(const char *section_name, const char *text, int text_length)
+std::optional<uint32_t> find_script_section(std::string_view section_name, std::string_view text)
 {
-    int remaining = text_length;
-    const char *cursor = text;
-    bool found_opening_bracket = false;
-    while(true)
+    size_t position = 0;
+    while((position = text.find('[', position)) != std::string_view::npos)
     {
-        while(remaining != 0)
-        {
-            --remaining;
-            found_opening_bracket = *cursor++ == '[';
-            if(found_opening_bracket)
-                break;
-        }
-        if(!found_opening_bracket)
-            return -1;
-
-        const char *candidate = section_name;
-        while(true)
-        {
-            const char text_character = *cursor;
-            const char name_character = *candidate;
-            --remaining;
-            if(remaining == 0)
-                return -1;
-            ++cursor;
-            ++candidate;
-            if(name_character == '\0' || text_character == ']')
-            {
-                found_opening_bracket = false;
-                if((char)(text_character + name_character) == ']')
-                    return text_length - remaining;
-                break;
-            }
-            found_opening_bracket = false;
-            if(text_character != name_character)
-                break;
-        }
+        const size_t closing = text.find(']', position + 1);
+        if(closing == std::string_view::npos)
+            return std::nullopt;
+        if(text.substr(position + 1, closing - position - 1) == section_name)
+            return (uint32_t)(closing + 1);
+        position = closing + 1;
     }
+
+    return std::nullopt;
 }
 
 
-int32_t parse_path_numeric_identifier(const char *path)
+int32_t parse_path_numeric_identifier(std::string_view path)
 {
-    uint32_t offset = 0;
     int32_t result = -1;
-    while(path[offset] != '\0' && path[offset] != '\\')
-        ++offset;
-    if(path[offset] == '\0')
+    for(const char character : path)
     {
-        if(offset != 0)
-            offset = 0;
-        if(path[offset] == '\0')
-            return result;
-    }
-
-    do
-    {
-        const char character = path[offset];
         if(character >= '0' && character <= '9')
         {
             if(result == -1)
@@ -465,20 +338,18 @@ int32_t parse_path_numeric_identifier(const char *path)
             else
                 result = character - '0' + result * 10;
         }
-        ++offset;
-    } while(path[offset] != '\0');
+    }
 
     return result;
 }
 
 
-uint32_t extract_script_property_name(ScriptParserState *parser, char *name)
+std::optional<std::string> extract_script_property_name(ScriptParserState *parser)
 {
-    name[0] = '\0';
     if(parser == nullptr)
-        return SCRIPT_PARSE_END;
+        return std::nullopt;
 
-    const uint32_t text_length = parser->text_length;
+    const size_t text_length = parser->text.size();
     uint32_t token_start = parser->cursor;
     for(uint32_t offset = parser->cursor; offset < text_length; ++offset)
     {
@@ -499,47 +370,44 @@ uint32_t extract_script_property_name(ScriptParserState *parser, char *name)
 
         case '=':
         {
-            std::memset(name, 0, 32);
-            uint32_t name_length = 0;
-            while(token_start < text_length && name_length < 31 && parser->text[token_start] != '=')
-                name[name_length++] = parser->text[token_start++];
-            name[name_length] = '\0';
+            const uint32_t name_start = token_start;
+            while(token_start < text_length && parser->text[token_start] != '=')
+                ++token_start;
             parser->cursor = token_start + 1;
-            return name_length;
+
+            return std::string(parser->text.substr(name_start, token_start - name_start));
         }
         case '[':
-            return SCRIPT_PARSE_END;
+            return std::nullopt;
         default:
             break;
         }
     }
 
-    return SCRIPT_PARSE_END;
+    return std::nullopt;
 }
 
 
-uint32_t extract_script_scope_name(ScriptParserState *parser, char *name)
+std::optional<std::string> extract_script_scope_name(ScriptParserState *parser)
 {
-    name[0] = '\0';
     if(parser == nullptr)
-        return SCRIPT_PARSE_END;
+        return std::nullopt;
 
     uint32_t offset = parser->cursor;
-    while(offset < parser->text_length)
+    while(offset < parser->text.size())
     {
         const char character = parser->text[offset];
         if(character == '/')
             break;
         if(character == ';' || character == '[')
-            return SCRIPT_PARSE_END;
+            return std::nullopt;
         ++offset;
     }
-    if(offset >= parser->text_length)
-        return SCRIPT_PARSE_END;
+    if(offset >= parser->text.size())
+        return std::nullopt;
 
-    std::memset(name, 0, 32);
-    uint32_t name_length = 0;
-    while(++offset < parser->text_length && name_length < 31)
+    std::string name;
+    while(++offset < parser->text.size())
     {
         const char character = parser->text[offset];
         switch(character)
@@ -555,111 +423,92 @@ uint32_t extract_script_scope_name(ScriptParserState *parser, char *name)
         case ';':
         case '[':
             parser->cursor = offset;
-            return name_length;
+            return name;
         default:
-            name[name_length++] = character;
+            name += character;
             break;
         }
     }
-    name[name_length] = '\0';
     parser->cursor = offset;
 
-    return name_length;
+    return name;
 }
 
 
-uint32_t extract_script_parenthesized_text(ScriptParserState *parser, char *text, uint32_t text_capacity)
+std::optional<std::string> extract_script_parenthesized_text(ScriptParserState *parser)
 {
-    text[0] = '\0';
-    if(parser == nullptr || parser->cursor >= parser->text_length || parser->text[parser->cursor] != '(')
-        return SCRIPT_PARSE_END;
+    if(parser == nullptr || parser->cursor >= parser->text.size() || parser->text[parser->cursor] != '(')
+        return std::nullopt;
 
-    std::memset(text, 0, text_capacity);
-    uint32_t text_length = 0;
+    std::string text;
     uint32_t offset = parser->cursor;
-    while(offset + 1 < parser->text_length && text_length < text_capacity - 1 && parser->text[offset + 1] != ')')
+    while(offset + 1 < parser->text.size() && parser->text[offset + 1] != ')')
     {
         const char character = parser->text[offset + 1];
         if(character == '[')
-            return SCRIPT_PARSE_END;
-        text[text_length++] = character;
+            return std::nullopt;
+        text += character;
         ++offset;
     }
-    text[text_length] = '\0';
+    if(offset + 1 >= parser->text.size())
+        return std::nullopt;
     parser->cursor = offset + 2;
 
-    return text_length;
+    return text;
 }
 
 
-int find_whitespace_token_index(const char *text, const char *token)
+int find_whitespace_token_index(std::string_view text, std::string_view token)
 {
     int token_index = -1;
-    int text_offset = 0;
-    while(text[text_offset] != '\0')
+    size_t text_offset = 0;
+    while(text_offset < text.size())
     {
-        while(text[text_offset] == '\t' || text[text_offset] == '\n' || text[text_offset] == '\r' || text[text_offset] == ' ')
+        while(text_offset < text.size() && (text[text_offset] == '\t' || text[text_offset] == '\n' || text[text_offset] == '\r' || text[text_offset] == ' '))
             ++text_offset;
-        if(text[text_offset] == '\0')
-            return token[0] == '\0' ? token_index + 1 : -1;
+        if(text_offset >= text.size())
+            return token.empty() ? token_index + 1 : -1;
 
         ++token_index;
-        int candidate_offset = 0;
-        int matches = 1;
-        while(true)
-        {
-            const char character = text[text_offset++];
-            if(character == '\0' || character == '\t' || character == '\n' || character == '\r' || character == ' ')
-            {
-                if(matches != 0 && token[candidate_offset] == '\0')
-                    return token_index;
-                if(character == '\0')
-                    return -1;
-                break;
-            }
-            if(matches != 0)
-            {
-                if(token[candidate_offset] == character)
-                    ++candidate_offset;
-                else
-                    --matches;
-            }
-        }
+        const size_t candidate_start = text_offset;
+        while(text_offset < text.size() && text[text_offset] != '\t' && text[text_offset] != '\n' && text[text_offset] != '\r' && text[text_offset] != ' ')
+            ++text_offset;
+        if(text.substr(candidate_start, text_offset - candidate_start) == token)
+            return token_index;
     }
 
     return -1;
 }
 
 
-uint32_t extract_script_token(ScriptParserState *parser, char *token, uint32_t token_capacity)
+std::optional<std::string> extract_script_token(ScriptParserState *parser)
 {
-    token[0] = '\0';
     if(parser == nullptr)
-        return SCRIPT_PARSE_END;
+        return std::nullopt;
 
     uint32_t offset = parser->cursor;
     while(true)
     {
-        if(offset >= parser->text_length)
-            return SCRIPT_PARSE_END;
+        if(offset >= parser->text.size())
+            return std::nullopt;
         switch(parser->text[offset])
         {
         case '(':
         {
-            if(parser->text_length - 1 <= offset)
-                return SCRIPT_PARSE_END;
+            if(parser->text.size() - 1 <= offset)
+                return std::nullopt;
             char character;
             do
             {
                 character = parser->text[offset + 1];
                 ++offset;
-                if(offset >= parser->text_length)
+                if(offset >= parser->text.size())
                     break;
                 if(character == ')')
                     break;
             } while(character != '[');
             if(character != ')')
-                return SCRIPT_PARSE_END;
+                return std::nullopt;
         }
             [[fallthrough]];
         case '\t':
@@ -674,12 +523,11 @@ uint32_t extract_script_token(ScriptParserState *parser, char *token, uint32_t t
         case '/':
         case ';':
         case '[':
-            return SCRIPT_PARSE_END;
+            return std::nullopt;
         default:
         {
-            std::memset(token, 0, token_capacity);
-            uint32_t token_length = 0;
-            while(offset < parser->text_length && token_length < token_capacity - 1)
+            std::string token;
+            while(offset < parser->text.size())
             {
                 const char character = parser->text[offset];
                 switch(character)
@@ -694,51 +542,39 @@ uint32_t extract_script_token(ScriptParserState *parser, char *token, uint32_t t
                 case ':':
                 case ';':
                 case '[':
-                    token[token_length] = '\0';
                     parser->cursor = offset;
-                    return token_length;
+                    return token;
                 default:
-                    token[token_length++] = character;
+                    token += character;
                     ++offset;
                     break;
                 }
             }
-            token[token_length] = '\0';
             parser->cursor = offset;
-            return token_length;
+            return token;
         }
         }
     }
 }
 
 
-void parse_script_typed_value(ScriptParserState *parser, void *value, uint32_t *value_type)
+ScriptValue parse_script_typed_value(ScriptParserState *parser)
 {
     const uint32_t saved_cursor = parser->cursor;
     const int32_t integer_value = parse_script_integer_expression(parser);
-    *(int32_t *)value = integer_value;
     if(integer_value != SCRIPT_INTEGER_INVALID)
-    {
-        *value_type = SCRIPT_VALUE_TYPE_INTEGER;
-        return;
-    }
+        return integer_value;
 
     parser->cursor = saved_cursor;
     const uint32_t flag = parse_image_flag(parser);
-    *(uint32_t *)value = flag;
     if(flag != 0)
-    {
-        *value_type = SCRIPT_VALUE_TYPE_BOOLEAN;
-        return;
-    }
+        return (ScriptBooleanValue)flag;
 
     parser->cursor = saved_cursor;
-    if(parse_script_value_token(parser, (char *)value, 0x20) != SCRIPT_PARSE_END)
-    {
-        *value_type = SCRIPT_VALUE_TYPE_STRING;
-        return;
-    }
-    *value_type = SCRIPT_VALUE_TYPE_INVALID;
+    if(const std::optional<std::string> value = parse_script_value_token(parser))
+        return *value;
+
+    return std::monostate();
 }
 
 
@@ -749,15 +585,14 @@ uint32_t evaluate_runtime_boolean_expression(ScriptParserState *parser, bool all
 
     uint32_t result = SCRIPT_INTEGER_INVALID;
     bool combine_with_and = false;
-    while(parser->cursor < parser->text_length)
+    while(parser->cursor < parser->text.size())
     {
-        char token[0x20];
-        uint32_t token_length = 0;
+        std::string token;
         bool token_started = false;
         bool grouped_value_ready = false;
         uint32_t grouped_value = SCRIPT_INTEGER_INVALID;
 
-        while(parser->cursor < parser->text_length)
+        while(parser->cursor < parser->text.size())
         {
             const char character = parser->text[parser->cursor];
             switch(character)
@@ -798,8 +633,7 @@ uint32_t evaluate_runtime_boolean_expression(ScriptParserState *parser, bool all
                 return SCRIPT_INTEGER_INVALID;
             default:
                 token_started = true;
-                if(token_length < sizeof(token) - 1)
-                    token[token_length++] = character;
+                token += character;
                 ++parser->cursor;
                 break;
             }
@@ -807,38 +641,26 @@ uint32_t evaluate_runtime_boolean_expression(ScriptParserState *parser, bool all
         return SCRIPT_INTEGER_INVALID;
 
 evaluate_token:
-        token[token_length] = '\0';
-        if(strings_equal(token, "AND"))
+        if(token == "AND")
         {
             combine_with_and = true;
             continue;
         }
 
-        if(strings_equal(token, "ON"))
+        if(token == "ON")
         {
             grouped_value = 1;
         }
-        else if(strings_equal(token, "OFF"))
+        else if(token == "OFF")
         {
             grouped_value = 0;
         }
-        else if(strings_equal(token, "EQ"))
+        else if(token == "EQ")
         {
             ++parser->cursor;
-            uint32_t left[8];
-            uint32_t right[8];
-            uint32_t left_type;
-            uint32_t right_type;
-            parse_script_typed_value(parser, left, &left_type);
-            parse_script_typed_value(parser, right, &right_type);
-            grouped_value = 0;
-            if(left_type != SCRIPT_VALUE_TYPE_INVALID && left_type == right_type && left_type != SCRIPT_VALUE_TYPE_NONE)
-            {
-                if(left_type == SCRIPT_VALUE_TYPE_BOOLEAN || left_type == SCRIPT_VALUE_TYPE_INTEGER)
-                    grouped_value = left[0] == right[0];
-                else if(left_type == SCRIPT_VALUE_TYPE_STRING)
-                    grouped_value = strings_equal((const char *)left, (const char *)right);
-            }
+            const ScriptValue left = parse_script_typed_value(parser);
+            const ScriptValue right = parse_script_typed_value(parser);
+            grouped_value = left.index() != 0 && left == right;
         }
         else
         {
@@ -880,10 +702,8 @@ bool evaluate_runtime_condition_by_identity(void *identity)
 }
 
 
-void append_natural_mouse_image_flag(ScriptTextBuffer *buffer, uint32_t flags)
+void append_natural_mouse_image_flag(std::string &buffer, uint32_t flags)
 {
-    if(buffer == nullptr)
-        return;
     while(flags != 0)
     {
         uint32_t emitted = 0;
@@ -892,8 +712,7 @@ void append_natural_mouse_image_flag(ScriptTextBuffer *buffer, uint32_t flags)
             emitted = 1;
             flags &= ~SCRIPT_IMAGE_NATURAL_MOUSE;
             append_script_text_scope(buffer, 0x0a000000);
-            buffer->length += copy_string(buffer->data + buffer->length, "NATURALMOUSE");
-            buffer->data[buffer->length++] = ' ';
+            buffer += "NATURALMOUSE ";
         }
         if(emitted == 0)
             break;
@@ -901,9 +720,9 @@ void append_natural_mouse_image_flag(ScriptTextBuffer *buffer, uint32_t flags)
 }
 
 
-void serialize_image_flag_overrides(ScriptTextBuffer *buffer, uint32_t flags)
+void serialize_image_flag_overrides(std::string &buffer, uint32_t flags)
 {
-    while(buffer != nullptr)
+    while(true)
     {
         bool emitted = false;
         if((flags & SCRIPT_IMAGE_PRIMARY) != 0)
@@ -911,8 +730,7 @@ void serialize_image_flag_overrides(ScriptTextBuffer *buffer, uint32_t flags)
             emitted = true;
             flags &= ~SCRIPT_IMAGE_PRIMARY;
             append_script_text_scope(buffer, 0x0a000000);
-            buffer->length += copy_string(buffer->data + buffer->length, "PRIMARY");
-            buffer->data[buffer->length++] = ' ';
+            buffer += "PRIMARY ";
         }
         if((flags & SCRIPT_IMAGE_NO_PALETTE) != 0)
         {
@@ -921,15 +739,12 @@ void serialize_image_flag_overrides(ScriptTextBuffer *buffer, uint32_t flags)
             if((script_runtime_root->flags & SCRIPT_RUNTIME_NO_PALETTE_ADJUSTMENT) == 0)
             {
                 append_script_text_scope(buffer, 0x0a000000);
-                buffer->length += copy_string(buffer->data + buffer->length, "NOPAL");
-                buffer->data[buffer->length++] = ' ';
+                buffer += "NOPAL ";
             }
         }
         else if((script_runtime_root->flags & SCRIPT_RUNTIME_NO_PALETTE_ADJUSTMENT) != 0)
         {
-            buffer->data[buffer->length++] = '/';
-            buffer->length += copy_string(buffer->data + buffer->length, "INVERT_NOPAL");
-            buffer->data[buffer->length++] = ' ';
+            buffer += "/INVERT_NOPAL ";
         }
         if(!emitted || flags == 0)
             return;
@@ -937,56 +752,59 @@ void serialize_image_flag_overrides(ScriptTextBuffer *buffer, uint32_t flags)
 }
 
 
-uint32_t parse_script_parameter_token(const char *text, int32_t token_index, void *value, uint32_t *value_type)
+static ScriptValueType get_script_value_type(const ScriptValue &value)
 {
-    char token[0x104];
-    token[0] = '\0';
+    if(std::holds_alternative<ScriptBooleanValue>(value))
+        return SCRIPT_VALUE_TYPE_BOOLEAN;
+    if(std::holds_alternative<int32_t>(value))
+        return SCRIPT_VALUE_TYPE_INTEGER;
+    if(std::holds_alternative<std::string>(value))
+        return SCRIPT_VALUE_TYPE_STRING;
+
+    return SCRIPT_VALUE_TYPE_INVALID;
+}
+
+
+std::optional<ScriptValue> parse_script_parameter_token(std::string_view text, int32_t token_index, ScriptValueType expected_type)
+{
     int32_t current_index = -1;
-    uint32_t offset = 0;
-    while(text[offset] != '\0')
+    size_t offset = 0;
+    while(offset < text.size())
     {
-        while(text[offset] == '\t' || text[offset] == '\n' || text[offset] == '\r' || text[offset] == ' ')
+        while(offset < text.size() && (text[offset] == '\t' || text[offset] == '\n' || text[offset] == '\r' || text[offset] == ' '))
             ++offset;
-        if(text[offset] == '\0')
+        if(offset >= text.size())
             break;
         ++current_index;
         if(current_index == token_index)
         {
-            uint32_t length = 0;
-            while(text[offset] != '\0' && text[offset] != '\t' && text[offset] != '\n' && text[offset] != '\r' && text[offset] != ' ')
-                token[length++] = text[offset++];
-            token[length] = '\0';
-            break;
+            const size_t start = offset;
+            while(offset < text.size() && text[offset] != '\t' && text[offset] != '\n' && text[offset] != '\r' && text[offset] != ' ')
+                ++offset;
+            ScriptParserState token_parser{};
+            token_parser.text = text.substr(start, offset - start);
+            ScriptValue value = parse_script_typed_value(&token_parser);
+            const ScriptValueType actual_type = get_script_value_type(value);
+            if(actual_type == SCRIPT_VALUE_TYPE_INVALID || (expected_type != SCRIPT_VALUE_TYPE_NONE && expected_type != actual_type))
+                return std::nullopt;
+
+            return value;
         }
-        while(text[offset] != '\0' && text[offset] != '\t' && text[offset] != '\n' && text[offset] != '\r' && text[offset] != ' ')
+        while(offset < text.size() && text[offset] != '\t' && text[offset] != '\n' && text[offset] != '\r' && text[offset] != ' ')
             ++offset;
     }
 
-    const uint32_t expected_type = *value_type;
-    if(token[0] == '\0')
-    {
-        if(expected_type == SCRIPT_VALUE_TYPE_BOOLEAN)
-            *(uint32_t *)value = SCRIPT_BOOLEAN_FALSE;
-        else if(expected_type == SCRIPT_VALUE_TYPE_INTEGER || expected_type == SCRIPT_VALUE_TYPE_STRING)
-            *(uint32_t *)value = 0;
-        return 0;
-    }
-
-    ScriptParserState token_parser;
-    token_parser.text = token;
-    token_parser.text_length = (uint32_t)std::strlen(token);
-    token_parser.cursor = 0;
-    parse_script_typed_value(&token_parser, value, value_type);
-
-    return *value_type != SCRIPT_VALUE_TYPE_INVALID && (expected_type == SCRIPT_VALUE_TYPE_NONE || expected_type == *value_type) ? 1 : 0;
+    return std::nullopt;
 }
 
 
-uint32_t evaluate_script_parameter(ScriptParserState *parser, const char *name, void *value, uint32_t *value_type)
+std::optional<ScriptValue> evaluate_script_parameter(ScriptParserState *parser, std::string_view name, ScriptValueType expected_type)
 {
-    const int32_t token_index = find_whitespace_token_index(parser->scratch_text, name);
+    if(parser->scratch_text == nullptr || parser->creation_text == nullptr)
+        return std::nullopt;
+    const int32_t token_index = find_whitespace_token_index(*parser->scratch_text, name);
 
-    return parse_script_parameter_token(parser->creation_text, token_index, value, value_type);
+    return parse_script_parameter_token(*parser->creation_text, token_index, expected_type);
 }
 
 
@@ -1000,26 +818,24 @@ int32_t parse_script_integer_expression(ScriptParserState *parser)
     if(result != SCRIPT_INTEGER_INVALID)
         return result;
 
-    char token[0x20];
-    if(extract_script_token(parser, token, sizeof(token)) == SCRIPT_PARSE_END)
+    std::optional<std::string> token = extract_script_token(parser);
+    if(!token)
     {
         parser->cursor = saved_cursor;
         return SCRIPT_INTEGER_INVALID;
     }
-    if(fixed_dword_memory_equal(token, "PARAM", 4))
+    if(token->starts_with("PARAM"))
     {
-        parse_script_value_token(parser, token, sizeof(token));
-        // The evaluator materializes the parameter before checking its type, so reserve enough temporary storage for any typed value.
-        uint32_t parameter_value[8];
-        uint32_t value_type = SCRIPT_VALUE_TYPE_INTEGER;
-        if(evaluate_script_parameter(parser, token, parameter_value, &value_type) == 0)
+        const std::optional<std::string> name = parse_script_value_token(parser);
+        const std::optional<ScriptValue> parameter_value = name ? evaluate_script_parameter(parser, *name, SCRIPT_VALUE_TYPE_INTEGER) : std::nullopt;
+        if(!parameter_value)
         {
             parser->cursor = saved_cursor;
             return SCRIPT_INTEGER_INVALID;
         }
-        return (int32_t)parameter_value[0];
+        return std::get<int32_t>(*parameter_value);
     }
-    if(fixed_dword_memory_equal(token, "RAND", 4))
+    if(token->starts_with("RAND"))
     {
         int32_t minimum = parse_script_integer_expression(parser);
         if(minimum == SCRIPT_INTEGER_INVALID)
@@ -1029,10 +845,10 @@ int32_t parse_script_integer_expression(ScriptParserState *parser)
             maximum = 10000;
         return select_bounded_random_value(minimum, maximum);
     }
-    if(fixed_dword_memory_equal(token, "RELZ", 4))
+    if(token->starts_with("RELZ"))
     {
-        char name[0x20];
-        if(parse_script_value_token(parser, name, sizeof(name)) == SCRIPT_PARSE_END)
+        const std::optional<std::string> name = parse_script_value_token(parser);
+        if(!name)
         {
             parser->cursor = saved_cursor;
             return SCRIPT_INTEGER_INVALID;
@@ -1040,18 +856,18 @@ int32_t parse_script_integer_expression(ScriptParserState *parser)
         int32_t offset = parse_script_integer_expression(parser);
         if(offset == SCRIPT_INTEGER_INVALID)
             offset = 0;
-        RuntimeTreeLink84 *link = find_global_runtime_tree_link_0084_by_name(name);
+        RuntimeTreeLink84 *link = find_global_runtime_tree_link_0084_by_name(*name);
         if(link == nullptr)
         {
             parser->cursor = saved_cursor;
             return SCRIPT_INTEGER_INVALID;
         }
-        return offset + (token[4] == 'X' ? link->x : link->y);
+        return offset + (token->size() > 4 && (*token)[4] == 'X' ? link->x : link->y);
     }
-    if(fixed_dword_memory_equal(token, "RELI", 4))
+    if(token->starts_with("RELI"))
     {
-        char name[0x20];
-        if(parse_script_value_token(parser, name, sizeof(name)) == SCRIPT_PARSE_END)
+        const std::optional<std::string> name = parse_script_value_token(parser);
+        if(!name)
         {
             parser->cursor = saved_cursor;
             return SCRIPT_INTEGER_INVALID;
@@ -1059,45 +875,46 @@ int32_t parse_script_integer_expression(ScriptParserState *parser)
         int32_t offset = parse_script_integer_expression(parser);
         if(offset == SCRIPT_INTEGER_INVALID)
             offset = 0;
-        RuntimeTreePrimaryResourceLink *link = find_global_runtime_tree_primary_resource_link_by_name(name);
+        RuntimeTreePrimaryResourceLink *link = find_global_runtime_tree_primary_resource_link_by_name(*name);
         if(link == nullptr)
         {
             parser->cursor = saved_cursor;
             return SCRIPT_INTEGER_INVALID;
         }
-        return offset + (token[4] == 'X' ? link->x : link->y);
+        return offset + (token->size() > 4 && (*token)[4] == 'X' ? link->x : link->y);
     }
-    if(fixed_dword_memory_equal(token, "RELM", 4))
+    if(token->starts_with("RELM"))
     {
         int32_t offset = parse_script_integer_expression(parser);
         if(offset == SCRIPT_INTEGER_INVALID)
             offset = 0;
         int32_t runtime_value;
-        script_runtime_root->get_property(token[4] == 'X' ? ScriptRuntimeProperty::POINTER_X : ScriptRuntimeProperty::POINTER_Y, nullptr, &runtime_value);
+        script_runtime_root->get_property(token->size() > 4 && (*token)[4] == 'X' ? ScriptRuntimeProperty::POINTER_X : ScriptRuntimeProperty::POINTER_Y, nullptr, &runtime_value);
         return runtime_value + offset;
     }
-    if(fixed_dword_memory_equal(token, "VALUE", 4))
+    if(token->starts_with("VALUE"))
     {
-        char object_name[0x20];
-        char field_name[0x20];
-        if(parse_script_value_token(parser, object_name, sizeof(object_name)) == SCRIPT_PARSE_END || parse_script_value_token(parser, field_name, sizeof(field_name)) == SCRIPT_PARSE_END)
+        const std::optional<std::string> object_name = parse_script_value_token(parser);
+        const std::optional<std::string> field_name = parse_script_value_token(parser);
+        if(!object_name || !field_name)
         {
             parser->cursor = saved_cursor;
             return SCRIPT_INTEGER_INVALID;
         }
-        result = get_script_object_integer(object_name, field_name);
+        result = get_script_object_integer(*object_name, *field_name);
         if(result == SCRIPT_INTEGER_INVALID)
             parser->cursor = saved_cursor;
         return result;
     }
-    if(fixed_dword_memory_equal(token, "PHASE", 4))
+    if(token->starts_with("PHASE"))
     {
-        if(parse_script_value_token(parser, token, sizeof(token)) == SCRIPT_PARSE_END)
+        token = parse_script_value_token(parser);
+        if(!token)
         {
             parser->cursor = saved_cursor;
             return SCRIPT_INTEGER_INVALID;
         }
-        RuntimeTreePrimaryResourceLink *link = find_global_runtime_tree_primary_resource_link_by_name(token);
+        RuntimeTreePrimaryResourceLink *link = find_global_runtime_tree_primary_resource_link_by_name(*token);
         if(link == nullptr)
         {
             parser->cursor = saved_cursor;
@@ -1113,29 +930,32 @@ int32_t parse_script_integer_expression(ScriptParserState *parser)
 }
 
 
-uint32_t parse_script_value_token(ScriptParserState *parser, char *value, uint32_t value_capacity)
+std::optional<std::string> parse_script_value_token(ScriptParserState *parser)
 {
-    uint32_t result = extract_script_token(parser, value, value_capacity);
-    if(result == SCRIPT_PARSE_END)
-        return result;
+    std::optional<std::string> value = extract_script_token(parser);
+    if(!value)
+        return std::nullopt;
 
-    if(fixed_dword_memory_equal(value, "PARAM", 4))
+    if(value->starts_with("PARAM"))
     {
-        char parameter_name[0x20];
-        parse_script_value_token(parser, parameter_name, sizeof(parameter_name));
-        uint32_t value_type = SCRIPT_VALUE_TYPE_STRING;
-        result = evaluate_script_parameter(parser, parameter_name, value, &value_type) == 0 ? SCRIPT_PARSE_END : 0x20;
+        const std::optional<std::string> parameter_name = parse_script_value_token(parser);
+        if(!parameter_name)
+            return std::nullopt;
+        const std::optional<ScriptValue> parameter = evaluate_script_parameter(parser, *parameter_name, SCRIPT_VALUE_TYPE_STRING);
+        if(!parameter)
+            return std::nullopt;
+        value = std::get<std::string>(*parameter);
     }
-    if(fixed_dword_memory_equal(value, "SVALUE", 4))
+    if(value->starts_with("SVALUE"))
     {
-        char object_name[0x20];
-        char field_name[0x20];
-        parse_script_value_token(parser, object_name, sizeof(object_name));
-        parse_script_value_token(parser, field_name, sizeof(field_name));
-        result = get_script_object_string(object_name, field_name, value) == 0 ? SCRIPT_PARSE_END : 0x20;
+        const std::optional<std::string> object_name = parse_script_value_token(parser);
+        const std::optional<std::string> field_name = parse_script_value_token(parser);
+        if(!object_name || !field_name)
+            return std::nullopt;
+        value = get_script_object_string(*object_name, *field_name);
     }
 
-    return result;
+    return value;
 }
 
 
@@ -1144,33 +964,30 @@ uint32_t parse_image_flag(ScriptParserState *parser)
     if(parser == nullptr)
         return SCRIPT_PARSE_END;
 
-    char token[0x20];
-    if(extract_script_token(parser, token, sizeof(token)) == SCRIPT_PARSE_END)
+    const std::optional<std::string> token = extract_script_token(parser);
+    if(!token)
         return SCRIPT_PARSE_END;
-    if(fixed_dword_memory_equal(token, "BVALUE", 4))
+    if(token->starts_with("BVALUE"))
     {
-        char object_name[0x20];
-        char field_name[0x20];
-        parse_script_value_token(parser, object_name, sizeof(object_name));
-        parse_script_value_token(parser, field_name, sizeof(field_name));
-        uint32_t value = SCRIPT_BOOLEAN_TRUE;
-        return query_or_create_script_object_field(object_name, field_name, &value, 1);
-    }
-    if(fixed_dword_memory_equal(token, "PARAM", 4))
-    {
-        char parameter_name[0x20];
-        parse_script_value_token(parser, parameter_name, sizeof(parameter_name));
-        // A mismatched parameter may be a string, and the evaluator writes it before reporting the mismatch.
-        uint32_t parameter_value[8];
-        uint32_t value_type = SCRIPT_VALUE_TYPE_BOOLEAN;
-        if(evaluate_script_parameter(parser, parameter_name, parameter_value, &value_type) == 0)
+        const std::optional<std::string> object_name = parse_script_value_token(parser);
+        const std::optional<std::string> field_name = parse_script_value_token(parser);
+        if(!object_name || !field_name)
             return SCRIPT_PARSE_END;
-        return parameter_value[0];
+        ScriptValue value = SCRIPT_BOOLEAN_TRUE;
+        return query_or_create_script_object_field(*object_name, *field_name, value);
+    }
+    if(token->starts_with("PARAM"))
+    {
+        const std::optional<std::string> parameter_name = parse_script_value_token(parser);
+        const std::optional<ScriptValue> parameter_value = parameter_name ? evaluate_script_parameter(parser, *parameter_name, SCRIPT_VALUE_TYPE_BOOLEAN) : std::nullopt;
+        if(!parameter_value)
+            return SCRIPT_PARSE_END;
+        return std::get<ScriptBooleanValue>(*parameter_value);
     }
 
     struct ImageFlagMapping
     {
-        const char *name;
+        std::string_view name;
         uint32_t value;
     };
     static constexpr ImageFlagMapping mappings[]{
@@ -1212,14 +1029,14 @@ uint32_t parse_image_flag(ScriptParserState *parser)
         { "PAL_NOADJUST",   0x04000000                },
     };
     for(const ImageFlagMapping &mapping : mappings)
-        if(strings_equal(token, mapping.name))
+        if(*token == mapping.name)
             return mapping.value;
 
     return 0;
 }
 
 
-uint32_t parse_runtime_tree_command_target(ScriptParserState *parser, char *resource_name, char *tree_name, uint32_t *flags)
+bool parse_runtime_tree_command_target(ScriptParserState *parser, std::string &resource_name, std::string &tree_name, uint32_t *flags)
 {
     uint32_t saved_cursor = parser->cursor;
     *flags = parse_image_flag(parser);
@@ -1227,38 +1044,38 @@ uint32_t parse_runtime_tree_command_target(ScriptParserState *parser, char *reso
     {
         if(*flags == SCRIPT_PARSE_END)
             *flags = 0;
-        return 0;
+        return false;
     }
 
     parser->cursor = saved_cursor;
-    parse_script_value_token(parser, resource_name, 0x20);
+    resource_name = parse_script_value_token(parser).value_or(std::string());
     saved_cursor = parser->cursor;
     *flags = parse_image_flag(parser);
     if(*flags == SCRIPT_PARSE_END)
     {
-        std::memcpy(tree_name, resource_name, 0x20);
-        std::memcpy(resource_name, parser->resource->name, 0x20);
+        tree_name = resource_name;
+        resource_name = parser->resource->name;
         *flags = 0;
-        return 1;
+        return true;
     }
     if(*flags == 0)
     {
         parser->cursor = saved_cursor;
-        parse_script_value_token(parser, tree_name, 0x20);
+        tree_name = parse_script_value_token(parser).value_or(std::string());
         const uint32_t trailing_flags = parse_image_flag(parser);
         if((int32_t)trailing_flags > 0)
         {
             *flags = trailing_flags;
-            return 1;
+            return true;
         }
     }
     else
     {
-        std::memcpy(tree_name, resource_name, 0x20);
-        std::memcpy(resource_name, parser->resource->name, 0x20);
+        tree_name = resource_name;
+        resource_name = parser->resource->name;
     }
 
-    return 1;
+    return true;
 }
 
 
@@ -1285,17 +1102,15 @@ uint32_t apply_runtime_tree_image_flags(ScriptParserState *parser)
 RuntimeTreeNode *update_conditional_runtime_tree(ScriptParserState *parser)
 {
     RuntimeTreeNode *owner = parser->owner;
-    char resource_name[0x20];
-    char tree_name[0x20];
-    if(parse_script_value_token(parser, resource_name, sizeof(resource_name)) == SCRIPT_PARSE_END)
+    const std::optional<std::string> resource_name_value = parse_script_value_token(parser);
+    if(!resource_name_value)
         return nullptr;
-    const uint32_t tree_name_result = parse_script_value_token(parser, tree_name, sizeof(tree_name));
+    std::string resource_name = *resource_name_value;
+    std::optional<std::string> tree_name_value = parse_script_value_token(parser);
+    std::string tree_name = tree_name_value.value_or(resource_name);
     RuntimeGenericResourceNode *resource = nullptr;
-    if(tree_name_result == SCRIPT_PARSE_END)
-    {
-        std::memcpy(tree_name, resource_name, sizeof(tree_name));
+    if(!tree_name_value)
         resource = parser->resource;
-    }
 
     auto *node = static_cast<RuntimeTreeNode *>(find_runtime_tree_descendant_identity_by_name(owner, tree_name));
     bool saw_condition = false;
@@ -1307,14 +1122,13 @@ RuntimeTreeNode *update_conditional_runtime_tree(ScriptParserState *parser)
         if(scope == SCRIPT_SCOPE_VALUE)
         {
             saw_condition = true;
-            char object_name[0x20];
-            char field_name[0x20];
-            uint8_t value[0x80];
-            if(parse_script_value_token(parser, object_name, sizeof(object_name)) != SCRIPT_PARSE_END && parse_script_value_token(parser, field_name, sizeof(field_name)) != SCRIPT_PARSE_END)
+            const std::optional<std::string> object_name = parse_script_value_token(parser);
+            const std::optional<std::string> field_name = parse_script_value_token(parser);
+            if(object_name && field_name)
             {
-                parse_script_typed_value(parser, value, &scope);
-                if(scope != SCRIPT_INTEGER_INVALID)
-                    conditions_match = (uint8_t)(conditions_match != 0 && compare_script_object_field(object_name, field_name, value, (int32_t)scope));
+                const ScriptValue value = parse_script_typed_value(parser);
+                if(!std::holds_alternative<std::monostate>(value))
+                    conditions_match = (uint8_t)(conditions_match != 0 && compare_script_object_field(*object_name, *field_name, value));
             }
         }
         else if(scope == SCRIPT_SCOPE_GLOBAL)
@@ -1326,10 +1140,9 @@ RuntimeTreeNode *update_conditional_runtime_tree(ScriptParserState *parser)
         else if(scope == SCRIPT_SCOPE_CONTAINER_CONDITION)
         {
             saw_condition = true;
-            char container_name[0x20];
-            scope = parse_script_value_token(parser, container_name, sizeof(container_name));
-            if(scope != SCRIPT_PARSE_END)
-                conditions_match = (uint8_t)(conditions_match != 0 && script_object_container_state_matches_by_name(container_name));
+            const std::optional<std::string> container_name = parse_script_value_token(parser);
+            if(container_name)
+                conditions_match = (uint8_t)(conditions_match != 0 && script_object_container_state_matches_by_name(container_name->c_str()));
         }
 
         if(scope == SCRIPT_PARSE_END)
@@ -1345,9 +1158,9 @@ RuntimeTreeNode *update_conditional_runtime_tree(ScriptParserState *parser)
                 {
                     if(conditions_match != 0)
                     {
-                        if(tree_name_result != SCRIPT_PARSE_END)
+                        if(tree_name_value)
                             resource = find_or_load_runtime_generic_resource(resource_name);
-                        node = create_runtime_tree_node(resource, parent_selector, tree_name, nullptr);
+                        node = create_runtime_tree_node(resource, parent_selector, tree_name, {});
                         if(node != nullptr && parent_selector != (void *)(intptr_t)-1)
                             node->flags |= RUNTIME_TREE_AUTO_CONTROL;
                     }
@@ -1367,17 +1180,15 @@ RuntimeTreeNode *update_conditional_runtime_tree(ScriptParserState *parser)
 RuntimeTreeNode *create_conditional_runtime_tree(ScriptParserState *parser)
 {
     RuntimeTreeNode *owner = parser->owner;
-    char resource_name[0x20];
-    char tree_name[0x20];
-    if(parse_script_value_token(parser, resource_name, sizeof(resource_name)) == SCRIPT_PARSE_END)
+    const std::optional<std::string> resource_name_value = parse_script_value_token(parser);
+    if(!resource_name_value)
         return nullptr;
-    const uint32_t tree_name_result = parse_script_value_token(parser, tree_name, sizeof(tree_name));
+    std::string resource_name = *resource_name_value;
+    std::optional<std::string> tree_name_value = parse_script_value_token(parser);
+    std::string tree_name = tree_name_value.value_or(resource_name);
     RuntimeGenericResourceNode *resource = nullptr;
-    if(tree_name_result == SCRIPT_PARSE_END)
-    {
-        std::memcpy(tree_name, resource_name, sizeof(tree_name));
+    if(!tree_name_value)
         resource = parser->resource;
-    }
 
     bool saw_condition = false;
     void *parent_selector = owner;
@@ -1387,13 +1198,12 @@ RuntimeTreeNode *create_conditional_runtime_tree(ScriptParserState *parser)
         if(scope == SCRIPT_SCOPE_VALUE)
         {
             saw_condition = true;
-            char object_name[0x20];
-            char field_name[0x20];
-            uint8_t value[0x80];
-            if(parse_script_value_token(parser, object_name, sizeof(object_name)) != SCRIPT_PARSE_END && parse_script_value_token(parser, field_name, sizeof(field_name)) != SCRIPT_PARSE_END)
+            const std::optional<std::string> object_name = parse_script_value_token(parser);
+            const std::optional<std::string> field_name = parse_script_value_token(parser);
+            if(object_name && field_name)
             {
-                parse_script_typed_value(parser, value, &scope);
-                if(scope != SCRIPT_INTEGER_INVALID && !compare_script_object_field(object_name, field_name, value, (int32_t)scope))
+                const ScriptValue value = parse_script_typed_value(parser);
+                if(!std::holds_alternative<std::monostate>(value) && !compare_script_object_field(*object_name, *field_name, value))
                     return nullptr;
             }
         }
@@ -1406,17 +1216,16 @@ RuntimeTreeNode *create_conditional_runtime_tree(ScriptParserState *parser)
         else if(scope == SCRIPT_SCOPE_CONTAINER_CONDITION)
         {
             saw_condition = true;
-            char container_name[0x20];
-            scope = parse_script_value_token(parser, container_name, sizeof(container_name));
-            if(scope != SCRIPT_PARSE_END && !script_object_container_state_matches_by_name(container_name))
+            const std::optional<std::string> container_name = parse_script_value_token(parser);
+            if(container_name && !script_object_container_state_matches_by_name(container_name->c_str()))
                 return nullptr;
         }
 
         if(scope == SCRIPT_PARSE_END)
         {
-            if(tree_name_result != SCRIPT_PARSE_END)
+            if(tree_name_value)
                 resource = find_or_load_runtime_generic_resource(resource_name);
-            RuntimeTreeNode *node = create_runtime_tree_node(resource, parent_selector, tree_name, nullptr);
+            RuntimeTreeNode *node = create_runtime_tree_node(resource, parent_selector, tree_name, {});
             if(saw_condition && node != nullptr && parent_selector != (void *)(intptr_t)-1)
                 node->flags |= RUNTIME_TREE_AUTO_CONTROL;
             return node;
@@ -1431,20 +1240,20 @@ int32_t parse_script_integer_literal(ScriptParserState *parser)
     bool negative = false;
     while(true)
     {
-        if(offset >= parser->text_length)
+        if(offset >= parser->text.size())
             return SCRIPT_INTEGER_INVALID;
         switch(parser->text[offset])
         {
         case '(':
         {
-            if(parser->text_length - 1 <= offset)
+            if(parser->text.size() - 1 <= offset)
                 return SCRIPT_INTEGER_INVALID;
             char character;
             do
             {
                 character = parser->text[offset + 1];
                 ++offset;
-                if(offset >= parser->text_length)
+                if(offset >= parser->text.size())
                     break;
                 if(character == ')')
                     break;
@@ -1480,7 +1289,7 @@ int32_t parse_script_integer_literal(ScriptParserState *parser)
 
     int32_t value = 0;
     bool no_digits = true;
-    while(offset < parser->text_length)
+    while(offset < parser->text.size())
     {
         const char character = parser->text[offset];
         if(character < '0' || character > '9')
@@ -1501,13 +1310,13 @@ uint32_t parse_script_property_code(ScriptParserState *parser)
 {
     if(parser == nullptr)
         return SCRIPT_PARSE_END;
-    char name[32];
-    if(extract_script_property_name(parser, name) == SCRIPT_PARSE_END)
+    const std::optional<std::string> name = extract_script_property_name(parser);
+    if(!name)
         return SCRIPT_PARSE_END;
 
     struct Mapping
     {
-        const char *name;
+        std::string_view name;
         uint32_t code;
     };
     static constexpr Mapping mappings[]{
@@ -1543,7 +1352,7 @@ uint32_t parse_script_property_code(ScriptParserState *parser)
         { "layer",       0xf0 },
     };
     for(const Mapping &mapping : mappings)
-        if(strings_equal(name, mapping.name))
+        if(*name == mapping.name)
             return mapping.code;
 
     return 0;
@@ -1554,13 +1363,13 @@ uint32_t parse_script_scope_code(ScriptParserState *parser)
 {
     if(parser == nullptr)
         return SCRIPT_PARSE_END;
-    char name[32];
-    if(extract_script_scope_name(parser, name) == SCRIPT_PARSE_END)
+    const std::optional<std::string> name = extract_script_scope_name(parser);
+    if(!name)
         return SCRIPT_PARSE_END;
 
     struct Mapping
     {
-        const char *name;
+        std::string_view name;
         uint32_t code;
     };
     static constexpr Mapping mappings[]{
@@ -1600,7 +1409,7 @@ uint32_t parse_script_scope_code(ScriptParserState *parser)
         { "INVERT_NOPAL", SCRIPT_SCOPE_INVERT_NO_PALETTE   },
     };
     for(const Mapping &mapping : mappings)
-        if(strings_equal(name, mapping.name))
+        if(*name == mapping.name)
             return mapping.code;
 
     return 0;
@@ -1611,13 +1420,13 @@ uint32_t parse_script_opcode(ScriptParserState *parser)
 {
     if(parser == nullptr)
         return SCRIPT_PARSE_END;
-    char name[32];
-    if(extract_script_scope_name(parser, name) == SCRIPT_PARSE_END)
+    const std::optional<std::string> name = extract_script_scope_name(parser);
+    if(!name)
         return SCRIPT_PARSE_END;
 
     struct Mapping
     {
-        const char *name;
+        std::string_view name;
         uint32_t code;
     };
     static constexpr Mapping mappings[]{
@@ -1679,74 +1488,40 @@ uint32_t parse_script_opcode(ScriptParserState *parser)
         { "IF",              0x00000c00 },
     };
     for(const Mapping &mapping : mappings)
-        if(strings_equal(name, mapping.name))
+        if(*name == mapping.name)
             return mapping.code;
 
     return 0;
 }
 
 
-bool fixed_dword_memory_equal(const void *left, const void *right, uint32_t byte_count)
+std::string_view file_name_from_logical_path(std::string_view path)
 {
-    const uint32_t *left_dwords = (const uint32_t *)left;
-    const uint32_t *right_dwords = (const uint32_t *)right;
-    uint32_t count = byte_count >> 2;
-    bool equal = count == 0;
-    while(count != 0)
-    {
-        --count;
-        equal = true;
-        if(*left_dwords != *right_dwords)
-            return false;
-        ++left_dwords;
-        ++right_dwords;
-    }
+    const size_t separator = path.find_last_of("/\\");
 
-    return equal;
+    return separator == std::string_view::npos ? path : path.substr(separator + 1);
 }
 
 
-void copy_file_name_from_path(char *destination, const char *source)
+std::string_view runtime_tree_command_name(uint32_t command)
 {
-    int index = 0;
-    while(source[index] != '\0')
-        ++index;
-    while(index >= 0 && source[index] != '\\' && source[index] != '/')
-        --index;
-    int destination_index = 0;
-    do
-    {
-        ++index;
-        destination[destination_index] = source[index];
-        ++destination_index;
-    } while(source[index] != '\0');
-}
-
-
-void copy_runtime_tree_command_name(char *destination, uint32_t command)
-{
-    const char *source = nullptr;
     if(command == 0x40000000)
-        source = "PLOAD";
-    else if(command == 0x40000001)
-        source = "LOADNOFADE";
-    else if(command == 0x50000000)
-        source = "PRELOAD";
-    else if(command == 0x50000001)
-        source = "RELOADNOFADE";
-    if(source == nullptr)
-    {
-        destination[0] = '\0';
-        return;
-    }
-    copy_string(destination, source);
+        return "PLOAD";
+    if(command == 0x40000001)
+        return "LOADNOFADE";
+    if(command == 0x50000000)
+        return "PRELOAD";
+    if(command == 0x50000001)
+        return "RELOADNOFADE";
+
+    return {};
 }
 
 
-ScriptObjectState *create_script_object_state(const void *name)
+ScriptObjectState *create_script_object_state(std::string_view name)
 {
     auto *object = add_owned_object(script_runtime_root->ownership.script_objects);
-    std::memcpy(object->name, name, sizeof(object->name));
+    object->name = name;
     object->identity = object;
 
     return object;
@@ -1755,12 +1530,13 @@ ScriptObjectState *create_script_object_state(const void *name)
 
 uint32_t parse_script_object_state(ScriptParserState *parser)
 {
-    char name[0x80];
-    if(parse_script_value_token(parser, name, 0x20) == SCRIPT_PARSE_END)
+    std::optional<std::string> parsed_name = parse_script_value_token(parser);
+    if(!parsed_name)
         return 0;
+    std::string name = std::move(*parsed_name);
     ScriptObjectState *previous = nullptr;
     ScriptObjectState *object = script_runtime_root->objects;
-    while(object != nullptr && !fixed_dword_memory_equal(name, object->name, 0x20))
+    while(object != nullptr && object->name != name)
     {
         previous = object;
         object = object->next;
@@ -1778,12 +1554,14 @@ uint32_t parse_script_object_state(ScriptParserState *parser)
     bool invert_no_palette = false;
     while(true)
     {
-        uint32_t code = parse_script_value_token(parser, name, 0x20);
-        if(code != SCRIPT_PARSE_END)
+        parsed_name = parse_script_value_token(parser);
+        uint32_t code = SCRIPT_PARSE_END;
+        if(parsed_name)
         {
+            name = std::move(*parsed_name);
             if(object->field_count < 0x20)
             {
-                char string_value[0x80];
+                std::string string_value;
                 uint32_t value = (uint32_t)parse_script_integer_expression(parser);
                 if(value == SCRIPT_INTEGER_INVALID)
                 {
@@ -1792,13 +1570,15 @@ uint32_t parse_script_object_state(ScriptParserState *parser)
                     if(value == 0)
                     {
                         parser->cursor = cursor;
-                        if(parse_script_value_token(parser, string_value, 0x20) == SCRIPT_PARSE_END)
+                        const std::optional<std::string> parsed_string = parse_script_value_token(parser);
+                        if(!parsed_string)
                             continue;
+                        string_value = *parsed_string;
                         value = SCRIPT_INTEGER_INVALID;
                     }
                 }
                 uint32_t index = 0;
-                while(index < object->field_count && !fixed_dword_memory_equal(name, object->field_names[index], 0x20))
+                while(index < object->field_count && object->field_names[index] != name)
                     ++index;
                 const uint32_t bit = 1u << (index & 0x1f);
                 if(value == SCRIPT_BOOLEAN_TRUE)
@@ -1811,7 +1591,7 @@ uint32_t parse_script_object_state(ScriptParserState *parser)
                 }
                 else if(value == SCRIPT_INTEGER_INVALID)
                 {
-                    std::memcpy(object->string_values[index], string_value, 0x20);
+                    object->string_values[index] = string_value;
                     object->active_field_mask |= bit;
                 }
                 else
@@ -1824,7 +1604,7 @@ uint32_t parse_script_object_state(ScriptParserState *parser)
                 }
                 if(index == object->field_count)
                 {
-                    std::memcpy(object->field_names[index], name, 0x20);
+                    object->field_names[index] = name;
                     ++object->field_count;
                 }
             }
@@ -1846,11 +1626,12 @@ uint32_t parse_script_object_state(ScriptParserState *parser)
         }
         else if(code == 0x0c000000)
         {
-            if(parse_script_value_token(parser, name, 0x20) != SCRIPT_PARSE_END)
+            if(parsed_name = parse_script_value_token(parser))
             {
+                name = std::move(*parsed_name);
                 for(uint32_t index = 0; index < script_runtime_root->command_definition_count; ++index)
                 {
-                    if(fixed_dword_memory_equal(name, script_runtime_root->command_definitions[index].name, 0x20))
+                    if(script_runtime_root->command_definitions[index].name == name)
                     {
                         object->command_mask |= 1u << (index & 0x1f);
                         break;
@@ -1860,11 +1641,13 @@ uint32_t parse_script_object_state(ScriptParserState *parser)
         }
         else if(code == 0x0d000000)
         {
-            parse_script_value_token(parser, object->mouse_visual_name, 0x20);
+            if(parsed_name = parse_script_value_token(parser))
+                object->mouse_visual_name = *parsed_name;
         }
         else if(code == 0x20000000)
         {
-            parse_script_value_token(parser, object->alternate_mouse_visual_name, 0x20);
+            if(parsed_name = parse_script_value_token(parser))
+                object->alternate_mouse_visual_name = *parsed_name;
         }
         if(code == SCRIPT_PARSE_END)
         {
@@ -1903,73 +1686,64 @@ ScriptObjectState *find_script_object_by_identity(void *identity)
 }
 
 
-int32_t query_or_create_script_object_field(const char *object_name, const void *field_name, uint32_t *value, int32_t value_type)
+int32_t query_or_create_script_object_field(std::string_view object_name, std::string_view field_name, ScriptValue &value)
 {
     ScriptObjectState *object = find_script_object_by_name(object_name);
     if(object == nullptr)
-    {
-        *value = 0;
         return SCRIPT_INTEGER_INVALID;
-    }
     for(uint32_t index = 0; index < object->field_count; ++index)
     {
-        if(fixed_dword_memory_equal(field_name, object->field_names[index], 0x20))
+        if(object->field_names[index] == field_name)
         {
             uint32_t bit = 1u << index;
-            *value = bit;
             return (object->active_field_mask & bit) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
         }
     }
     uint32_t index = object->field_count;
     if(index >= 32)
-    {
-        *value = 0;
         return SCRIPT_INTEGER_INVALID;
-    }
     uint32_t bit = 1u << index;
-    if(value_type == SCRIPT_VALUE_TYPE_BOOLEAN)
+    if(const auto *boolean_value = std::get_if<ScriptBooleanValue>(&value))
     {
-        if(*value == SCRIPT_BOOLEAN_TRUE)
+        if(*boolean_value == SCRIPT_BOOLEAN_TRUE)
             object->active_field_mask |= bit;
-        else if(*value == SCRIPT_BOOLEAN_FALSE)
+        else if(*boolean_value == SCRIPT_BOOLEAN_FALSE)
             object->active_field_mask &= ~bit;
     }
-    else if(value_type == SCRIPT_VALUE_TYPE_INTEGER)
+    else if(const auto *integer_value = std::get_if<int32_t>(&value))
     {
-        object->integer_values[index] = (int32_t)*value;
-        if((int32_t)*value < 1)
+        object->integer_values[index] = *integer_value;
+        if(*integer_value < 1)
             object->active_field_mask &= ~bit;
         else
             object->active_field_mask |= bit;
     }
-    else if(value_type == SCRIPT_VALUE_TYPE_STRING)
+    else if(const auto *string_value = std::get_if<std::string>(&value))
     {
-        std::memcpy(object->string_values[index], value, 0x20);
-        if(*(const char *)value == '\0')
+        object->string_values[index] = *string_value;
+        if(string_value->empty())
             object->active_field_mask &= ~bit;
         else
             object->active_field_mask |= bit;
     }
     else
     {
-        *value = 0;
         return SCRIPT_INTEGER_INVALID;
     }
-    *value = bit;
-    std::memcpy(object->field_names[index], field_name, 0x20);
+    object->field_names[index] = field_name;
     ++object->field_count;
 
     return (object->active_field_mask & bit) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
 }
 
 
-int32_t get_script_object_integer(const char *object_name, const void *field_name)
+int32_t get_script_object_integer(std::string_view object_name, std::string_view field_name)
 {
     ScriptObjectState *object = find_script_object_by_name(object_name);
     if(object != nullptr)
     {
         for(uint32_t index = 0; index < object->field_count; ++index)
-            if(fixed_dword_memory_equal(field_name, object->field_names[index], 0x20))
+            if(object->field_names[index] == field_name)
                 return object->integer_values[index];
     }
 
@@ -1977,33 +1751,28 @@ int32_t get_script_object_integer(const char *object_name, const void *field_nam
 }
 
 
-uint32_t get_script_object_string(const char *object_name, const void *field_name, void *destination)
+std::optional<std::string> get_script_object_string(std::string_view object_name, std::string_view field_name)
 {
     ScriptObjectState *object = find_script_object_by_name(object_name);
     if(object != nullptr)
     {
         for(uint32_t index = 0; index < object->field_count; ++index)
-        {
-            if(fixed_dword_memory_equal(field_name, object->field_names[index], 0x20))
-            {
-                std::memcpy(destination, object->string_values[index], 0x20);
-                return 1;
-            }
-        }
+            if(object->field_names[index] == field_name)
+                return object->string_values[index];
     }
 
-    return 0;
+    return std::nullopt;
 }
 
 
-int32_t add_script_object_integer(const char *object_name, const void *field_name, int32_t delta)
+int32_t add_script_object_integer(std::string_view object_name, std::string_view field_name, int32_t delta)
 {
     ScriptObjectState *object = find_script_object_by_name(object_name);
     if(object != nullptr)
     {
         for(uint32_t index = 0; index < object->field_count; ++index)
         {
-            if(fixed_dword_memory_equal(field_name, object->field_names[index], 0x20))
+            if(object->field_names[index] == field_name)
             {
                 int32_t value = object->integer_values[index] + delta;
                 uint32_t bit = 1u << index;
@@ -2021,24 +1790,24 @@ int32_t add_script_object_integer(const char *object_name, const void *field_nam
 }
 
 
-bool compare_script_object_field(const char *object_name, const void *field_name, const void *value, int32_t value_type)
+bool compare_script_object_field(std::string_view object_name, std::string_view field_name, const ScriptValue &value)
 {
     ScriptObjectState *object = find_script_object_by_name(object_name);
     if(object != nullptr)
     {
         for(uint32_t index = 0; index < object->field_count; ++index)
         {
-            if(fixed_dword_memory_equal(field_name, object->field_names[index], 0x20))
+            if(object->field_names[index] == field_name)
             {
-                if(value_type == SCRIPT_VALUE_TYPE_BOOLEAN)
+                if(const auto *boolean_value = std::get_if<ScriptBooleanValue>(&value))
                 {
-                    uint32_t field_value = (object->active_field_mask & (1u << index)) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
-                    return *(const uint32_t *)value == field_value;
+                    const ScriptBooleanValue field_value = (object->active_field_mask & (1u << index)) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
+                    return *boolean_value == field_value;
                 }
-                if(value_type == SCRIPT_VALUE_TYPE_INTEGER)
-                    return object->integer_values[index] == *(const int32_t *)value;
-                if(value_type == SCRIPT_VALUE_TYPE_STRING)
-                    return strings_equal((const char *)value, object->string_values[index]);
+                if(const auto *integer_value = std::get_if<int32_t>(&value))
+                    return object->integer_values[index] == *integer_value;
+                if(const auto *string_value = std::get_if<std::string>(&value))
+                    return object->string_values[index] == *string_value;
             }
         }
     }
@@ -2047,13 +1816,13 @@ bool compare_script_object_field(const char *object_name, const void *field_name
 }
 
 
-bool has_script_object_field(const char *object_name, const void *field_name)
+bool has_script_object_field(std::string_view object_name, std::string_view field_name)
 {
     ScriptObjectState *object = find_script_object_by_name(object_name);
     if(object != nullptr)
     {
         for(uint32_t index = 0; index < object->field_count; ++index)
-            if(fixed_dword_memory_equal(field_name, object->field_names[index], 0x20))
+            if(object->field_names[index] == field_name)
                 return true;
     }
 
@@ -2061,59 +1830,47 @@ bool has_script_object_field(const char *object_name, const void *field_name)
 }
 
 
-RuntimeFixedNameListNode *find_runtime_fixed_name_list_node(const void *name)
+RuntimeFixedNameListNode *find_runtime_fixed_name_list_node(std::string_view name)
 {
     if(script_runtime_root == nullptr)
         return nullptr;
     for(RuntimeFixedNameListNode *node = script_runtime_root->fixed_name_nodes; node != nullptr; node = node->next)
-        if(fixed_dword_memory_equal(name, node->name, 0x20))
+        if(name == node->name)
             return node;
 
     return nullptr;
 }
 
 
-uint32_t parse_script_file_value(ScriptParserState *parser, char *value, char *serialized_value)
+uint32_t parse_script_file_value(ScriptParserState *parser, std::string &value, std::string *serialized_value)
 {
-    uint32_t result = parse_script_value_token(parser, value, 0x20);
-    if(result == SCRIPT_PARSE_END)
-        return result;
+    const std::optional<std::string> parsed_value = parse_script_value_token(parser);
+    if(!parsed_value)
+        return SCRIPT_PARSE_END;
+    value = *parsed_value;
 
-    const char *language_suffix = script_runtime_root->language;
-    if(*language_suffix != '\0')
-    {
-        bool has_extension = false;
-        for(uint32_t index = 0; value[index] != '\0'; ++index)
-        {
-            if(value[index] == '.')
-            {
-                has_extension = true;
-                break;
-            }
-        }
-        if(!has_extension)
-            append_string(value, language_suffix);
-    }
+    if(!script_runtime_root->language.empty() && value.find('.') == std::string::npos)
+        value += script_runtime_root->language;
 
     if(serialized_value != nullptr)
     {
-        append_string(serialized_value, value);
+        *serialized_value += value;
         const uint32_t saved_cursor = parser->cursor;
-        char next_value[0x20];
-        if(parse_script_value_token(parser, next_value, sizeof(next_value)) != SCRIPT_PARSE_END)
+        const std::optional<std::string> next_value = parse_script_value_token(parser);
+        if(next_value)
         {
-            append_string(serialized_value, ":");
-            append_string(serialized_value, next_value);
+            *serialized_value += ':';
+            *serialized_value += *next_value;
         }
         parser->cursor = saved_cursor;
-        append_string(serialized_value, " ");
+        *serialized_value += ' ';
     }
 
-    result = (uint32_t)parse_script_integer_expression(parser);
+    const uint32_t result = (uint32_t)parse_script_integer_expression(parser);
     const uint32_t required_value = script_runtime_root->resource_variant;
     if(result != SCRIPT_INTEGER_INVALID && result != required_value)
     {
-        value[0] = '\0';
+        value.clear();
         return SCRIPT_PARSE_END;
     }
 
@@ -2123,13 +1880,13 @@ uint32_t parse_script_file_value(ScriptParserState *parser, char *value, char *s
 
 uint32_t create_or_update_runtime_fixed_name_node(ScriptParserState *parser)
 {
-    char name[0x20];
-    if(parse_script_value_token(parser, name, sizeof(name)) == 0)
+    const std::optional<std::string> name = parse_script_value_token(parser);
+    if(!name)
         return 0;
 
     RuntimeFixedNameListNode *previous = nullptr;
     RuntimeFixedNameListNode *node = script_runtime_root->fixed_name_nodes;
-    while(node != nullptr && !fixed_dword_memory_equal(name, node->name, sizeof(name)))
+    while(node != nullptr && node->name != *name)
     {
         previous = node;
         node = node->next;
@@ -2141,7 +1898,7 @@ uint32_t create_or_update_runtime_fixed_name_node(ScriptParserState *parser)
         node = add_owned_object(script_runtime_root->ownership.fixed_name_nodes);
         node->identity = node;
         node->resource_flags = SCRIPT_IMAGE_NO_PALETTE;
-        std::memcpy(node->name, name, sizeof(name));
+        node->name = *name;
     }
 
     for(;;)
@@ -2248,17 +2005,17 @@ void destroy_runtime_visual_objects()
 }
 
 
-ScriptObjectState *find_script_object_by_name(const char *name)
+ScriptObjectState *find_script_object_by_name(std::string_view name)
 {
     for(ScriptObjectState *object = script_runtime_root->objects; object != nullptr; object = object->next)
-        if(fixed_dword_memory_equal(name, object->name, 0x20))
+        if(object->name == name)
             return object;
     for(ScriptObjectContainer *container = script_runtime_root->containers; container != nullptr; container = container->next)
     {
         for(uint32_t index = 0; index < container->slot_count; ++index)
         {
             ScriptObjectState *object = container->slots[index].object;
-            if(object != nullptr && fixed_dword_memory_equal(name, object->name, 0x20))
+            if(object != nullptr && object->name == name)
                 return object;
         }
     }
@@ -2267,44 +2024,43 @@ ScriptObjectState *find_script_object_by_name(const char *name)
 }
 
 
-ScriptObjectState *resolve_state_field_reference(const char *object_name, const char *field_name, const void *value, ScriptValueType value_type)
+ScriptObjectState *resolve_state_field_reference(std::string_view object_name, std::string_view field_name, const ScriptValue &value)
 {
     ScriptObjectState *object = find_script_object_by_name(object_name);
     if(object == nullptr)
         return nullptr;
     uint32_t index = 0;
-    while(index < object->field_count && !fixed_dword_memory_equal(field_name, object->field_names[index], 0x20))
+    while(index < object->field_count && object->field_names[index] != field_name)
         ++index;
     if(index >= 32)
         return object;
     uint32_t bit = 1u << index;
-    if(value_type == SCRIPT_VALUE_TYPE_BOOLEAN)
+    if(const auto *boolean_value = std::get_if<ScriptBooleanValue>(&value))
     {
-        uint32_t boolean_value = *(const uint32_t *)value;
-        if(boolean_value == SCRIPT_BOOLEAN_TRUE)
+        if(*boolean_value == SCRIPT_BOOLEAN_TRUE)
             object->active_field_mask |= bit;
-        else if(boolean_value == SCRIPT_BOOLEAN_FALSE)
+        else if(*boolean_value == SCRIPT_BOOLEAN_FALSE)
             object->active_field_mask &= ~bit;
     }
-    else if(value_type == SCRIPT_VALUE_TYPE_INTEGER)
+    else if(const auto *integer_value = std::get_if<int32_t>(&value))
     {
-        object->integer_values[index] = *(const int32_t *)value;
+        object->integer_values[index] = *integer_value;
         if(object->integer_values[index] < 1)
             object->active_field_mask &= ~bit;
         else
             object->active_field_mask |= bit;
     }
-    else if(value_type == SCRIPT_VALUE_TYPE_STRING)
+    else if(const auto *string_value = std::get_if<std::string>(&value))
     {
-        std::memcpy(object->string_values[index], value, 0x20);
-        if(*(const char *)value == 0)
+        object->string_values[index] = *string_value;
+        if(string_value->empty())
             object->active_field_mask &= ~bit;
         else
             object->active_field_mask |= bit;
     }
     if(object->field_count == index)
     {
-        std::memcpy(object->field_names[index], field_name, 0x20);
+        object->field_names[index] = field_name;
         ++object->field_count;
     }
 

@@ -1,11 +1,11 @@
 #include "save_load.h"
 #include <algorithm>
 #include <bit>
+#include <charconv>
 #include <cstring>
 #include <filesystem>
 #include <format>
 #include <limits>
-#include <new>
 #include <span>
 #include <string>
 #include <vector>
@@ -61,18 +61,16 @@ struct ScriptedSaveLoadController
     ArchiveCommentCollection saves;
     uint32_t selection;
     std::string game_user_directory;
-    char current_name[0x104];
+    std::string current_name;
     bool editing;
     bool completion_requested;
     InputCompletion input_completion;
     std::span<const uint8_t> snapshot;
-    ScriptTextBuffer *script_state;
+    const std::string *script_state;
 };
 
-bool save_file_exists(const char *path)
+bool save_file_exists(const std::filesystem::path &path)
 {
-    if(path == nullptr)
-        return false;
     std::error_code error;
 
     return std::filesystem::is_regular_file(path, error);
@@ -89,29 +87,21 @@ const SaveFileNamingPolicy &get_save_file_naming_policy(const ApplicationState &
 }
 
 
-bool parse_manual_save_file_name(const char *file_name, const SaveFileNamingPolicy &policy, uint32_t *identifier)
+bool parse_manual_save_file_name(std::string_view file_name, const SaveFileNamingPolicy &policy, uint32_t *identifier)
 {
-    if(file_name == nullptr || policy.manual_save_prefix == nullptr || policy.manual_save_extension == nullptr)
-        return false;
-    const size_t file_name_length = std::strlen(file_name);
-    const size_t prefix_length = std::strlen(policy.manual_save_prefix);
-    const size_t extension_length = std::strlen(policy.manual_save_extension);
-    if(file_name_length <= prefix_length + extension_length || compare_ascii_case_insensitive(file_name, policy.manual_save_prefix, prefix_length) != 0
-        || compare_ascii_case_insensitive(file_name + file_name_length - extension_length, policy.manual_save_extension) != 0)
+    const size_t prefix_length = policy.manual_save_prefix.size();
+    const size_t extension_length = policy.manual_save_extension.size();
+    if(file_name.size() <= prefix_length + extension_length || !strings_equal_case_insensitive(file_name.substr(0, prefix_length), policy.manual_save_prefix)
+        || !strings_equal_case_insensitive(file_name.substr(file_name.size() - extension_length), policy.manual_save_extension))
     {
         return false;
     }
 
-    uint32_t value = 0;
-    for(size_t index = prefix_length; index < file_name_length - extension_length; ++index)
-    {
-        if(file_name[index] < '0' || file_name[index] > '9')
-            return false;
-        const uint32_t digit = (uint32_t)(file_name[index] - '0');
-        if(value > (std::numeric_limits<uint32_t>::max() - digit) / 10)
-            return false;
-        value = value * 10 + digit;
-    }
+    uint32_t value;
+    const std::string_view digits = file_name.substr(prefix_length, file_name.size() - prefix_length - extension_length);
+    const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+    if(error != std::errc() || end != digits.data() + digits.size())
+        return false;
     if(identifier != nullptr)
         *identifier = value;
 
@@ -119,13 +109,13 @@ bool parse_manual_save_file_name(const char *file_name, const SaveFileNamingPoli
 }
 
 
-RuntimeTreeSceneLink *find_tree_scene_link(RuntimeTreeNode *tree, const char *name)
+RuntimeTreeSceneLink *find_tree_scene_link(RuntimeTreeNode *tree, std::string_view name)
 {
     if(tree == nullptr)
         return nullptr;
     for(RuntimeTreeSceneLink *link = tree->scene_link_head; link != nullptr; link = link->next)
     {
-        if(compare_ascii_case_insensitive(link->name, name) == 0)
+        if(strings_equal_case_insensitive(link->name, name))
             return link;
         if(link == tree->scene_link_tail)
             break;
@@ -294,7 +284,7 @@ void render_preview()
         render_preview_data(controller.snapshot.data(), (uint32_t)controller.snapshot.size());
         return;
     }
-    if(controller.selection >= controller.saves.count)
+    if(controller.selection >= controller.saves.entries.size())
         return;
     CdfArchive *archive = open_cdf_archive(controller.saves.entries[controller.selection].path, 0);
     if(archive == nullptr)
@@ -316,26 +306,21 @@ void render_preview()
 }
 
 
-void prepare_display_name(const char *source, char *display)
+std::string prepare_display_name(std::string_view source)
 {
-    const size_t length = std::strlen(source);
-    const size_t displayed_length = std::min(length, (size_t)max_save_name_characters);
-    std::memcpy(display, source, displayed_length);
-    size_t display_length = displayed_length;
-    if(length > max_save_name_characters)
-    {
-        std::memcpy(display + display_length, "...", 3);
-        display_length += 3;
-    }
-    display[display_length] = '\0';
+    std::string display(source.substr(0, max_save_name_characters));
+    if(source.size() > max_save_name_characters)
+        display += "...";
+
+    return display;
 }
 
 
-bool prepare_caption_text(const char *source, void *font_identity, char *caption, RuntimeStandaloneTextState *text_state)
+bool prepare_caption_text(std::string_view source, void *font_identity, std::string &caption, RuntimeStandaloneTextState *text_state)
 {
-    prepare_display_name(source, caption);
+    caption = prepare_display_name(source);
 
-    return caption[0] != '\0' && initialize_runtime_standalone_text(caption, 0, 0, font_identity, save_name_text_color, save_name_frame_color, text_state) != 0;
+    return !caption.empty() && initialize_runtime_standalone_text(caption, 0, 0, font_identity, save_name_text_color, save_name_frame_color, text_state) != 0;
 }
 
 
@@ -344,18 +329,17 @@ void render_caption()
     clear_scene(controller.caption_layer);
     if(controller.caption_layer == nullptr || controller.caption_layer->scene_identifier == 0 || controller.editing)
         return;
-    const char *source =
-        controller.mode == SaveLoadScreenMode::SAVE ? controller.current_name : (controller.selection < controller.saves.count ? controller.saves.entries[controller.selection].comment : "");
-    if(source[0] == '\0')
+    const std::string_view source = controller.mode == SaveLoadScreenMode::SAVE
+                                      ? std::string_view(controller.current_name)
+                                      : (controller.selection < controller.saves.entries.size() ? std::string_view(controller.saves.entries[controller.selection].comment) : std::string_view());
+    if(source.empty())
         return;
-    char font_name[0x20]{};
-    copy_string(font_name, "SaveCaption");
-    RuntimeFixedNameListNode *font_node = find_runtime_fixed_name_list_node(font_name);
+    RuntimeFixedNameListNode *font_node = find_runtime_fixed_name_list_node("SaveCaption");
     RuntimeLockRecord *font_record = font_node == nullptr ? nullptr : acquire_runtime_lock_record(font_node->resource_identity);
     if(font_record == nullptr)
         return;
     void *font_identity = font_record->identity_context;
-    char caption[0x104]{};
+    std::string caption;
     RuntimeStandaloneTextState text_state{};
     if(!prepare_caption_text(source, font_identity, caption, &text_state))
     {
@@ -382,37 +366,32 @@ void render_selection()
 }
 
 
-void set_script_boolean(const char *field, bool enabled)
+void set_script_boolean(std::string_view field, bool enabled)
 {
-    char object_name[0x20]{};
-    char field_name[0x20]{};
-    copy_string(object_name, "SL");
-    copy_string(field_name, field);
-    const uint32_t script_boolean_value = enabled ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
-    resolve_state_field_reference(object_name, field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
+    const ScriptValue script_boolean_value = enabled ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
+    resolve_state_field_reference("SL", field, script_boolean_value);
 }
 
 
 void update_current_name_from_selection()
 {
-    controller.current_name[0] = '\0';
-    if(controller.selection < controller.saves.count)
-        copy_string(controller.current_name, controller.saves.entries[controller.selection].comment);
+    controller.current_name.clear();
+    if(controller.selection < controller.saves.entries.size())
+        controller.current_name = controller.saves.entries[controller.selection].comment;
 }
 
 
 void reset_controller()
 {
-    destroy_archive_comment_collection(&controller.saves);
     controller = {};
 }
 
 
 bool change_selection(int32_t delta)
 {
-    if(controller.saves.count == 0)
+    if(controller.saves.entries.empty())
         return false;
-    const int32_t count = (int32_t)controller.saves.count;
+    const int32_t count = (int32_t)controller.saves.entries.size();
     controller.selection = (uint32_t)(((int32_t)controller.selection + delta + count) % count);
     update_current_name_from_selection();
     if(controller.mode == SaveLoadScreenMode::LOAD)
@@ -424,95 +403,89 @@ bool change_selection(int32_t delta)
 }
 
 
-bool parse_automatic_save_number(const char *name, uint64_t *number)
+bool parse_automatic_save_number(std::string_view name, uint64_t *number)
 {
-    if(name == nullptr || number == nullptr || compare_ascii_case_insensitive(name, "save", 4) != 0 || name[4] == '\0')
+    if(number == nullptr || name.size() <= 4 || !strings_equal_case_insensitive(name.substr(0, 4), "save"))
         return false;
-    uint64_t value = 0;
-    for(size_t index = 4; name[index] != '\0'; ++index)
-    {
-        if(name[index] < '0' || name[index] > '9')
-            return false;
-        const uint32_t digit = (uint32_t)(name[index] - '0');
-        if(value > (std::numeric_limits<uint64_t>::max() - digit) / 10)
-            return false;
-        value = value * 10 + digit;
-    }
+    uint64_t value;
+    const std::string_view digits = name.substr(4);
+    const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+    if(error != std::errc() || end != digits.data() + digits.size())
+        return false;
     *number = value;
 
     return true;
 }
 
 
-bool prepare_automatic_save_name(char *name)
+std::optional<std::string> prepare_automatic_save_name()
 {
     uint64_t maximum = 0;
-    for(uint32_t index = 0; index < controller.saves.count; ++index)
+    for(const ArchiveCommentEntry &entry : controller.saves.entries)
     {
         uint64_t value;
-        if(parse_automatic_save_number(controller.saves.entries[index].comment, &value))
+        if(parse_automatic_save_number(entry.comment, &value))
             maximum = std::max(maximum, value);
     }
     if(maximum == std::numeric_limits<uint64_t>::max())
-        return false;
-    const std::string formatted_name = std::format("save{}", maximum + 1);
-    if(formatted_name.size() >= 0x104)
-        return false;
-    copy_string(name, formatted_name.c_str());
+        return std::nullopt;
 
-    return true;
+    return std::format("save{}", maximum + 1);
 }
 
 
-const ArchiveCommentEntry *find_save_by_name(const char *name)
+const ArchiveCommentEntry *find_save_by_name(std::string_view name)
 {
-    for(uint32_t index = controller.saves.count; index != 0; --index)
-        if(compare_ascii_case_insensitive(controller.saves.entries[index - 1].comment, name) == 0)
+    for(size_t index = controller.saves.entries.size(); index != 0; --index)
+        if(strings_equal_case_insensitive(controller.saves.entries[index - 1].comment, name))
             return &controller.saves.entries[index - 1];
 
     return nullptr;
 }
 
 
-bool prepare_new_save_path(char *path)
+std::optional<std::filesystem::path> prepare_new_save_path()
 {
     uint32_t identifier = controller.saves.next_identifier;
     for(;;)
     {
         const std::string file_name = std::format("{}{:03}{}", controller.naming.manual_save_prefix, identifier, controller.naming.manual_save_extension);
-        if(file_name.size() >= 0x20)
-            return false;
-        const std::string save_path = (std::filesystem::path(controller.game_user_directory) / file_name).generic_string();
-        if(save_path.empty() || save_path.size() >= 0x104)
-            return false;
-        copy_string(path, save_path.c_str());
-        if(!save_file_exists(path))
-            return true;
+        const std::filesystem::path save_path = std::filesystem::path(controller.game_user_directory) / file_name;
+        if(!save_file_exists(save_path))
+            return save_path;
         if(identifier == runtime_infinite_wait)
-            return false;
+            return std::nullopt;
         ++identifier;
     }
 }
 
 
-bool save_current_state(ApplicationState &state, const char *requested_name)
+bool save_current_state(ApplicationState &state, std::string_view requested_name)
 {
-    if(requested_name == nullptr)
-        return false;
-    char name[0x104]{};
-    copy_string(name, requested_name);
-    if(name[0] == '\0' && !prepare_automatic_save_name(name))
-        return false;
+    std::string name(requested_name);
+    if(name.empty())
+    {
+        const std::optional<std::string> automatic_name = prepare_automatic_save_name();
+        if(!automatic_name)
+            return false;
+        name = *automatic_name;
+    }
 
-    char path[0x104]{};
+    std::filesystem::path path;
     const ArchiveCommentEntry *matching = find_save_by_name(name);
     if(matching != nullptr)
-        copy_string(path, matching->path);
-    else if(!prepare_new_save_path(path))
-        return false;
+        path = matching->path;
+    else
+    {
+        const std::optional<std::filesystem::path> new_path = prepare_new_save_path();
+        if(!new_path)
+            return false;
+        path = *new_path;
+    }
 
-    copy_string(controller.current_name, name);
-    if(!write_synchronized_cdf_package(path, controller.current_name, controller.snapshot.empty() ? nullptr : controller.snapshot.data(), controller.script_state))
+    controller.current_name = name;
+    if(!write_synchronized_cdf_package(path, controller.current_name, controller.snapshot.empty() ? nullptr : controller.snapshot.data(),
+           controller.script_state == nullptr ? std::nullopt : std::optional<std::string_view>(*controller.script_state)))
     {
         render_caption();
         return false;
@@ -534,7 +507,7 @@ void request_input_completion(ScriptedSaveLoadController::InputCompletion comple
 }
 
 
-void finish_save_name_input(ApplicationState &state, const char *input)
+void finish_save_name_input(ApplicationState &state, std::string_view input)
 {
     controller.editing = false;
     controller.completion_requested = false;
@@ -553,7 +526,7 @@ void finish_save_name_input(ApplicationState &state, const char *input)
         break;
 
     case ScriptedSaveLoadController::InputCompletion::submit:
-        copy_string(controller.current_name, input == nullptr ? "" : input);
+        controller.current_name = input;
         save_current_state(state, controller.current_name);
         break;
     }
@@ -561,11 +534,9 @@ void finish_save_name_input(ApplicationState &state, const char *input)
 }
 
 
-uint32_t enumerate_archive_comment_entries(const char *game_user_directory, const SaveFileNamingPolicy &policy, ArchiveCommentCollection *collection)
+uint32_t enumerate_archive_comment_entries(const std::filesystem::path &game_user_directory, const SaveFileNamingPolicy &policy, ArchiveCommentCollection &collection)
 {
-    if(game_user_directory == nullptr || collection == nullptr)
-        return ARCHIVE_COMMENT_ENUMERATION_FAILED;
-    *collection = {};
+    collection = {};
     std::error_code error;
     std::vector<std::filesystem::path> files;
     for(std::filesystem::directory_iterator entry(game_user_directory, error), end; !error && entry != end; entry.increment(error))
@@ -576,7 +547,7 @@ uint32_t enumerate_archive_comment_entries(const char *game_user_directory, cons
             continue;
         }
         const std::string file_name = entry->path().filename().generic_string();
-        if(parse_manual_save_file_name(file_name.c_str(), policy, nullptr))
+        if(parse_manual_save_file_name(file_name, policy, nullptr))
             files.push_back(entry->path());
     }
     if(files.empty())
@@ -587,87 +558,56 @@ uint32_t enumerate_archive_comment_entries(const char *game_user_directory, cons
             const std::string left_name = left.filename().generic_string();
             const std::string right_name = right.filename().generic_string();
 
-            return compare_ascii_case_insensitive(left_name.c_str(), right_name.c_str()) < 0;
+            return compare_ascii_case_insensitive(left_name, right_name) < 0;
         });
-
-    collection->entries = new (std::nothrow) ArchiveCommentEntry[10];
-    if(collection->entries == nullptr)
-        return ARCHIVE_COMMENT_ENUMERATION_FAILED;
-    collection->capacity = 10;
 
     for(const std::filesystem::path &file : files)
     {
         const std::string file_name = file.filename().generic_string();
-        const std::string path = file.generic_string();
-        CdfArchive *archive = open_cdf_archive(path.c_str(), 0);
+        CdfArchive *archive = open_cdf_archive(file, 0);
         if(archive == nullptr)
         {
             if(get_cdf_error(nullptr) == CDF_ERROR_STORAGE_FAILURE)
             {
-                destroy_archive_comment_collection(collection);
+                collection = {};
                 std::filesystem::remove(file, error);
                 return ARCHIVE_COMMENT_ENUMERATION_FAILED;
             }
             continue;
         }
 
-        char comment[0x104]{};
         CdfEntryInfo comment_entry;
         const bool comment_found = find_cdf_entry(archive, "COMMENT.TXT", &comment_entry);
         const uint32_t comment_size = comment_found ? comment_entry.size : UINT32_MAX;
-        if(comment_size < sizeof(comment) && read_cdf_entry(archive, comment_entry, comment) != 0)
+        if(comment_size != UINT32_MAX)
         {
-            comment[comment_size] = '\0';
-            if(collection->count == collection->capacity)
+            std::vector<char> comment(comment_size + 1);
+            if(read_cdf_entry(archive, comment_entry, comment.data()) != 0)
             {
-                auto *grown = new (std::nothrow) ArchiveCommentEntry[collection->capacity + 10];
-                if(grown == nullptr)
-                {
-                    close_cdf_archive(archive);
-                    break;
-                }
-                std::copy_n(collection->entries, collection->count, grown);
-                delete[] collection->entries;
-                collection->entries = grown;
-                collection->capacity += 10;
+                ArchiveCommentEntry &entry = collection.entries.emplace_back();
+                entry.path = file;
+                entry.comment.assign(comment.data(), (size_t)std::distance(comment.begin(), std::find(comment.begin(), comment.end(), '\0')));
+                entry.file_name = file_name;
+                parse_manual_save_file_name(file_name, policy, &entry.numeric_identifier);
+                if(entry.numeric_identifier == std::numeric_limits<uint32_t>::max())
+                    collection.next_identifier = entry.numeric_identifier;
+                else if(entry.numeric_identifier >= collection.next_identifier)
+                    collection.next_identifier = entry.numeric_identifier + 1;
             }
-            ArchiveCommentEntry &entry = collection->entries[collection->count++];
-            std::memset(&entry, 0, sizeof(entry));
-            copy_string(entry.path, path.c_str());
-            copy_string(entry.comment, comment);
-            copy_string(entry.file_name, file_name.c_str());
-            parse_manual_save_file_name(file_name.c_str(), policy, &entry.numeric_identifier);
-            if(entry.numeric_identifier == std::numeric_limits<uint32_t>::max())
-                collection->next_identifier = entry.numeric_identifier;
-            else if(entry.numeric_identifier >= collection->next_identifier)
-                collection->next_identifier = entry.numeric_identifier + 1;
         }
         close_cdf_archive(archive);
     }
 
-    if(collection->count == 0)
-    {
-        destroy_archive_comment_collection(collection);
+    if(collection.entries.empty())
         return ARCHIVE_COMMENT_ENUMERATION_EMPTY;
-    }
-    std::sort(collection->entries, collection->entries + collection->count,
+    std::sort(collection.entries.begin(), collection.entries.end(),
         [](const ArchiveCommentEntry &left, const ArchiveCommentEntry &right) { return compare_ascii_case_insensitive(left.file_name, right.file_name) < 0; });
 
     return ARCHIVE_COMMENT_ENUMERATION_SUCCESS;
 }
 
 
-void destroy_archive_comment_collection(ArchiveCommentCollection *collection)
-{
-    if(collection == nullptr)
-        return;
-    if(collection->entries != nullptr)
-        delete[] collection->entries;
-    *collection = {};
-}
-
-
-const char *save_load_screen_section(SaveLoadScreenMode mode)
+std::string_view save_load_screen_section(SaveLoadScreenMode mode)
 {
     return mode == SaveLoadScreenMode::SAVE ? "SAVE" : "LOAD";
 }
@@ -681,7 +621,7 @@ bool request_scripted_save_load_screen(const ApplicationState &state, SaveLoadSc
     controller.input_completion = ScriptedSaveLoadController::InputCompletion::submit;
     controller.naming = get_save_file_naming_policy(state);
     controller.game_user_directory = state.game_user_directory;
-    const uint32_t enumeration_result = enumerate_archive_comment_entries(controller.game_user_directory.c_str(), controller.naming, &controller.saves);
+    const uint32_t enumeration_result = enumerate_archive_comment_entries(controller.game_user_directory, controller.naming, controller.saves);
     if(mode == SaveLoadScreenMode::LOAD && enumeration_result != ARCHIVE_COMMENT_ENUMERATION_SUCCESS)
     {
         controller.pending = false;
@@ -692,9 +632,9 @@ bool request_scripted_save_load_screen(const ApplicationState &state, SaveLoadSc
         controller.pending = false;
         return false;
     }
-    if(controller.saves.count != 0)
+    if(!controller.saves.entries.empty())
     {
-        controller.selection = controller.saves.count - 1;
+        controller.selection = (uint32_t)controller.saves.entries.size() - 1;
         update_current_name_from_selection();
     }
     if(mode == SaveLoadScreenMode::SAVE)
@@ -707,7 +647,8 @@ bool request_scripted_save_load_screen(const ApplicationState &state, SaveLoadSc
         controller.snapshot = std::span<const uint8_t>(state.snapshot->preview);
         controller.script_state = state.script_state;
     }
-    set_runtime_paths_once("SAVELOAD.CFG", save_load_screen_section(mode));
+    const std::string section(save_load_screen_section(mode));
+    set_runtime_paths_once("SAVELOAD.CFG", section);
 
     return true;
 }
@@ -719,7 +660,7 @@ bool handle_scripted_save_load_message(ApplicationState &state, uintptr_t messag
     {
         if(controller.mode == SaveLoadScreenMode::SAVE && controller.editing)
         {
-            if(controller.saves.count > 1)
+            if(controller.saves.entries.size() > 1)
                 request_input_completion(ScriptedSaveLoadController::InputCompletion::previous);
         }
         else
@@ -732,7 +673,7 @@ bool handle_scripted_save_load_message(ApplicationState &state, uintptr_t messag
     {
         if(controller.mode == SaveLoadScreenMode::SAVE && controller.editing)
         {
-            if(controller.saves.count > 1)
+            if(controller.saves.entries.size() > 1)
                 request_input_completion(ScriptedSaveLoadController::InputCompletion::next);
         }
         else
@@ -745,8 +686,11 @@ bool handle_scripted_save_load_message(ApplicationState &state, uintptr_t messag
     {
         if(controller.mode == SaveLoadScreenMode::LOAD)
         {
-            if(controller.selection < controller.saves.count)
-                finish_application_state_load(state, controller.saves.entries[controller.selection].path);
+            if(controller.selection < controller.saves.entries.size())
+            {
+                const std::string path = controller.saves.entries[controller.selection].path.generic_string();
+                finish_application_state_load(state, path);
+            }
         }
         else if(controller.editing)
         {
@@ -770,14 +714,13 @@ bool handle_scripted_save_load_message(ApplicationState &state, uintptr_t messag
     if(message == finish_save_name_input_message)
     {
         RuntimeInputText input = take_runtime_input_text();
-        input.back() = '\0';
-        finish_save_name_input(state, input.data());
+        finish_save_name_input(state, input);
         return true;
     }
     if(message == initialize_save_screen_message)
     {
         set_script_boolean("CLOSE", false);
-        set_script_boolean("EMPTY", controller.saves.count == 0);
+        set_script_boolean("EMPTY", controller.saves.entries.empty());
         render_preview();
         return true;
     }

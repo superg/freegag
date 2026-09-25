@@ -23,7 +23,7 @@ void enqueue_runtime_input(RuntimeQueuedInputType type, uint32_t packed_position
 bool dequeue_runtime_input(RuntimeQueuedInput *input);
 bool synchronize_runtime_plan_mode();
 bool process_pending_runtime_tree_switch(RuntimeTreeNode *node);
-RuntimeTreeNode *activate_runtime_tree_with_notifications(const char *resource_name, const char *tree_name, void *parent_selector, void *creation_context);
+RuntimeTreeNode *activate_runtime_tree_with_notifications(std::string_view resource_name, std::string_view tree_name, void *parent_selector, std::string_view creation_text);
 uint32_t process_runtime_queued_input(RuntimeCommandLoopState &state);
 RuntimeInputText take_runtime_input_text();
 DisplaySceneNode *acquire_runtime_text_input_scene(uint32_t index, int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t flags, intptr_t owner, DisplaySceneDescriptor *descriptor,

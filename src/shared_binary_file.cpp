@@ -6,9 +6,9 @@
 namespace freegag
 {
 
-SharedBinaryFile::SharedBinaryFile(const char *path)
+SharedBinaryFile::SharedBinaryFile(const std::filesystem::path &path)
 {
-    if(path == nullptr)
+    if(path.empty())
         return;
     stream_.open(path, std::ios::binary);
     if(!stream_)

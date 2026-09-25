@@ -1,6 +1,8 @@
 #pragma once
 
 #include <memory>
+#include <string_view>
+#include <variant>
 #include <vector>
 #include "media_types.h"
 
@@ -8,6 +10,8 @@
 
 namespace freegag
 {
+
+using RuntimeGenericTextSelection = std::variant<uint32_t, std::string_view>;
 
 enum RuntimeGenericTextDirective : int32_t
 {
@@ -47,8 +51,7 @@ struct RuntimeGenericBackend
     void *identity;
     uint32_t flags;
     RuntimeGenericBackend *next;
-    uint32_t text_size;
-    const char *text;
+    std::string_view text;
     uint32_t child_count;
     RuntimeGenericBackendChild *children;
     std::vector<std::unique_ptr<RuntimeGenericBackendChild>> owned_children;
@@ -58,7 +61,7 @@ struct RuntimeGenericBackend
 struct RuntimeStandaloneTextState
 {
     uint32_t layout_state[3];
-    const char *text;
+    std::string_view text;
     void *font_identity;
     uint32_t x;
     uint32_t y;

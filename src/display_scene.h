@@ -36,7 +36,7 @@ uint32_t begin_display_scene_update(intptr_t identifier);
 bool activate_display_scene_node(intptr_t identifier);
 uint32_t end_display_scene_update(intptr_t identifier, const DisplayRectangleTransform *transform, const DisplayRectangle *rectangle);
 uint32_t update_display_root_region(DisplaySceneNode *scene, DisplayRectangle *rectangle, uint32_t callback_value);
-uint32_t add_display_scene_callback(intptr_t identifier, int (*callback)(DisplayTraversalState *state), const void *context, uint32_t context_size, uint32_t flags);
+uint32_t add_display_scene_callback(intptr_t identifier, std::function<int(DisplayTraversalState &)> callback, uint32_t flags);
 void fill_display_scene_rectangle_8(DisplaySceneNode *node, DisplayRectangle *rectangle, int value);
 void fill_display_scene_rectangle_16(DisplaySceneNode *node, DisplayRectangle *rectangle, int value);
 void fill_display_scene_rectangle_32(DisplaySceneNode *node, DisplayRectangle *rectangle, int value);

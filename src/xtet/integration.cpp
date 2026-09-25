@@ -141,10 +141,10 @@ void present_dirty_region(const xtet::FigurineRenderRegion &region)
 }
 
 
-bool present_result_screen(const char *path)
+bool present_result_screen(std::string_view path)
 {
     xtet::XrgbFramebuffer framebuffer;
-    const auto bitmap = g_game.bitmaps.find(path);
+    const auto bitmap = g_game.bitmaps.find(std::string(path));
     const std::vector<const xtet::SceneNode *> homes = xtet::find_scene_links(g_game.scene, "home_scr");
     if(!get_framebuffer(framebuffer) || bitmap == g_game.bitmaps.end() || homes.size() != 1 || homes[0]->children.size() < 2 || !homes[0]->children[1].position
         || !xtet::blit_opaque(bitmap->second, framebuffer, homes[0]->children[1].position->x, homes[0]->children[1].position->y))
@@ -642,7 +642,7 @@ void handle_mouse_button(bool pressed)
 
 }
 
-void xtet::initialize_game(GameHostContext *host_context, const GameHostServices &services, const char *sfs_name)
+void xtet::initialize_game(GameHostContext *host_context, const GameHostServices &services, const std::filesystem::path &sfs_path)
 {
     shutdown_game();
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
@@ -650,8 +650,8 @@ void xtet::initialize_game(GameHostContext *host_context, const GameHostServices
     g_game.invalidate_region = services.invalidate_region;
     g_game.delay_animation = services.delay_animation;
     std::string resource_error;
-    const std::string sfs_display_name = sfs_name != nullptr && *sfs_name != '\0' ? sfs_name : "XTET SFS";
-    if(!load_sfs_from_working_directory(sfs_name, g_game.sfs_bytes, resource_error))
+    const std::string sfs_display_name = sfs_path.empty() ? "XTET SFS" : sfs_path.generic_string();
+    if(!load_sfs_from_working_directory(sfs_path, g_game.sfs_bytes, resource_error))
         throw_initialization_error(resource_error);
     g_game.sfs = { g_game.sfs_bytes.data(), g_game.sfs_bytes.size() };
     if(!g_game.archive.mount(g_game.sfs))

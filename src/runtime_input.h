@@ -2,7 +2,6 @@
 
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -49,7 +48,6 @@ struct RuntimeQueuedInput
     uint32_t packed_position;
 };
 
-inline constexpr size_t runtime_input_text_capacity = 0x20;
-using RuntimeInputText = std::array<char, runtime_input_text_capacity>;
+using RuntimeInputText = std::string;
 
 }

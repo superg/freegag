@@ -9,20 +9,18 @@
 namespace xtet
 {
 
-bool load_sfs_from_working_directory(const char *sfs_name, std::vector<uint8_t> &bytes, std::string &error)
+bool load_sfs_from_working_directory(const std::filesystem::path &sfs_path, std::vector<uint8_t> &bytes, std::string &error)
 {
     bytes.clear();
     error.clear();
-    if(sfs_name == nullptr || *sfs_name == '\0')
+    if(sfs_path.empty())
     {
         error = "No XTET SFS filename was supplied.";
         return false;
     }
-    const std::string display_name(sfs_name);
-
-    const std::filesystem::path payload_path(sfs_name);
+    const std::string display_name = sfs_path.generic_string();
     std::error_code size_error;
-    const uintmax_t payload_size = std::filesystem::file_size(payload_path, size_error);
+    const uintmax_t payload_size = std::filesystem::file_size(sfs_path, size_error);
     if(size_error)
     {
         error = "Unable to open " + display_name + " in the working directory.";
@@ -40,7 +38,7 @@ bool load_sfs_from_working_directory(const char *sfs_name, std::vector<uint8_t> 
     }
 
     bytes.resize((size_t)payload_size);
-    std::ifstream stream(payload_path, std::ios::binary);
+    std::ifstream stream(sfs_path, std::ios::binary);
     if(!stream || !stream.read((char *)bytes.data(), (std::streamsize)bytes.size()))
     {
         bytes.clear();

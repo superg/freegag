@@ -69,7 +69,7 @@ RuntimeResourceConstructionPlan prepare_runtime_resource_construction(uint32_t s
 }
 
 
-void *construct_runtime_resource(const char *path, uint32_t scene_identifier, int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t scale_or_loop, uint32_t flags)
+void *construct_runtime_resource(std::string_view path, uint32_t scene_identifier, int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t scale_or_loop, uint32_t flags)
 {
     const RuntimeResourceConstructionPlan plan = prepare_runtime_resource_construction(scene_identifier, x, y, flags);
     flags = plan.flags;
@@ -181,7 +181,7 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
             {
                 auto *wave = (RuntimeRiffChunk *)(wave_file + 1);
                 constexpr char wave_data_chunk_id[4]{ 'd', 'a', 't', 'a' };
-                while(!fixed_dword_memory_equal(wave->identifier, wave_data_chunk_id, sizeof(wave_data_chunk_id)))
+                while(std::memcmp(wave->identifier, wave_data_chunk_id, sizeof(wave_data_chunk_id)) != 0)
                     wave = (RuntimeRiffChunk *)((uint8_t *)wave + 1);
                 resource = add_owned_object(runtime_display_context.resource_objects);
                 resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_SOUND;
@@ -307,7 +307,7 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
     {
         result = find_or_load_runtime_generic_resource(path);
         if(result != nullptr && (flags & RUNTIME_RESOURCE_ONE_STEP) == 0)
-            rebuild_runtime_tree_resources(activate_runtime_tree_with_notifications(path, "CFG", nullptr, nullptr));
+            rebuild_runtime_tree_resources(activate_runtime_tree_with_notifications(path, "CFG", nullptr, {}));
     }
     else if(type == 0 || (type == 4 && (flags & RUNTIME_RESOURCE_NATURAL_MOUSE) != 0))
     {
@@ -345,8 +345,9 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
         {
             RuntimeResourceVisibilityCallbackContext context{};
             context.resource_flags = resource->type_flags;
-            copy_string(context.resource_name, path);
-            add_display_scene_callback(resource->scene_identifier, (int (*)(DisplayTraversalState *))update_runtime_resource_visibility, &context, sizeof(context), 0);
+            context.resource_name = path;
+            add_display_scene_callback(
+                resource->scene_identifier, [context = std::move(context)](DisplayTraversalState &state) mutable { return update_runtime_resource_visibility(state, context); }, 0);
         }
         runtime_display_context.flags &= ~RUNTIME_HOST_RESOURCE_LOAD_ACTIVE;
         unlock_runtime_mutex(&runtime_resource_mutex);
@@ -356,36 +357,35 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
 }
 
 
-uint32_t update_runtime_resource_visibility(DisplayTraversalState *state)
+uint32_t update_runtime_resource_visibility(DisplayTraversalState &state, RuntimeResourceVisibilityCallbackContext &context)
 {
-    auto *context = (RuntimeResourceVisibilityCallbackContext *)state->callback_context;
     constexpr uint32_t hidden_initializing_bitmap_flags = (uint32_t)RUNTIME_MEDIA_INITIALIZING | (uint32_t)RUNTIME_RESOURCE_TYPE_BITMAP;
-    uint32_t visible = (context->resource_flags & hidden_initializing_bitmap_flags) != hidden_initializing_bitmap_flags;
-    if(visible != 0 && (context->resource_flags & RUNTIME_RESOURCE_TYPE_ANIMATION) != 0)
+    uint32_t visible = (context.resource_flags & hidden_initializing_bitmap_flags) != hidden_initializing_bitmap_flags;
+    if(visible != 0 && (context.resource_flags & RUNTIME_RESOURCE_TYPE_ANIMATION) != 0)
     {
-        const auto *rectangle = (const DisplayRectangle *)state->data;
+        const auto *rectangle = (const DisplayRectangle *)state.data;
         visible = rectangle->left < rectangle->right && rectangle->top < rectangle->bottom;
     }
     uint32_t result = 0;
-    if((state->flags & DISPLAY_TRAVERSAL_QUERY) != 0)
+    if((state.flags & DISPLAY_TRAVERSAL_QUERY) != 0)
     {
-        visible |= context->palette_state != (runtime_scene_control_flags & RUNTIME_HOST_PALETTE_STATE);
-        context->palette_state = runtime_scene_control_flags & RUNTIME_HOST_PALETTE_STATE;
+        visible |= context.palette_state != (runtime_scene_control_flags & RUNTIME_HOST_PALETTE_STATE);
+        context.palette_state = runtime_scene_control_flags & RUNTIME_HOST_PALETTE_STATE;
         result = visible == 0;
     }
-    if((state->flags & DISPLAY_TRAVERSAL_RENDER) != 0)
+    if((state.flags & DISPLAY_TRAVERSAL_RENDER) != 0)
     {
         visible &= (runtime_scene_control_flags & RUNTIME_HOST_PALETTE_STATE) >> 15;
         if(visible != 0)
         {
-            auto *source = (const uint8_t *)(const void *)state->first_position;
-            auto *destination = (uint8_t *)(void *)state->current_position;
+            auto *source = (const uint8_t *)(const void *)state.first_position;
+            auto *destination = (uint8_t *)(void *)state.current_position;
             uint8_t row_mask = 0xff;
-            uint32_t rows = state->height;
+            uint32_t rows = state.height;
             do
             {
                 uint8_t mask = row_mask;
-                uint32_t columns = state->width;
+                uint32_t columns = state.width;
                 do
                 {
                     *destination++ = *source++ & mask;
@@ -393,7 +393,7 @@ uint32_t update_runtime_resource_visibility(DisplayTraversalState *state)
                 } while(--columns != 0);
                 row_mask = (uint8_t)~row_mask;
             } while(--rows != 0);
-            context->resource_flags |= RUNTIME_MEDIA_INITIALIZING;
+            context.resource_flags |= RUNTIME_MEDIA_INITIALIZING;
         }
         if(visible == 0 && (runtime_scene_control_flags & RUNTIME_HOST_PALETTE_STATE) == 0)
             return DISPLAY_TRAVERSAL_UNCHANGED;
@@ -490,8 +490,7 @@ bool replace_runtime_archive(const std::filesystem::path &path, bool retain_requ
     runtime_scene_control_flags &= ~RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN;
     runtime_display_context.active_archive_name.clear();
 
-    const std::string archive_path = resolved_path.has_value() ? resolved_path->generic_string() : std::string{};
-    runtime_resource_archive = resolved_path.has_value() ? open_cdf_archive(archive_path.c_str(), runtime_resource_archive_alternate_stream) : nullptr;
+    runtime_resource_archive = resolved_path.has_value() ? open_cdf_archive(*resolved_path, runtime_resource_archive_alternate_stream) : nullptr;
     if(runtime_resource_archive != nullptr)
     {
         runtime_scene_control_flags |= RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN;
@@ -512,9 +511,9 @@ bool mount_runtime_archive(const std::filesystem::path &path)
 }
 
 
-void select_runtime_resource(const char *path)
+void select_runtime_resource(std::string_view path)
 {
-    if(path == nullptr || path[0] == '\0')
+    if(path.empty())
         return;
 
     std::filesystem::path requested_path(path);
@@ -1353,10 +1352,10 @@ RuntimeLockRecord *acquire_runtime_lock_record(void *child_identity)
         RuntimeLockRecord *record = nullptr;
         bool contended = false;
         lock_runtime_mutex(&runtime_named_lock_mutex);
-        RuntimeNamedNode *node = find_runtime_named_child(runtime_named_lock_parent_identity, child_identity);
-        if(node != nullptr)
+        RuntimeResourceCacheEntry *entry = find_runtime_named_child_entry(runtime_named_lock_parent_identity, child_identity);
+        if(entry != nullptr)
         {
-            record = (RuntimeLockRecord *)node->identity;
+            record = (RuntimeLockRecord *)entry->data;
             if(record->recursion_count == 0)
             {
                 record->recursion_count = 1;
@@ -1483,7 +1482,8 @@ void reset_runtime_display_state()
     reset_runtime_input_queue();
     release_display_scene_node(0, (intptr_t)&runtime_display_context);
     runtime_display_context.input_scene_identifier = 0;
-    runtime_display_reset_byte = 0;
+    runtime_display_context.input_text.clear();
+    runtime_display_context.input_display_text.clear();
     saved_default_comment_scene_identity = nullptr;
     current_runtime_scene_identity = nullptr;
     current_runtime_resource = nullptr;
@@ -1590,13 +1590,13 @@ void update_runtime_scene_position(void *identity, int32_t x, int32_t y)
 }
 
 
-std::filesystem::path get_loose_runtime_resource_path(const char *path)
+std::filesystem::path get_loose_runtime_resource_path(std::string_view path)
 {
     return std::filesystem::path(runtime_display_context.game_data_directory) / path;
 }
 
 
-uint32_t detect_runtime_resource_type(const char *path)
+uint32_t detect_runtime_resource_type(std::string_view path)
 {
     lock_runtime_mutex(&runtime_resource_mutex);
     RuntimeResourceCacheEntry *entry = find_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, path);
@@ -1646,11 +1646,10 @@ void *open_runtime_cdf_entry_stream(CdfArchive *archive, const CdfEntryInfo &ent
 }
 
 
-void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_t *storage, uint32_t flags)
+void load_runtime_resource(std::string_view path, void **data, uint32_t *size, int32_t *storage, uint32_t flags)
 {
     static constexpr char loading_scene[] = "m_DEF_LOAD";
-    char name[128];
-    copy_file_name_from_path(name, path);
+    const std::string name(file_name_from_logical_path(path));
     uint32_t resource_size = 0;
     void *resource_data = nullptr;
     int32_t resource_storage = 0;
@@ -1710,7 +1709,7 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
         {
             const std::optional<std::filesystem::path> resolved_loose_path = resolve_host_regular_file(get_loose_runtime_resource_path(path));
             const std::string loose_path = resolved_loose_path.has_value() ? resolved_loose_path->generic_string() : std::string{};
-            AsyncFileRecord *record = resolved_loose_path.has_value() ? open_async_file_record(runtime_resource_host, loose_path.c_str(), 0, 0, 0) : nullptr;
+            AsyncFileRecord *record = resolved_loose_path.has_value() ? open_async_file_record(runtime_resource_host, *resolved_loose_path, 0, 0, 0) : nullptr;
             if(record != nullptr)
             {
                 resource_size = get_async_file_size(record);
@@ -1774,7 +1773,7 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
 }
 
 
-bool release_runtime_memory_resource(const char *name)
+bool release_runtime_memory_resource(std::string_view name)
 {
     bool result = false;
     lock_runtime_mutex(&runtime_resource_mutex);
@@ -1795,7 +1794,7 @@ bool release_runtime_memory_resource_by_data(void *data)
 {
     bool result = false;
     lock_runtime_mutex(&runtime_resource_mutex);
-    auto *entry = (RuntimeResourceCacheEntry *)find_runtime_named_child(runtime_resource_cache_parent_identity, data);
+    RuntimeResourceCacheEntry *entry = find_runtime_named_child_entry(runtime_resource_cache_parent_identity, data);
     if(entry != nullptr)
     {
         --entry->flags_and_references;
@@ -2457,7 +2456,7 @@ uint32_t set_async_file_position(AsyncFileRecord *identity, uint32_t position)
 }
 
 
-AsyncFileRecord *open_async_file_record(AsyncFileHost *host_identity, const char *path, uint32_t start_offset, uint32_t end_offset, uint32_t flags)
+AsyncFileRecord *open_async_file_record(AsyncFileHost *host_identity, const std::filesystem::path &path, uint32_t start_offset, uint32_t end_offset, uint32_t flags)
 {
     auto file = std::make_shared<SharedBinaryFile>(path);
     if(!file->is_open())

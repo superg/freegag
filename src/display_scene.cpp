@@ -161,21 +161,17 @@ bool constrain_display_rectangle_to_surface(DisplayRectangle *rectangle)
 int process_scene_node_callbacks(DisplaySceneNode *node)
 {
     DisplayTraversalState state{ DISPLAY_TRAVERSAL_QUERY, runtime_milliseconds(), (uint32_t)node->width, (uint32_t)node->height, node->callback_first_position, node->callback_current_position,
-        &node->accumulated_rectangle.left, &display_clip_bounds, nullptr };
+        &node->accumulated_rectangle.left, &display_clip_bounds };
     int result = DISPLAY_TRAVERSAL_UNCHANGED;
     for(DisplaySceneCallbackNode *callback = node->callbacks; callback != nullptr; callback = callback->next)
-    {
-        state.callback_context = callback->context;
-        if(callback->callback(&state) == DISPLAY_TRAVERSAL_BUFFER_UPDATED)
+        if(callback->callback(state) == DISPLAY_TRAVERSAL_BUFFER_UPDATED)
             result = DISPLAY_TRAVERSAL_BUFFER_UPDATED;
-    }
     if(result == DISPLAY_TRAVERSAL_BUFFER_UPDATED)
     {
         state.flags = DISPLAY_TRAVERSAL_RENDER;
         for(DisplaySceneCallbackNode *callback = node->callbacks; callback != nullptr; callback = callback->next)
         {
-            state.callback_context = callback->context;
-            result = callback->callback(&state);
+            result = callback->callback(state);
             if(result == DISPLAY_TRAVERSAL_STOP)
                 break;
             if(result == DISPLAY_TRAVERSAL_BUFFER_UPDATED && (callback->flags & DISPLAY_SCENE_CALLBACK_NO_BUFFER_SWAP) == 0)
@@ -783,7 +779,7 @@ uint32_t update_display_root_region(DisplaySceneNode *scene, DisplayRectangle *r
 }
 
 
-uint32_t add_display_scene_callback(intptr_t identifier, int (*callback)(DisplayTraversalState *state), const void *context, uint32_t context_size, uint32_t flags)
+uint32_t add_display_scene_callback(intptr_t identifier, std::function<int(DisplayTraversalState &)> callback, uint32_t flags)
 {
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
         return DISPLAY_OPERATION_FAILED;
@@ -806,17 +802,7 @@ uint32_t add_display_scene_callback(intptr_t identifier, int (*callback)(Display
                 entry->identity = (uintptr_t)entry;
                 entry->next = nullptr;
                 entry->flags = flags;
-                entry->callback = callback;
-                if(context == nullptr)
-                {
-                    entry->context = nullptr;
-                }
-                else
-                {
-                    entry->owned_context.resize(context_size);
-                    std::memcpy(entry->owned_context.data(), context, context_size);
-                    entry->context = entry->owned_context.data();
-                }
+                entry->callback = std::move(callback);
                 ++node->state_60;
                 result = DISPLAY_OPERATION_SUCCESS;
                 if((flags & DISPLAY_SCENE_CALLBACK_NO_BUFFER_SWAP) == 0)

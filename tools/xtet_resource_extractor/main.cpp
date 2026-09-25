@@ -111,7 +111,7 @@ struct ResourceDataEntry
 };
 
 
-std::vector<uint8_t> extract_sfs(const std::string &source)
+std::vector<uint8_t> extract_sfs(const std::filesystem::path &source)
 {
     std::ifstream ifs(source, std::ios::binary);
     if(!ifs)
@@ -272,14 +272,14 @@ std::vector<uint8_t> extract_sfs(const std::string &source)
 }
 
 
-void extract(const std::string &destination, const std::string &source)
+void extract(const std::filesystem::path &destination, const std::filesystem::path &source)
 {
     const std::vector<uint8_t> payload = extract_sfs(source);
 
     std::ofstream ofs(destination, std::ios::binary);
     ofs.write((const char *)payload.data(), payload.size());
     if(!ofs)
-        throw std::runtime_error("could not write " + destination);
+        throw std::runtime_error("could not write " + destination.generic_string());
 }
 
 }
@@ -296,7 +296,7 @@ int main(int argc, char **argv)
 
     try
     {
-        extract(std::filesystem::path(argv[1]).stem().generic_string() + ".SFS", argv[1]);
+        extract(std::filesystem::path(argv[1]).stem().replace_extension(".SFS"), argv[1]);
 
         return 0;
     }

@@ -163,6 +163,15 @@ if(BUILD_TESTING)
   target_include_directories(freegag_runtime_ownership_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(freegag_runtime_ownership_tests PRIVATE SDL3::Headers)
   add_test(NAME freegag_runtime_ownership COMMAND freegag_runtime_ownership_tests)
+
+  add_executable(freegag_script_parser_tests
+    "script.cpp"
+    "script.h"
+    "tests/script_parser_tests.cpp"
+  )
+  target_include_directories(freegag_script_parser_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(freegag_script_parser_tests PRIVATE SDL3::Headers)
+  add_test(NAME freegag_script_parser COMMAND freegag_script_parser_tests)
 endif()
 
 install(TARGETS freegag DESTINATION ".")

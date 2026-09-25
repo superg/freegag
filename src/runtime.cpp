@@ -218,11 +218,9 @@ void process_runtime_text_input(RuntimeCommandLoopState *state)
 
     bool changed = false;
     uint8_t value = dequeue_runtime_byte();
-    uint32_t cursor = state->input_cursor;
-    if(state->input_end - cursor == 1 || value == 0x0d)
+    if(state->input_text.size() + 1 >= state->input_end || value == 0x0d)
     {
-        state->input_text[cursor] = '\0';
-        ++state->input_cursor;
+        state->input_text_ready = true;
         state->flags &= ~RUNTIME_COMMAND_TEXT_INPUT_ACTIVE;
         if(state->input_scene_identifier != 0)
         {
@@ -236,10 +234,9 @@ void process_runtime_text_input(RuntimeCommandLoopState *state)
     {
         if(value == 8)
         {
-            if(cursor != 0)
+            if(!state->input_text.empty())
             {
-                state->input_text[cursor] = '\0';
-                --state->input_cursor;
+                state->input_text.pop_back();
                 changed = true;
             }
         }
@@ -253,9 +250,7 @@ void process_runtime_text_input(RuntimeCommandLoopState *state)
                 else if(letter_mode == RUNTIME_TEXT_INPUT_UPPERCASE)
                     value &= 0xdf;
             }
-            state->input_text[cursor] = (char)value;
-            cursor = state->input_cursor++;
-            state->input_text[cursor + 1] = '\0';
+            state->input_text += (char)value;
             changed = true;
         }
     }
@@ -264,29 +259,25 @@ void process_runtime_text_input(RuntimeCommandLoopState *state)
         return;
 
     uint32_t current_tick = runtime_milliseconds();
-    char &caret = state->input_text[state->input_cursor];
+    bool caret_visible = false;
     if(state->input_caret_tick + 250 < current_tick)
-    {
-        if(caret != '-')
-        {
-            caret = '-';
-            changed = true;
-            state->input_text[state->input_cursor + 1] = '\0';
-        }
-    }
-    else if(caret != '\0')
-    {
-        caret = ' ';
-        changed = true;
-        state->input_text[state->input_cursor + 1] = '\0';
-    }
+        caret_visible = true;
 
     if(state->input_caret_tick + 500 < current_tick)
         state->input_caret_tick = current_tick;
 
+    const std::string display_text = state->input_text + (caret_visible ? "-" : " ");
+    if(state->input_display_text != display_text)
+    {
+        state->input_display_text = display_text;
+        changed = true;
+    }
+
     RuntimeStandaloneTextState &text_state = runtime_display_context.input_text_state;
     if(changed
-        && initialize_runtime_standalone_text(runtime_display_context.input_text, text_state.x, text_state.y, text_state.font_identity, text_state.low_color, text_state.high_color, &text_state) != 0)
+        && initialize_runtime_standalone_text(runtime_display_context.input_display_text, text_state.x, text_state.y, text_state.font_identity, text_state.low_color, text_state.high_color,
+               &text_state)
+               != 0)
     {
         DisplaySceneDescriptor descriptor;
         runtime_display_context.input_scene_identifier = (intptr_t)acquire_runtime_text_input_scene(runtime_display_context.input_scene_index, 0, 0, text_state.bounds[2], text_state.bounds[3],
@@ -384,7 +375,7 @@ bool process_pending_runtime_tree_switch(RuntimeTreeNode *node)
     {
         runtime_display_context.accumulated_tree_flags = 0;
         destroy_runtime_tree_resources(node);
-        RuntimeTreeNode *activated = activate_runtime_tree_with_notifications(runtime_display_context.first_runtime_path, runtime_display_context.second_runtime_path, nullptr, nullptr);
+        RuntimeTreeNode *activated = activate_runtime_tree_with_notifications(runtime_display_context.first_runtime_path, runtime_display_context.second_runtime_path, nullptr, {});
         if(activated == nullptr)
         {
             rebuild_runtime_tree_resources(node);
@@ -405,10 +396,10 @@ bool process_pending_runtime_tree_switch(RuntimeTreeNode *node)
 }
 
 
-RuntimeTreeNode *activate_runtime_tree_with_notifications(const char *resource_name, const char *tree_name, void *parent_selector, void *creation_context)
+RuntimeTreeNode *activate_runtime_tree_with_notifications(std::string_view resource_name, std::string_view tree_name, void *parent_selector, std::string_view creation_text)
 {
     RuntimeGenericResourceNode *resource = find_or_load_runtime_generic_resource(resource_name);
-    RuntimeTreeNode *node = create_runtime_tree_node(resource, parent_selector, tree_name, creation_context);
+    RuntimeTreeNode *node = create_runtime_tree_node(resource, parent_selector, tree_name, creation_text);
     if(node != nullptr)
     {
         if((node->flags & RUNTIME_TREE_INVENTORY_PACK) != 0 || node->name.empty())
@@ -449,9 +440,10 @@ uint32_t process_runtime_queued_input(RuntimeCommandLoopState &state)
 
 RuntimeInputText take_runtime_input_text()
 {
-    RuntimeInputText input;
-    std::memcpy(input.data(), runtime_display_context.input_text, input.size());
-    runtime_display_context.input_cursor = 0;
+    RuntimeInputText input = std::move(runtime_display_context.input_text);
+    runtime_display_context.input_text.clear();
+    runtime_display_context.input_display_text.clear();
+    runtime_display_context.input_text_ready = false;
 
     return input;
 }
@@ -463,10 +455,10 @@ void initialize_runtime_input_session(void *first, void *second, void *selector,
         return;
 
     reset_runtime_byte_queue();
-    runtime_display_context.input_text[1] = '\0';
-    runtime_display_context.input_cursor = 0;
+    runtime_display_context.input_text.clear();
+    runtime_display_context.input_display_text = "-";
+    runtime_display_context.input_text_ready = false;
     runtime_display_context.input_text_flags = (uint32_t)(uintptr_t)session_value;
-    runtime_display_context.input_text[0] = '-';
     runtime_display_context.input_end = character_width;
     if(runtime_display_context.input_end == 0)
         runtime_display_context.input_end = 0x20;
@@ -476,7 +468,7 @@ void initialize_runtime_input_session(void *first, void *second, void *selector,
     void *font_identity = nullptr;
     if(record != nullptr)
         font_identity = record->identity_context;
-    if(initialize_runtime_standalone_text(runtime_display_context.input_text, (uint32_t)(uintptr_t)first, (uint32_t)(uintptr_t)second, font_identity, (uint32_t)(uintptr_t)fourth,
+    if(initialize_runtime_standalone_text(runtime_display_context.input_display_text, (uint32_t)(uintptr_t)first, (uint32_t)(uintptr_t)second, font_identity, (uint32_t)(uintptr_t)fourth,
            (uint32_t)(uintptr_t)fifth, &runtime_display_context.input_text_state)
         != 0)
     {
@@ -562,10 +554,18 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
     uint32_t saved_cursor)
 {
     ScriptParserState *parser = &link->parser;
-    char first[0x20];
-    char second[0x20];
-    uint32_t typed_value[8];
-    uint32_t value_type;
+    std::string first;
+    std::string second;
+    ScriptValue typed_value;
+    const auto parse_value = [parser](std::string &destination)
+    {
+        std::optional<std::string> value = parse_script_value_token(parser);
+        if(!value)
+            return false;
+        destination = std::move(*value);
+
+        return true;
+    };
 
     switch(opcode)
     {
@@ -640,7 +640,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
     }
 
     case 0xa0000000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             RuntimeTreePrimaryResourceLink *primary = find_global_runtime_tree_primary_resource_link_by_name(first);
             if(primary == nullptr)
@@ -663,7 +663,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0xf0000000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             RuntimeTreePrimaryResourceLink *primary = find_global_runtime_tree_primary_resource_link_by_name(first);
             if(primary == nullptr)
@@ -682,7 +682,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0x90000000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             RuntimeTreePrimaryResourceLink *primary = find_global_runtime_tree_primary_resource_link_by_name(first);
             uint32_t flags = 0;
@@ -695,17 +695,17 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0x80000000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
+        if(parse_value(first) && parse_value(second))
         {
-            parse_script_typed_value(parser, typed_value, &value_type);
-            if(value_type != SCRIPT_VALUE_TYPE_INVALID)
-                resolve_state_field_reference(first, second, typed_value, (ScriptValueType)value_type);
+            typed_value = parse_script_typed_value(parser);
+            if(!std::holds_alternative<std::monostate>(typed_value))
+                resolve_state_field_reference(first, second, typed_value);
         }
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0xd0000000:
     case 0xc0000000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             if(opcode == 0xd0000000)
                 rotate_runtime_named_node_cursor_next(first, 1);
@@ -717,7 +717,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0xe0000000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             RuntimeTreeLink84 *zone = find_global_runtime_tree_link_0084_by_name(first);
             if(zone != nullptr)
@@ -730,7 +730,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                     rebuild_runtime_pointer_resources();
                     update_runtime_pointer_region(runtime_pointer_x, runtime_pointer_y);
                 }
-                else if(parse_script_value_token(parser, second, sizeof(second)) == SCRIPT_PARSE_END)
+                else if(!parse_value(second))
                 {
                     zone->movement_flags |= 2;
                 }
@@ -766,7 +766,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 1:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             RuntimeTreePrimaryResourceLink *primary = find_global_runtime_tree_primary_resource_link_by_name(first);
             if(primary != nullptr)
@@ -780,19 +780,20 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
     case 0x100:
         if((link->owner_flags & RUNTIME_SCRIPT_LINK_WAIT_PENDING) == 0)
         {
-            if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
+            if(parse_value(first) && parse_value(second))
             {
-                uintptr_t selection = (uint32_t)parse_script_integer_expression(parser);
-                char selection_name[0x20];
-                if(selection == SCRIPT_INTEGER_INVALID)
+                const int32_t numeric_selection = parse_script_integer_expression(parser);
+                std::string selection_name;
+                RuntimeGenericTextSelection selection;
+                if(numeric_selection == SCRIPT_INTEGER_INVALID)
                 {
-                    if(parse_script_value_token(parser, selection_name, sizeof(selection_name)) == SCRIPT_PARSE_END)
+                    if(!parse_value(selection_name))
                         return RuntimeScriptOpcodeDisposition::COMPLETE;
-                    selection = (uintptr_t)selection_name;
+                    selection = selection_name;
                 }
                 else
                 {
-                    selection &= 0xffff;
+                    selection = (uint32_t)numeric_selection & 0xffff;
                 }
                 RuntimeTreeSecondaryResourceLink *secondary = find_global_runtime_tree_secondary_resource_link_by_name(first);
                 RuntimeFixedNameListNode *fixed = find_runtime_fixed_name_list_node(second);
@@ -820,14 +821,14 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
     case 0x200:
         if((state->flags & RUNTIME_COMMAND_TEXT_INPUT_ACTIVE) != 0)
             return RuntimeScriptOpcodeDisposition::PAUSE;
-        if(state->input_cursor == 0)
+        if(!state->input_text_ready)
         {
             void *first_value = (void *)(uintptr_t)parse_script_integer_expression(parser);
             void *second_value = (void *)(uintptr_t)parse_script_integer_expression(parser);
-            parse_script_value_token(parser, first, sizeof(first));
+            parse_value(first);
             void *fourth_value = (void *)(uintptr_t)parse_script_integer_expression(parser);
             void *fifth_value = (void *)(uintptr_t)parse_script_integer_expression(parser);
-            if(parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
+            if(parse_value(second) && parse_value(second))
             {
                 uint32_t character_width = (uint32_t)parse_script_integer_expression(parser);
                 if(character_width == SCRIPT_INTEGER_INVALID)
@@ -842,14 +843,11 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         {
             parse_script_integer_expression(parser);
             parse_script_integer_expression(parser);
-            parse_script_value_token(parser, first, sizeof(first));
+            parse_value(first);
             parse_script_integer_expression(parser);
             parse_script_integer_expression(parser);
-            if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
-            {
-                RuntimeInputText input = take_runtime_input_text();
-                resolve_state_field_reference(first, second, input.data(), SCRIPT_VALUE_TYPE_STRING);
-            }
+            if(parse_value(first) && parse_value(second))
+                resolve_state_field_reference(first, second, take_runtime_input_text());
         }
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
@@ -861,9 +859,9 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         if(command != SCRIPT_INTEGER_INVALID)
         {
             HostApplicationPayload payload;
-            if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+            if(parse_value(first))
             {
-                if(parse_script_value_token(parser, second, sizeof(second)) == SCRIPT_PARSE_END || !has_script_object_field(first, second))
+                if(!parse_value(second) || !has_script_object_field(first, second))
                 {
                     state->external_command_pending = 0;
                     return RuntimeScriptOpcodeDisposition::COMPLETE;
@@ -892,7 +890,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
     }
 
     case 0x400:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             RuntimeTreeSceneLink *scene = find_global_runtime_tree_scene_link_by_name(first);
             intptr_t identifier;
@@ -902,7 +900,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             uint32_t height;
             if(scene == nullptr)
             {
-                if(!strings_equal(first, "BACKGND"))
+                if(std::string_view(first) != "BACKGND")
                     return RuntimeScriptOpcodeDisposition::COMPLETE;
                 identifier = state->input_alternate_scene_identifier;
                 x = parse_script_integer_expression(parser);
@@ -939,7 +937,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0x500:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             clear_runtime_named_node_children(first);
             rebuild_runtime_pointer_resources();
@@ -947,7 +945,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0x600:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             const uint32_t fade_flag = parse_image_flag(parser);
             if((int32_t)fade_flag > 0)
@@ -990,7 +988,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0x1000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             RuntimeTreePrimaryResourceLink *primary = find_global_runtime_tree_primary_resource_link_by_name(first);
             if(primary != nullptr)
@@ -1002,7 +1000,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0x3000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
+        if(parse_value(first) && parse_value(second))
         {
             const int32_t delta = parse_script_integer_expression(parser);
             if(delta != SCRIPT_INTEGER_INVALID)
@@ -1011,7 +1009,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0x4000:
-        if(parse_script_value_token(parser, first, sizeof(first)) == SCRIPT_PARSE_END || parse_script_value_token(parser, second, sizeof(second)) == SCRIPT_PARSE_END)
+        if(!parse_value(first) || !parse_value(second))
             return RuntimeScriptOpcodeDisposition::COMPLETE;
         [[fallthrough]];
 
@@ -1028,8 +1026,8 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                     return RuntimeScriptOpcodeDisposition::COMPLETE;
                 if(control_opcode == 0x5000)
                 {
-                    parse_script_typed_value(parser, typed_value, &value_type);
-                    if((value_type != SCRIPT_VALUE_TYPE_INVALID && compare_script_object_field(first, second, typed_value, (int32_t)value_type))
+                    typed_value = parse_script_typed_value(parser);
+                    if((!std::holds_alternative<std::monostate>(typed_value) && compare_script_object_field(first, second, typed_value))
                         || scan_runtime_tree_link_007c_control_boundary(link, 0x60000) == 0x6000)
                     {
                         return RuntimeScriptOpcodeDisposition::COMPLETE;
@@ -1048,7 +1046,8 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             }
             else if(control_opcode == 0x80000)
             {
-                if(parse_script_value_token(parser, (char *)typed_value, 0x20) != SCRIPT_PARSE_END && script_object_container_state_matches_by_name(typed_value))
+                const std::optional<std::string> condition_name = parse_script_value_token(parser);
+                if(condition_name && script_object_container_state_matches_by_name(*condition_name))
                     return RuntimeScriptOpcodeDisposition::COMPLETE;
                 boundary = scan_runtime_tree_link_007c_control_boundary(link, 0x60000);
             }
@@ -1077,18 +1076,18 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             return RuntimeScriptOpcodeDisposition::PAUSE;
         if((state->flags & RUNTIME_COMMAND_GAME_RESULT_READY) == 0)
         {
-            if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END && load_and_initialize_runtime_game_dll(first))
+            if(parse_value(first) && load_and_initialize_runtime_game_dll(first))
                 return RuntimeScriptOpcodeDisposition::PAUSE;
         }
         else
         {
             state->flags &= ~RUNTIME_COMMAND_GAME_RESULT_READY;
-            parse_script_value_token(parser, first, sizeof(first));
-            if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
+            parse_value(first);
+            if(parse_value(first) && parse_value(second))
             {
-                resolve_state_field_reference(first, second, state->game_result_data, (ScriptValueType)state->game_result_type);
-                std::memset(state->game_result_data, 0, sizeof(state->game_result_data));
-                state->game_result_type = 0;
+                if(state->game_result)
+                    resolve_state_field_reference(first, second, *state->game_result);
+                state->game_result.reset();
             }
         }
         return RuntimeScriptOpcodeDisposition::COMPLETE;
@@ -1133,14 +1132,14 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
             parent_identity = tree;
         else
             parent_identity = parser->owner;
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
-            if(parse_script_value_token(parser, second, sizeof(second)) == SCRIPT_PARSE_END)
+            if(!parse_value(second))
             {
-                std::memcpy(second, first, sizeof(second));
-                std::memcpy(first, parser->resource->name, sizeof(first));
+                second = first;
+                first = parser->resource->name;
             }
-            RuntimeTreeNode *activated = activate_runtime_tree_with_notifications(first, second, parent_identity, nullptr);
+            RuntimeTreeNode *activated = activate_runtime_tree_with_notifications(first, second, parent_identity, {});
             if(activated != nullptr)
                 rebuild_runtime_tree_resources(activated);
             refresh_runtime_pointer_region();
@@ -1149,7 +1148,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
     }
 
     case 0x9000:
-        if(parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
+        if(parse_value(second))
         {
             DisplaySceneNode *destination = nullptr;
             RuntimeTreePrimaryResourceLink *destination_primary = find_global_runtime_tree_primary_resource_link_by_name(second);
@@ -1167,7 +1166,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                 RuntimeTreeSceneLink *destination_scene = find_global_runtime_tree_scene_link_by_name(second);
                 if(destination_scene != nullptr)
                     destination = (DisplaySceneNode *)(uintptr_t)destination_scene->scene_identifier;
-                else if(strings_equal(second, "BACKGND"))
+                else if(std::string_view(second) == "BACKGND")
                     destination = (DisplaySceneNode *)(uintptr_t)state->input_alternate_scene_identifier;
             }
             if(destination != nullptr)
@@ -1178,7 +1177,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                     destination_x = 0;
                 if(destination_y == SCRIPT_INTEGER_INVALID)
                     destination_y = 0;
-                if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+                if(parse_value(first))
                 {
                     DisplaySceneNode *source = nullptr;
                     DisplayRectangle rectangle{};
@@ -1224,7 +1223,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                             if(rectangle.bottom == SCRIPT_INTEGER_INVALID)
                                 rectangle.bottom = (int32_t)source_scene->height;
                         }
-                        else if(strings_equal(second, "BACKGND"))
+                        else if(std::string_view(second) == "BACKGND")
                         {
                             source = (DisplaySceneNode *)(uintptr_t)state->input_alternate_scene_identifier;
                             rectangle.left = parse_script_integer_expression(parser);
@@ -1253,7 +1252,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0x10000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             RuntimeTreePrimaryResourceLink *primary = find_global_runtime_tree_primary_resource_link_by_name(first);
             if(primary != nullptr)
@@ -1263,7 +1262,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
 
     case 0x20000:
     case 0x30000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
+        if(parse_value(first) && parse_value(second))
         {
             if(opcode == 0x20000)
                 add_script_object_to_runtime_named_node(first, second);
@@ -1275,7 +1274,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0xc0000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             RuntimeTreePrimaryResourceLink *primary = find_global_runtime_tree_primary_resource_link_by_name(first);
             if(primary != nullptr)
@@ -1284,7 +1283,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0xb0000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             seek_runtime_tree_link_007c_label(link, first);
             return RuntimeScriptOpcodeDisposition::COMMIT_CURSOR;
@@ -1299,7 +1298,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::RESTART_OUTER_COMMIT_CURSOR;
 
     case 0xe0000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END && parse_script_value_token(parser, second, sizeof(second)) != SCRIPT_PARSE_END)
+        if(parse_value(first) && parse_value(second))
         {
             RuntimeTreePrimaryResourceLink *primary = find_global_runtime_tree_primary_resource_link_by_name(first);
             if(primary != nullptr)
@@ -1311,7 +1310,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         return RuntimeScriptOpcodeDisposition::COMPLETE;
 
     case 0x90000:
-        if(parse_script_value_token(parser, first, sizeof(first)) != SCRIPT_PARSE_END)
+        if(parse_value(first))
         {
             RuntimeTreePrimaryResourceLink *primary = find_global_runtime_tree_primary_resource_link_by_name(first);
             if(primary != nullptr)
@@ -1320,11 +1319,11 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                 const int32_t y = parse_script_integer_expression(parser);
                 if(x != SCRIPT_INTEGER_INVALID && y != SCRIPT_INTEGER_INVALID)
                 {
-                    update_runtime_tree_primary_resource_link(tree, primary, nullptr, x - primary->x, y - primary->y, 0);
+                    update_runtime_tree_primary_resource_link(tree, primary, std::nullopt, x - primary->x, y - primary->y, 0);
                     rebuild_runtime_pointer_resources();
                     update_runtime_pointer_region(runtime_pointer_x, runtime_pointer_y);
                 }
-                else if(parse_script_value_token(parser, second, sizeof(second)) == SCRIPT_PARSE_END)
+                else if(!parse_value(second))
                 {
                     primary->flags |= RUNTIME_MOVEMENT_STOPPED;
                 }
@@ -1345,7 +1344,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                         {
                             if((path->flags & RUNTIME_PATH_HAS_LINE_DELTA) != 0)
                             {
-                                update_runtime_tree_primary_resource_link(tree, primary, nullptr, path->line_first, path->line_second, 0);
+                                update_runtime_tree_primary_resource_link(tree, primary, std::nullopt, path->line_first, path->line_second, 0);
                                 primary->movement_deadline = state->script_clock + path->time;
                             }
                             rebuild_runtime_pointer_resources();
@@ -1384,7 +1383,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
     case 0x50000001:
     {
         uint32_t target_flags = 0;
-        if(parse_runtime_tree_command_target(parser, first, second, &target_flags) == 0)
+        if(!parse_runtime_tree_command_target(parser, first, second, &target_flags))
             return RuntimeScriptOpcodeDisposition::COMPLETE;
         state->accumulated_tree_flags = target_flags;
         if((opcode & 0xff) != 0)
@@ -1394,14 +1393,14 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
         if(state->current_runtime_resource != nullptr && activate_default_comment_scene("m_DEF_LOAD") > 0)
             wait_for_display_scene_ready(500);
         destroy_runtime_tree_resources(tree);
-        RuntimeTreeNode *activated = activate_runtime_tree_with_notifications(first, second, nullptr, nullptr);
+        RuntimeTreeNode *activated = activate_runtime_tree_with_notifications(first, second, nullptr, {});
         void *published_identity = state->runtime_tree_identity;
         if(activated == nullptr)
         {
             RuntimeTreeNode *rebuild = nullptr;
             if((link->owner_flags & RUNTIME_SCRIPT_LINK_TREE_FALLBACK) != 0)
             {
-                copy_runtime_tree_command_name(first, opcode);
+                first = runtime_tree_command_name(opcode);
                 const uint32_t cursor = find_runtime_tree_link_007c_opcode_value(link, 0x700, first, 1);
                 if(cursor != SCRIPT_PARSE_END)
                     saved_cursor = cursor;

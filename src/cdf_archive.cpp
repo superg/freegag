@@ -20,7 +20,6 @@ namespace freegag
 struct CdfArchive
 {
     char signature[7];
-    char path[0x104];
     uint32_t index_size;
     void *entry_storage;
     uint32_t entry_count;
@@ -129,7 +128,7 @@ void close_archive_handles(CdfArchive *archive)
 }
 
 
-CdfArchive *open_cdf_archive(const char *path, intptr_t alternate_stream)
+CdfArchive *open_cdf_archive(const std::filesystem::path &path, intptr_t alternate_stream)
 {
     cdf_last_error = CDF_ERROR_FILE_OPEN_FAILED;
     cdf_last_error = CDF_ERROR_ALLOCATION_FAILED;
@@ -178,14 +177,6 @@ CdfArchive *open_cdf_archive(const char *path, intptr_t alternate_stream)
     }
 
     std::memcpy(archive->signature, signature, 7);
-    size_t path_length = std::strlen(path) + 1;
-    if(path_length > sizeof(archive->path))
-    {
-        close_archive_handles(archive);
-        delete archive;
-        return nullptr;
-    }
-    std::memcpy(archive->path, path, path_length);
     if(initialize_cdf_index(archive) == 0)
     {
         cdf_last_error = archive->error;
@@ -199,15 +190,17 @@ CdfArchive *open_cdf_archive(const char *path, intptr_t alternate_stream)
 }
 
 
-bool find_cdf_entry(CdfArchive *archive, const char *name, CdfEntryInfo *result)
+bool find_cdf_entry(CdfArchive *archive, std::string_view name, CdfEntryInfo *result)
 {
-    if(archive == nullptr || name == nullptr || result == nullptr)
+    if(archive == nullptr || result == nullptr)
         return false;
 
     for(uint32_t index = 0; index < archive->entry_count; ++index)
     {
         CdfEntry *entry = archive->entries[index];
-        if(compare_ascii_case_insensitive(entry->name, name) == 0)
+        const auto terminator = std::find(std::begin(entry->name), std::end(entry->name), '\0');
+        const std::string_view entry_name(entry->name, terminator);
+        if(compare_ascii_case_insensitive(entry_name, name) == 0)
         {
             result->index = (uint16_t)index;
             result->flags = entry->flags;
@@ -597,12 +590,13 @@ uint32_t finalize_cdf_writer(CdfArchive *archive)
 }
 
 
-uint32_t append_cdf_writer_entry(CdfArchive *archive, const char *name, const void *data, uint32_t size, int compressed)
+uint32_t append_cdf_writer_entry(CdfArchive *archive, std::string_view name, const void *data, uint32_t size, int compressed)
 {
-    if(archive == nullptr || name == nullptr || std::strlen(name) >= 0x23 || archive->write_entry_index >= archive->entry_count)
+    if(archive == nullptr || name.size() >= 0x23 || archive->write_entry_index >= archive->entry_count)
         return 0;
     CdfEntry *entry = archive->entries[archive->write_entry_index];
-    std::memcpy(entry->name, name, std::strlen(name) + 1);
+    std::copy(name.begin(), name.end(), entry->name);
+    entry->name[name.size()] = '\0';
     entry->flags = classify_runtime_media_data(data, size);
     entry->uncompressed_size = size;
     entry->file_offset = archive_output_position(archive);
@@ -623,7 +617,7 @@ uint32_t append_cdf_writer_entry(CdfArchive *archive, const char *name, const vo
 }
 
 
-CdfArchive *create_cdf_writer(const char *path, uint32_t capacity)
+CdfArchive *create_cdf_writer(const std::filesystem::path &path, uint32_t capacity)
 {
     if(capacity == 0 || capacity > 2000)
         return nullptr;
@@ -632,8 +626,7 @@ CdfArchive *create_cdf_writer(const char *path, uint32_t capacity)
     if(archive == nullptr)
         return nullptr;
     cdf_last_error = CDF_ERROR_FILE_OPEN_FAILED;
-    const std::filesystem::path output_path(path);
-    archive->output.open(output_path, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
+    archive->output.open(path, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
     if(!archive->output)
     {
         delete archive;
@@ -686,15 +679,16 @@ void *open_cdf_entry_async_record(CdfArchive *archive, AsyncFileHost *host, cons
 }
 
 
-uint32_t write_comment_cdf_package(const char *path, const void *comment, const void *bitmap, const ScriptTextBuffer *configuration)
+uint32_t write_comment_cdf_package(const std::filesystem::path &path, std::optional<std::string_view> comment, const void *bitmap, std::optional<std::string_view> configuration)
 {
     CdfArchive *archive = create_cdf_writer(path, 3);
     if(archive == nullptr)
         return CDF_ERROR_ALLOCATION_FAILED;
-    if(comment != nullptr)
+    if(comment)
     {
-        const uint32_t size = (uint32_t)(std::strlen((const char *)comment) + 1);
-        if(append_cdf_writer_entry(archive, "COMMENT.TXT", comment, size, 0) == 0)
+        std::string terminated_comment(*comment);
+        terminated_comment += '\0';
+        if(append_cdf_writer_entry(archive, "COMMENT.TXT", terminated_comment.data(), (uint32_t)terminated_comment.size(), 0) == 0)
         {
             const uint32_t error = get_cdf_error(archive);
             finalize_cdf_writer(archive);
@@ -716,9 +710,9 @@ uint32_t write_comment_cdf_package(const char *path, const void *comment, const 
             }
         }
     }
-    if(configuration != nullptr)
+    if(configuration)
     {
-        if(append_cdf_writer_entry(archive, "START.CFG", configuration->data, configuration->length, 1) == 0)
+        if(append_cdf_writer_entry(archive, "START.CFG", configuration->data(), (uint32_t)configuration->size(), 1) == 0)
         {
             const uint32_t error = get_cdf_error(archive);
             finalize_cdf_writer(archive);

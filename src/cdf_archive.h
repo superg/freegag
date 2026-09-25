@@ -2,6 +2,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
 #include "cdf_format.h"
 
 
@@ -20,7 +24,6 @@ enum CdfError : uint32_t
     CDF_ERROR_INVALID_FORMAT = 0x02000000
 };
 
-struct ScriptTextBuffer;
 struct AsyncFileHost;
 struct CdfArchive;
 
@@ -32,8 +35,8 @@ struct CdfEntryInfo
 };
 
 
-CdfArchive *open_cdf_archive(const char *path, intptr_t alternate_stream);
-bool find_cdf_entry(CdfArchive *archive, const char *name, CdfEntryInfo *result);
+CdfArchive *open_cdf_archive(const std::filesystem::path &path, intptr_t alternate_stream);
+bool find_cdf_entry(CdfArchive *archive, std::string_view name, CdfEntryInfo *result);
 int read_uncompressed_cdf_entry(CdfArchive *archive, uint16_t entry_index, void *destination);
 int read_compressed_cdf_entry(CdfArchive *archive, uint16_t entry_index, void *destination);
 int read_cdf_entry(CdfArchive *archive, const CdfEntryInfo &entry, void *destination);
@@ -43,10 +46,10 @@ uint32_t write_uncompressed_cdf_entry(CdfArchive *archive, const void *data);
 uint32_t write_compressed_cdf_index(CdfArchive *archive);
 uint32_t write_compressed_cdf_entry(CdfArchive *archive, const void *data);
 uint32_t finalize_cdf_writer(CdfArchive *archive);
-uint32_t append_cdf_writer_entry(CdfArchive *archive, const char *name, const void *data, uint32_t size, int compressed);
-CdfArchive *create_cdf_writer(const char *path, uint32_t capacity);
+uint32_t append_cdf_writer_entry(CdfArchive *archive, std::string_view name, const void *data, uint32_t size, int compressed);
+CdfArchive *create_cdf_writer(const std::filesystem::path &path, uint32_t capacity);
 uint32_t get_cdf_error(CdfArchive *archive);
 void *open_cdf_entry_async_record(CdfArchive *archive, AsyncFileHost *host, const CdfEntryInfo &entry);
-uint32_t write_comment_cdf_package(const char *path, const void *comment, const void *bitmap, const ScriptTextBuffer *configuration);
+uint32_t write_comment_cdf_package(const std::filesystem::path &path, std::optional<std::string_view> comment, const void *bitmap, std::optional<std::string_view> configuration);
 
 }

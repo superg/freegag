@@ -137,10 +137,24 @@ void handle_runtime_xtet_host_event(const HostXtEtEvent &event)
         break;
 
     case HostXtEtEventType::RESULT:
-        if(event.result_data.size() < sizeof(runtime_display_context.game_result_data))
+        if(event.result_type == SCRIPT_VALUE_TYPE_BOOLEAN && event.result_data.size() == sizeof(ScriptBooleanValue))
         {
-            runtime_display_context.game_result_type = event.result_type;
-            std::memcpy(runtime_display_context.game_result_data, event.result_data.data(), event.result_data.size());
+            ScriptBooleanValue value;
+            std::memcpy(&value, event.result_data.data(), sizeof(value));
+            runtime_display_context.game_result = value;
+        }
+        else if(event.result_type == SCRIPT_VALUE_TYPE_INTEGER && event.result_data.size() == sizeof(int32_t))
+        {
+            int32_t value;
+            std::memcpy(&value, event.result_data.data(), sizeof(value));
+            runtime_display_context.game_result = value;
+        }
+        else if(event.result_type == SCRIPT_VALUE_TYPE_STRING)
+        {
+            size_t size = event.result_data.size();
+            if(size != 0 && event.result_data[size - 1] == '\0')
+                --size;
+            runtime_display_context.game_result = size == 0 ? std::string() : std::string((const char *)event.result_data.data(), size);
         }
         break;
     }
@@ -173,15 +187,12 @@ void unload_runtime_game_dll()
 }
 
 
-bool load_and_initialize_runtime_game_dll(const char *path)
+bool load_and_initialize_runtime_game_dll(std::string_view path)
 {
-    if(path == nullptr)
-        throw std::invalid_argument("Unsupported /GAME library: <null>");
-    char file_name[0x104]{};
-    copy_file_name_from_path(file_name, path);
+    const std::string file_name(file_name_from_logical_path(path));
     if(compare_ascii_case_insensitive(file_name, "XTETDLL.DLL") != 0)
-        throw std::invalid_argument(std::string("Unsupported /GAME library: ") + path);
-    std::string sfs_name(file_name);
+        throw std::invalid_argument(std::string("Unsupported /GAME library: ") + std::string(path));
+    std::string sfs_name = file_name;
     sfs_name.replace(sfs_name.size() - 4, 4, ".SFS");
     HostEventResult event_result = send_application_event(HostApplicationCommand::RESOLVE_GAME_DATA_PATH, sfs_name);
     const auto *resolved_sfs_path = std::get_if<std::string>(&event_result);
@@ -204,7 +215,7 @@ bool load_and_initialize_runtime_game_dll(const char *path)
             xtet::set_input_drain_callback(drain_runtime_keyboard_input);
             const xtet::GameHostServices services{ invalidate_game_framebuffer_rect, create_runtime_game_sound, destroy_runtime_sound_handle, queue_runtime_sound_data, pause_runtime_sound,
                 resume_runtime_sound, wait_for_runtime_game_animation };
-            xtet::initialize_game(&runtime_game_host_context, services, resolved_sfs_path->c_str());
+            xtet::initialize_game(&runtime_game_host_context, services, *resolved_sfs_path);
         }
         catch(...)
         {
@@ -265,7 +276,7 @@ void update_runtime_pointer_position(int32_t x, int32_t y)
 {
     std::lock_guard lock(runtime_pointer_scene_mutex);
     RuntimeResourceObject *record = nullptr;
-    RuntimeNamedNode *node = nullptr;
+    RuntimeResourceCacheEntry *entry = nullptr;
     if((runtime_scene_control_flags & RUNTIME_HOST_SCENE_SWITCH_DEFERRED) == 0)
     {
         const RuntimeThreadId thread = runtime_thread_id();
@@ -273,10 +284,10 @@ void update_runtime_pointer_position(int32_t x, int32_t y)
         {
             bool contended = false;
             lock_runtime_mutex(&runtime_named_lock_mutex);
-            node = find_runtime_named_child(runtime_named_lock_parent_identity, current_runtime_scene_identity);
-            if(node != nullptr)
+            entry = find_runtime_named_child_entry(runtime_named_lock_parent_identity, current_runtime_scene_identity);
+            if(entry != nullptr)
             {
-                record = (RuntimeResourceObject *)node->identity;
+                record = (RuntimeResourceObject *)entry->data;
                 if(record->recursion_count == 0 || record->owner_thread == thread)
                 {
                     ++record->recursion_count;
@@ -292,7 +303,7 @@ void update_runtime_pointer_position(int32_t x, int32_t y)
                 break;
             runtime_sleep(5);
         }
-        if(node != nullptr)
+        if(entry != nullptr)
         {
             const int32_t hotspot_x = (int32_t)record->requested_width;
             const int32_t hotspot_y = (int32_t)record->requested_height;
@@ -303,7 +314,7 @@ void update_runtime_pointer_position(int32_t x, int32_t y)
     }
     runtime_pointer_x = x;
     runtime_pointer_y = y;
-    if(node != nullptr)
+    if(entry != nullptr)
         --record->recursion_count;
 }
 

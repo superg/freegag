@@ -107,7 +107,7 @@ struct RuntimeResourceVisibilityCallbackContext
 {
     uint32_t palette_state;
     uint32_t resource_flags;
-    char resource_name[260];
+    std::string resource_name;
 };
 
 

@@ -3,6 +3,7 @@
 #include <optional>
 #include <stdint.h>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "sfs_archive.h"
 
@@ -49,6 +50,6 @@ struct SceneDescription
 };
 
 bool load_scene_description(const SfsArchive &archive, const std::vector<std::string> &root_scripts, SceneDescription &description);
-std::vector<const SceneNode *> find_scene_links(const SceneDescription &description, const std::string &link);
+std::vector<const SceneNode *> find_scene_links(const SceneDescription &description, std::string_view link);
 
 }

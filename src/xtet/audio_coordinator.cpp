@@ -7,7 +7,7 @@
 namespace xtet
 {
 
-constexpr std::array<const char *, 6> kSoundLinks{ "loop", "act", "stop", "level", "over", "win" };
+constexpr std::array<std::string_view, 6> kSoundLinks{ "loop", "act", "stop", "level", "over", "win" };
 
 bool formats_equal(const PcmFormat &first, const PcmFormat &second)
 {
@@ -22,7 +22,7 @@ bool AudioCoordinator::initialize(const SceneDescription &scene, const std::map<
     if(!callbacks.create || !callbacks.destroy || !callbacks.queue || !callbacks.pause || !callbacks.resume)
         return false;
     callbacks_ = callbacks;
-    for(const char *link : kSoundLinks)
+    for(std::string_view link : kSoundLinks)
     {
         const std::vector<const SceneNode *> nodes = find_scene_links(scene, link);
         if(nodes.empty())

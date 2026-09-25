@@ -12,7 +12,7 @@ namespace freegag
 
 struct SynthesizedResourceExpectation
 {
-    const char *name;
+    std::string_view name;
     uint32_t type;
     std::string_view signature;
 };

@@ -283,7 +283,7 @@ bool render_figurine_sprite(const FigurineSpriteSelection &selection, const Scen
 {
     if(!framebuffer_valid(framebuffer))
         return false;
-    const char *link = selection.family == FigurineSpriteFamily::MAN ? "man" : "woman";
+    const std::string_view link = selection.family == FigurineSpriteFamily::MAN ? "man" : "woman";
     const std::vector<const SceneNode *> collections = find_scene_links(scene, link);
     if(collections.size() != 1 || selection.frame_index >= collections[0]->children.size())
         return false;
@@ -425,10 +425,10 @@ bool render_match_animation_plan(const MatchAnimationPlan &plan, const std::vect
     };
     const auto find_animation = [&animations](MatchAnimationResource resource) -> const RliAnimation *
     {
-        const char *path = resource == MatchAnimationResource::MAN         ? "m.rli"
-                         : resource == MatchAnimationResource::ROTATED_MAN ? "rm.rli"
-                         : resource == MatchAnimationResource::WOMAN       ? "w.rli"
-                                                                           : "rw.rli";
+        const std::string_view path = resource == MatchAnimationResource::MAN         ? "m.rli"
+                                    : resource == MatchAnimationResource::ROTATED_MAN ? "rm.rli"
+                                    : resource == MatchAnimationResource::WOMAN       ? "w.rli"
+                                                                                      : "rw.rli";
         for(const RliAnimation &animation : animations)
             if(animation.path == path)
                 return &animation;

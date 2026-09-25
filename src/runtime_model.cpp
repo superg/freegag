@@ -1,4 +1,5 @@
 #include "runtime_model.h"
+#include <utility>
 #include "host_events.h"
 #include "runtime_internal.h"
 
@@ -6,24 +7,6 @@
 
 namespace freegag
 {
-
-static_assert(offsetof(RuntimePointerRegion, left) == offsetof(RuntimeTreeLink84, x));
-static_assert(offsetof(RuntimePointerRegion, top) == offsetof(RuntimeTreeLink84, y));
-static_assert(offsetof(RuntimePointerRegion, right) == offsetof(RuntimeTreeLink84, width));
-static_assert(offsetof(RuntimePointerRegion, bottom) == offsetof(RuntimeTreeLink84, height));
-static_assert(offsetof(RuntimePointerRegion, scene_mask) == offsetof(RuntimeTreeLink84, command_mask));
-static_assert(offsetof(RuntimePointerRegion, first_scene_bit) == offsetof(RuntimeTreeLink84, primary_command_bit));
-static_assert(offsetof(RuntimePointerRegion, current_scene_bit) == offsetof(RuntimeTreeLink84, pointer_current_scene_bit));
-static_assert(offsetof(RuntimePointerRegion, priority) == offsetof(RuntimeTreeLink84, parameter));
-static_assert(offsetof(RuntimePointerRegion, visual_override) == offsetof(RuntimeTreeLink84, mouse_visual));
-static_assert(offsetof(RuntimePointerRegion, owner_identity) == offsetof(RuntimeTreeLink84, owner_group_identity));
-static_assert(offsetof(RuntimePointerRegion, state_object) == offsetof(RuntimeTreeLink84, owner_object));
-static_assert(offsetof(RuntimePointerRegion, primary_resource) == offsetof(RuntimeTreeLink84, primary_resource));
-static_assert(sizeof(RuntimePointerRegion) == sizeof(RuntimeTreeLink84));
-static_assert(offsetof(RuntimeResourceCacheEntry, data) == offsetof(RuntimeNamedNode, identity));
-static_assert(offsetof(RuntimeResourceCacheEntry, size) == offsetof(RuntimeNamedNode, flags));
-static_assert(offsetof(RuntimeResourceCacheEntry, flags_and_references) == offsetof(RuntimeNamedNode, visible_entry_count));
-static_assert(offsetof(RuntimeResourceCacheEntry, next) == offsetof(RuntimeNamedNode, next));
 
 void remove_runtime_generic_resource(void *identity)
 {
@@ -40,7 +23,7 @@ void remove_runtime_generic_resource(void *identity)
     }
     if(node->active_references == 0)
     {
-        script_runtime_root->set_property(ScriptRuntimeProperty::RELEASE_RESOURCE, node);
+        script_runtime_root->release_resource(node->name);
         if(previous == nullptr)
             script_runtime_root->generic_resources = node->next;
         else
@@ -50,17 +33,17 @@ void remove_runtime_generic_resource(void *identity)
 }
 
 
-RuntimeNamedNode *find_runtime_named_child(void *parent_identity, void *child_identity)
+RuntimeResourceCacheEntry *find_runtime_named_child_entry(void *parent_identity, void *child_identity)
 {
     for(RuntimeNamedNode *parent = script_runtime_root->runtime_nodes; parent != nullptr; parent = parent->next)
     {
         if(parent->identity == parent_identity)
         {
-            for(RuntimeNamedNode *child = parent->children; child != nullptr; child = child->next)
+            for(RuntimeResourceCacheEntry *child = parent->cache_entries; child != nullptr; child = child->next)
             {
-                if(child->identity == child_identity)
+                if(child->data == child_identity)
                     return child;
-                if(parent->child_sentinel == child)
+                if(parent->cache_entry_sentinel == child)
                     return nullptr;
             }
             return nullptr;
@@ -71,7 +54,7 @@ RuntimeNamedNode *find_runtime_named_child(void *parent_identity, void *child_id
 }
 
 
-RuntimeResourceCacheEntry *find_runtime_resource_cache_entry(void *parent_identity, const char *name)
+RuntimeResourceCacheEntry *find_runtime_resource_cache_entry(void *parent_identity, std::string_view name)
 {
     for(RuntimeNamedNode *parent = script_runtime_root->runtime_nodes; parent != nullptr; parent = parent->next)
     {
@@ -81,8 +64,8 @@ RuntimeResourceCacheEntry *find_runtime_resource_cache_entry(void *parent_identi
             auto *sentinel = parent->cache_entry_sentinel;
             while(entry != nullptr)
             {
-                const char *entry_name = entry->full_name[0] != '\0' ? entry->full_name : entry->name;
-                if(std::strcmp(entry_name, name) == 0)
+                const std::string &entry_name = entry->full_name.empty() ? entry->name : entry->full_name;
+                if(entry_name == name)
                     return entry;
                 if(entry == sentinel)
                     return nullptr;
@@ -170,7 +153,7 @@ uint32_t remove_runtime_named_child_by_identity(void *parent_identity, void *chi
 }
 
 
-RuntimeResourceCacheEntry *get_or_create_runtime_resource_cache_entry(void *parent_identity, const char *name)
+RuntimeResourceCacheEntry *get_or_create_runtime_resource_cache_entry(void *parent_identity, std::string_view name)
 {
     RuntimeNamedNode *parent = script_runtime_root->runtime_nodes;
     while(parent != nullptr && parent->identity != parent_identity)
@@ -181,9 +164,8 @@ RuntimeResourceCacheEntry *get_or_create_runtime_resource_cache_entry(void *pare
     if(entry != nullptr)
         return entry;
     entry = add_owned_object(script_runtime_root->ownership.resource_cache_entries);
-    const size_t name_length = std::min(std::strlen(name), sizeof(entry->name) - 1);
-    std::memcpy(entry->name, name, name_length);
-    copy_string(entry->full_name, name);
+    entry->name = name.substr(0, 0x1f);
+    entry->full_name = name;
     append_runtime_named_child(parent, entry);
 
     return entry;
@@ -215,16 +197,16 @@ RuntimeResourceCacheEntry *get_or_create_runtime_child_by_data(void *parent_iden
 }
 
 
-void add_script_object_to_runtime_named_node(const void *node_name, const char *object_name)
+void add_script_object_to_runtime_named_node(std::string_view node_name, std::string_view object_name)
 {
     RuntimeNamedNode *parent = script_runtime_root->runtime_nodes;
-    while(parent != nullptr && !fixed_dword_memory_equal(node_name, parent->name, 0x20))
+    while(parent != nullptr && parent->name != node_name)
         parent = parent->next;
     if(parent == nullptr)
         return;
 
     ScriptObjectState *object = script_runtime_root->objects;
-    while(object != nullptr && !strings_equal(object_name, object->name))
+    while(object != nullptr && object->name != object_name)
         object = object->next;
     if(object == nullptr)
         return;
@@ -242,20 +224,21 @@ void add_script_object_to_runtime_named_node(const void *node_name, const char *
 
     entry = add_owned_object(script_runtime_root->ownership.resource_cache_entries);
     entry->data = object->identity;
-    std::memcpy(entry->name, object->name, sizeof(entry->name));
+    entry->name = object->name;
     append_runtime_named_child(parent, entry);
 }
 
 
 uint32_t parse_runtime_named_node(ScriptParserState *parser)
 {
-    char value[0x80];
-    if(parse_script_value_token(parser, value, 0x20) == SCRIPT_PARSE_END)
+    std::optional<std::string> parsed_value = parse_script_value_token(parser);
+    if(!parsed_value)
         return 0;
+    std::string value = std::move(*parsed_value);
 
     RuntimeNamedNode *previous = nullptr;
     RuntimeNamedNode *parent = script_runtime_root->runtime_nodes;
-    while(parent != nullptr && !fixed_dword_memory_equal(value, parent->name, 0x20))
+    while(parent != nullptr && parent->name != value)
     {
         previous = parent;
         parent = parent->next;
@@ -263,7 +246,7 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
     if(parent == nullptr)
     {
         parent = add_owned_object(script_runtime_root->ownership.named_nodes);
-        std::memcpy(parent->name, value, sizeof(parent->name));
+        parent->name = value;
         parent->identity = parent;
         if(previous == nullptr)
             script_runtime_root->runtime_nodes = parent;
@@ -273,8 +256,9 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
 
     for(;;)
     {
-        uint32_t result = parse_script_value_token(parser, value, 0x20);
-        if(result == SCRIPT_PARSE_END)
+        parsed_value = parse_script_value_token(parser);
+        uint32_t result = SCRIPT_PARSE_END;
+        if(!parsed_value)
         {
             result = parse_script_scope_code(parser);
             if(result == SCRIPT_SCOPE_FLAGS)
@@ -307,8 +291,9 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
         }
         else
         {
+            value = std::move(*parsed_value);
             ScriptObjectState *object = script_runtime_root->objects;
-            while(object != nullptr && !fixed_dword_memory_equal(value, object->name, 0x20))
+            while(object != nullptr && object->name != value)
                 object = object->next;
             if(object != nullptr)
             {
@@ -320,10 +305,12 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
                 {
                     entry = add_owned_object(script_runtime_root->ownership.resource_cache_entries);
                     entry->data = object->identity;
-                    std::memcpy(entry->name, object->name, sizeof(entry->name));
+                    entry->name = object->name;
                     append_runtime_named_child(parent, entry);
                 }
             }
+
+            continue;
         }
         if(result == SCRIPT_PARSE_END)
             return 0;
@@ -331,16 +318,16 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
 }
 
 
-void remove_script_object_from_runtime_named_node(const void *node_name, const char *object_name)
+void remove_script_object_from_runtime_named_node(std::string_view node_name, std::string_view object_name)
 {
     RuntimeNamedNode *parent = script_runtime_root->runtime_nodes;
-    while(parent != nullptr && !fixed_dword_memory_equal(node_name, parent->name, 0x20))
+    while(parent != nullptr && parent->name != node_name)
         parent = parent->next;
     if(parent == nullptr)
         return;
 
     ScriptObjectState *object = script_runtime_root->objects;
-    while(object != nullptr && !strings_equal(object_name, object->name))
+    while(object != nullptr && object->name != object_name)
         object = object->next;
     if(object == nullptr)
         return;
@@ -361,10 +348,10 @@ void remove_script_object_from_runtime_named_node(const void *node_name, const c
 }
 
 
-uint32_t rotate_runtime_named_node_cursor_previous(const void *node_name, int32_t count)
+uint32_t rotate_runtime_named_node_cursor_previous(std::string_view node_name, int32_t count)
 {
     RuntimeNamedNode *node = script_runtime_root->runtime_nodes;
-    while(node != nullptr && !fixed_dword_memory_equal(node_name, node->name, 0x20))
+    while(node != nullptr && node->name != node_name)
         node = node->next;
     if(node == nullptr)
         return 0;
@@ -380,10 +367,10 @@ uint32_t rotate_runtime_named_node_cursor_previous(const void *node_name, int32_
 }
 
 
-uint32_t rotate_runtime_named_node_cursor_next(const void *node_name, int32_t count)
+uint32_t rotate_runtime_named_node_cursor_next(std::string_view node_name, int32_t count)
 {
     RuntimeNamedNode *node = script_runtime_root->runtime_nodes;
-    while(node != nullptr && !fixed_dword_memory_equal(node_name, node->name, 0x20))
+    while(node != nullptr && node->name != node_name)
         node = node->next;
     if(node == nullptr)
         return 0;
@@ -399,10 +386,10 @@ uint32_t rotate_runtime_named_node_cursor_next(const void *node_name, int32_t co
 }
 
 
-uint32_t clear_runtime_named_node_children(const void *node_name)
+uint32_t clear_runtime_named_node_children(std::string_view node_name)
 {
     RuntimeNamedNode *node = script_runtime_root->runtime_nodes;
-    while(node != nullptr && !fixed_dword_memory_equal(node_name, node->name, 0x20))
+    while(node != nullptr && node->name != node_name)
         node = node->next;
     if(node == nullptr)
         return 0;
@@ -413,12 +400,12 @@ uint32_t clear_runtime_named_node_children(const void *node_name)
 }
 
 
-void serialize_runtime_named_nodes(ScriptTextBuffer *buffer)
+void serialize_runtime_named_nodes(std::string &buffer)
 {
     if(script_runtime_root == nullptr || script_runtime_root->runtime_nodes == nullptr)
         return;
-    append_script_text_delimiter(buffer, nullptr, '\r');
-    append_script_text_delimiter(buffer, nullptr, '\n');
+    append_script_text_delimiter(buffer, {}, '\r');
+    append_script_text_delimiter(buffer, {}, '\n');
     for(RuntimeNamedNode *node = script_runtime_root->runtime_nodes; node != nullptr; node = node->next)
     {
         append_script_text_property(buffer, 8, node->name);
@@ -477,22 +464,17 @@ void purge_disabled_runtime_named_nodes()
 }
 
 
-RuntimeNamedNode *get_or_create_runtime_named_node(const char *name)
+RuntimeNamedNode *get_or_create_runtime_named_node(std::string_view name)
 {
     RuntimeNamedNode *last = script_runtime_root->runtime_nodes;
     for(RuntimeNamedNode *node = last; node != nullptr; node = node->next)
     {
         last = node;
-        if(strings_equal(name, node->name))
+        if(node->name == name)
             return (RuntimeNamedNode *)node->identity;
     }
     auto *node = add_owned_object(script_runtime_root->ownership.named_nodes);
-    int32_t index = 0;
-    while(name[index] != '\0')
-    {
-        node->name[index] = name[index];
-        ++index;
-    }
+    node->name = name;
     node->identity = node;
     if(last != nullptr)
         last->next = node;
@@ -551,13 +533,15 @@ uint32_t parse_runtime_visual_object(ScriptParserState *parser)
 {
     bool invert_no_palette = false;
     bool parsed_file = false;
-    char value[0x80];
-    if(parse_script_value_token(parser, value, 0x20) == SCRIPT_PARSE_END)
+    const std::optional<std::string> parsed_value = parse_script_value_token(parser);
+    if(!parsed_value)
         return 0;
+    const std::string &value = *parsed_value;
 
+    std::string serialized_file;
     RuntimeVisualObject *previous = nullptr;
     RuntimeVisualObject *object = script_runtime_root->visual_objects;
-    while(object != nullptr && !fixed_dword_memory_equal(value, object->name, 0x20))
+    while(object != nullptr && object->name != value)
     {
         previous = object;
         object = object->next;
@@ -569,12 +553,11 @@ uint32_t parse_runtime_visual_object(ScriptParserState *parser)
             script_runtime_root->visual_objects = object;
         else
             previous->next = object;
-        std::memcpy(object->name, value, sizeof(object->name));
+        object->name = value;
         object->identity = object;
     }
 
-    if(object->serialized_file[0] != '\0')
-        std::memset(object->serialized_file, 0, sizeof(object->serialized_file));
+    object->serialized_file.clear();
     object->palette_flags = script_runtime_root->palette_flags;
     object->flags |= RUNTIME_VISUAL_RESOURCE_CHANGED;
     for(;;)
@@ -582,16 +565,17 @@ uint32_t parse_runtime_visual_object(ScriptParserState *parser)
         uint32_t code = parse_script_scope_code(parser);
         if(code == 0x01000000)
         {
-            const uint32_t file_result = parse_script_file_value(parser, value, object->serialized_file);
+            std::string file_name;
+            const uint32_t file_result = parse_script_file_value(parser, file_name, &serialized_file);
             if(file_result != SCRIPT_PARSE_END)
             {
                 parsed_file = true;
-                if(!fixed_dword_memory_equal(value, object->file_name, 0x20))
+                if(object->file_name != file_name)
                 {
                     if(object->scene_identity != nullptr)
                         object->previous_scene_identity = object->scene_identity;
                     object->scene_identity = nullptr;
-                    std::memcpy(object->file_name, value, sizeof(object->file_name));
+                    object->file_name = std::move(file_name);
                 }
                 else
                 {
@@ -633,10 +617,10 @@ uint32_t parse_runtime_visual_object(ScriptParserState *parser)
     }
     if(invert_no_palette)
         object->palette_flags ^= SCRIPT_IMAGE_NO_PALETTE;
+    object->serialized_file = serialized_file;
     if(!parsed_file)
     {
-        if(object->file_name[0] != '\0')
-            std::memset(object->file_name, 0, sizeof(object->file_name));
+        object->file_name.clear();
         if(object->scene_identity != nullptr)
             object->previous_scene_identity = object->scene_identity;
         object->scene_identity = nullptr;
@@ -646,11 +630,11 @@ uint32_t parse_runtime_visual_object(ScriptParserState *parser)
 }
 
 
-void *create_or_update_runtime_visual_object(const void *name, const void *file_name, int32_t position_x, int32_t position_y, uint32_t flags, uint32_t palette_flags)
+void *create_or_update_runtime_visual_object(std::string_view name, std::string_view file_name, int32_t position_x, int32_t position_y, uint32_t flags, uint32_t palette_flags)
 {
     RuntimeVisualObject *previous = nullptr;
     RuntimeVisualObject *object = script_runtime_root->visual_objects;
-    while(object != nullptr && !fixed_dword_memory_equal(name, object->name, 0x20))
+    while(object != nullptr && object->name != name)
     {
         previous = object;
         object = object->next;
@@ -667,14 +651,14 @@ void *create_or_update_runtime_visual_object(const void *name, const void *file_
             script_runtime_root->visual_objects = object;
         else
             previous->next = object;
-        std::memcpy(object->name, name, sizeof(object->name));
+        object->name = name;
         object->identity = object;
     }
 
     object->flags |= RUNTIME_VISUAL_RESOURCE_CHANGED;
-    if(!fixed_dword_memory_equal(file_name, object->file_name, 0x20))
+    if(object->file_name != file_name)
     {
-        std::memcpy(object->file_name, file_name, sizeof(object->file_name));
+        object->file_name = file_name;
     }
     else
     {
@@ -695,17 +679,17 @@ void *create_or_update_runtime_visual_object(const void *name, const void *file_
 }
 
 
-void serialize_runtime_visual_objects(ScriptTextBuffer *buffer)
+void serialize_runtime_visual_objects(std::string &buffer)
 {
     RuntimeVisualObject *object = script_runtime_root->visual_objects;
     if(object == nullptr)
         return;
-    append_script_text_delimiter(buffer, nullptr, '\r');
-    append_script_text_delimiter(buffer, nullptr, '\n');
+    append_script_text_delimiter(buffer, {}, '\r');
+    append_script_text_delimiter(buffer, {}, '\n');
     for(; object != nullptr; object = object->next)
     {
         append_script_text_property(buffer, 4, object->name);
-        if(object->serialized_file[0] != '\0')
+        if(!object->serialized_file.empty())
         {
             append_script_text_scoped_tokens(buffer, 0x01000000, object->serialized_file);
             if(object->position_x != 0 || object->position_y != 0)
@@ -721,12 +705,12 @@ void serialize_runtime_visual_objects(ScriptTextBuffer *buffer)
 }
 
 
-void serialize_script_object_states(ScriptTextBuffer *buffer)
+void serialize_script_object_states(std::string &buffer)
 {
     if(script_runtime_root == nullptr || script_runtime_root->objects == nullptr)
         return;
-    append_script_text_delimiter(buffer, nullptr, '\r');
-    append_script_text_delimiter(buffer, nullptr, '\n');
+    append_script_text_delimiter(buffer, {}, '\r');
+    append_script_text_delimiter(buffer, {}, '\n');
     for(ScriptObjectState *object = script_runtime_root->objects; object != nullptr; object = object->next)
     {
         append_script_text_property(buffer, 1, object->name);
@@ -738,7 +722,7 @@ void serialize_script_object_states(ScriptTextBuffer *buffer)
                 append_script_text_delimiter(buffer, object->field_names[index], ':');
                 append_script_text_integer(buffer, object->integer_values[index], ' ');
             }
-            if(object->string_values[index][0] != '\0')
+            if(!object->string_values[index].empty())
             {
                 append_script_text_delimiter(buffer, object->field_names[index], ':');
                 append_script_text_delimiter(buffer, object->string_values[index], ' ');
@@ -747,12 +731,12 @@ void serialize_script_object_states(ScriptTextBuffer *buffer)
             append_script_text_delimiter(buffer, (object->active_field_mask & field_mask) != 0 ? "ON" : "OFF", ' ');
             field_mask *= 2;
         }
-        if(object->mouse_visual_name[0] != '\0')
+        if(!object->mouse_visual_name.empty())
         {
             append_script_text_scope(buffer, 0x0d000000);
             append_script_text_delimiter(buffer, object->mouse_visual_name, ' ');
         }
-        if(object->alternate_mouse_visual_name[0] != '\0')
+        if(!object->alternate_mouse_visual_name.empty())
         {
             append_script_text_scope(buffer, 0x20000000);
             append_script_text_delimiter(buffer, object->alternate_mouse_visual_name, ' ');
@@ -774,10 +758,10 @@ void serialize_script_object_states(ScriptTextBuffer *buffer)
 }
 
 
-RuntimeVisualObject *find_runtime_visual_object(const char *name)
+RuntimeVisualObject *find_runtime_visual_object(std::string_view name)
 {
     for(RuntimeVisualObject *object = script_runtime_root->visual_objects; object != nullptr; object = object->next)
-        if(strings_equal(name, object->name))
+        if(object->name == name)
             return object;
 
     return nullptr;
@@ -834,17 +818,17 @@ uint32_t read_runtime_event_record(uintptr_t *record, int32_t advance)
 }
 
 
-int32_t select_pointer_region_scene(RuntimePointerRegion *region)
+int32_t select_pointer_region_scene(RuntimeTreeLink84 *region)
 {
-    region->current_scene_bit = 0;
-    if(region->scene_mask == 0)
+    region->pointer_current_scene_bit = 0;
+    if(region->command_mask == 0)
         return -1;
-    region->current_scene_bit = region->first_scene_bit != 0 ? region->first_scene_bit : 1;
-    uint32_t state_mask = region->state_object != nullptr ? region->state_object->command_mask : 0;
+    region->pointer_current_scene_bit = region->primary_command_bit != 0 ? region->primary_command_bit : 1;
+    uint32_t state_mask = region->owner_object != nullptr ? region->owner_object->command_mask : 0;
     for(int32_t attempts = 0; attempts < 32; ++attempts)
     {
-        uint32_t bit = region->current_scene_bit;
-        if((bit & region->scene_mask) != 0)
+        uint32_t bit = region->pointer_current_scene_bit;
+        if((bit & region->command_mask) != 0)
         {
             int32_t index = 0;
             for(uint32_t shifted = bit; shifted != 1; shifted >>= 1)
@@ -852,15 +836,15 @@ int32_t select_pointer_region_scene(RuntimePointerRegion *region)
             if((runtime_scene_slots[index].flags & SCRIPT_IMAGE_DOUBLE_SIZE) == 0 || (bit & state_mask) != 0)
                 return index;
         }
-        region->current_scene_bit = bit == 0x80000000 ? 1 : bit * 2;
+        region->pointer_current_scene_bit = bit == 0x80000000 ? 1 : bit * 2;
     }
-    region->current_scene_bit = 0;
+    region->pointer_current_scene_bit = 0;
 
     return -1;
 }
 
 
-uint32_t synchronize_runtime_pointer_owner_slots(void *owner_identity, void *tree_identity, RuntimePointerRegion *region)
+uint32_t synchronize_runtime_pointer_owner_slots(void *owner_identity, void *tree_identity, RuntimeTreeLink84 *region)
 {
     RuntimeNamedNode *node = script_runtime_root->runtime_nodes;
     while(node != nullptr && node->identity != owner_identity)
@@ -887,7 +871,7 @@ uint32_t synchronize_runtime_pointer_owner_slots(void *owner_identity, void *tre
             update_runtime_tree_link_0084(tree_identity, link->identity, 0, 0, 0, 0, 0, object, nullptr, 0, object->command_mask, SCRIPT_INTEGER_INVALID);
             if(link->primary_resource_identity != nullptr)
             {
-                const void *file_name = nullptr;
+                std::optional<std::string_view> file_name;
                 if((object->mouse_flags & SCRIPT_IMAGE_NATURAL_MOUSE) == 0)
                     file_name = object->mouse_visual_name;
                 else if(object->visual_object != nullptr)
@@ -910,7 +894,8 @@ uint32_t synchronize_runtime_pointer_owner_slots(void *owner_identity, void *tre
 }
 
 
-RuntimeGenericBackendChild *attach_runtime_generic_backend_child(void *resource_identity, void *fixed_resource_identity, void *secondary_resource_identity, uintptr_t selection, uint32_t flags)
+RuntimeGenericBackendChild *attach_runtime_generic_backend_child(void *resource_identity, void *fixed_resource_identity, void *secondary_resource_identity, RuntimeGenericTextSelection selection,
+    uint32_t flags)
 {
     RuntimeGenericBackendChild *child = nullptr;
     RuntimeLockRecord *resource_record = acquire_runtime_lock_record(resource_identity);
@@ -990,12 +975,13 @@ void rebuild_runtime_tree_resources(void *identity)
             link->resource_identity = construct_runtime_resource(link->file_name, 0, 0, 0, 0, 0, 0, RUNTIME_RESOURCE_NATURAL_MOUSE | RUNTIME_RESOURCE_ONE_STEP);
 
     void *previous_owner = nullptr;
-    for(RuntimePointerRegion *region = runtime_pointer_regions; region != nullptr; region = region->next)
+    for(RuntimeTreeLink84 *region = runtime_pointer_regions; region != nullptr; region = region->next)
     {
-        if(region->owner_identity != nullptr && region->owner_identity != previous_owner)
+        void *owner_identity = (void *)region->owner_group_identity;
+        if(owner_identity != nullptr && owner_identity != previous_owner)
         {
-            previous_owner = region->owner_identity;
-            synchronize_runtime_pointer_owner_slots(region->owner_identity, runtime_pointer_root_identity, region);
+            previous_owner = owner_identity;
+            synchronize_runtime_pointer_owner_slots(owner_identity, runtime_pointer_root_identity, region);
         }
     }
 
@@ -1067,7 +1053,7 @@ void rebuild_runtime_tree_resources(void *identity)
                 configuration_flags = RUNTIME_GENERIC_CHILD_MODE_200;
             if((flags & RUNTIME_RESOURCE_TYPE_ANIMATION) != 0)
                 configuration_flags |= RUNTIME_GENERIC_CHILD_SELECTION_OVERRIDE;
-            attach_runtime_generic_backend_child(link->resource_identity, link->fixed_name_node->resource_identity, link->secondary_link->resource_identity, 0, configuration_flags);
+            attach_runtime_generic_backend_child(link->resource_identity, link->fixed_name_node->resource_identity, link->secondary_link->resource_identity, uint32_t{}, configuration_flags);
         }
     }
 
@@ -1095,12 +1081,13 @@ void rebuild_runtime_pointer_resources()
         return;
 
     void *previous_owner = nullptr;
-    for(RuntimePointerRegion *region = runtime_pointer_regions; region != nullptr; region = region->next)
+    for(RuntimeTreeLink84 *region = runtime_pointer_regions; region != nullptr; region = region->next)
     {
-        if(region->owner_identity != nullptr && previous_owner != region->owner_identity)
+        void *owner_identity = (void *)region->owner_group_identity;
+        if(owner_identity != nullptr && previous_owner != owner_identity)
         {
-            previous_owner = region->owner_identity;
-            synchronize_runtime_pointer_owner_slots(region->owner_identity, runtime_pointer_root_identity, region);
+            previous_owner = owner_identity;
+            synchronize_runtime_pointer_owner_slots(owner_identity, runtime_pointer_root_identity, region);
         }
         region->previous_owner_identity = nullptr;
         count = runtime_resource_count;
@@ -1186,27 +1173,27 @@ uint32_t handle_runtime_left_button_up()
     runtime_pointer_event_record[11] = 0x10000000;
     if((runtime_scene_control_flags & RUNTIME_HOST_POINTER_MODE_MASK) == RUNTIME_HOST_POINTER_MODE_PRIMARY)
     {
-        RuntimePointerRegion *region = (RuntimePointerRegion *)find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
-        if(region != nullptr && region->scene_mask != 0)
+        RuntimeTreeLink84 *region = find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
+        if(region != nullptr && region->command_mask != 0)
         {
             int32_t scene_index;
-            if(region->current_scene_bit == 0)
+            if(region->pointer_current_scene_bit == 0)
             {
                 scene_index = select_pointer_region_scene(region);
             }
             else
             {
                 scene_index = 0;
-                for(uint32_t bit = region->current_scene_bit; bit != 1; bit >>= 1)
+                for(uint32_t bit = region->pointer_current_scene_bit; bit != 1; bit >>= 1)
                     ++scene_index;
             }
             if(scene_index != -1 && (runtime_scene_slots[scene_index].flags & SCRIPT_IMAGE_DOUBLE_SIZE) == 0)
             {
-                runtime_pointer_state_mask = region->current_scene_bit;
+                runtime_pointer_state_mask = region->pointer_current_scene_bit;
                 runtime_pointer_event_record[11] |= 1;
-                if(region->state_object != nullptr)
+                if(region->owner_object != nullptr)
                 {
-                    runtime_pointer_event_state_object = region->state_object;
+                    runtime_pointer_event_state_object = region->owner_object;
                     runtime_pointer_event_record[11] = (runtime_pointer_event_record[11] & ~1u) | 5;
                 }
                 runtime_pointer_event_record[11] |= 8;
@@ -1233,8 +1220,7 @@ uint32_t handle_runtime_left_button_down()
     const uint32_t mode = runtime_scene_control_flags & RUNTIME_HOST_POINTER_MODE_MASK;
     if(mode != RUNTIME_HOST_POINTER_MODE_MASK)
     {
-        const char empty_name[0x20]{};
-        if(has_runtime_pointer_inventory_pack() == 0 && find_runtime_tree_descendant_identity_by_name(runtime_pointer_root_identity, empty_name) == nullptr)
+        if(has_runtime_pointer_inventory_pack() == 0 && find_runtime_tree_descendant_identity_by_name(runtime_pointer_root_identity, "") == nullptr)
         {
             if((runtime_scene_control_flags & RUNTIME_HOST_SCENE_TRANSITION_GUARDED) == 0)
                 set_flag_2 = true;
@@ -1246,12 +1232,12 @@ uint32_t handle_runtime_left_button_down()
     }
     if(mode == RUNTIME_HOST_POINTER_MODE_PRIMARY)
     {
-        RuntimePointerRegion *region = (RuntimePointerRegion *)find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
+        RuntimeTreeLink84 *region = find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
         if(region != nullptr)
         {
-            const uint32_t state_mask = region->state_object != nullptr ? region->state_object->command_mask : 0;
-            const uint32_t original_bit = region->current_scene_bit;
-            const uint32_t eligible_mask = region->scene_mask | state_mask;
+            const uint32_t state_mask = region->owner_object != nullptr ? region->owner_object->command_mask : 0;
+            const uint32_t original_bit = region->pointer_current_scene_bit;
+            const uint32_t eligible_mask = region->command_mask | state_mask;
             if(eligible_mask != 0 && original_bit != 0)
             {
                 uint32_t attempts = 0;
@@ -1260,22 +1246,22 @@ uint32_t handle_runtime_left_button_down()
                 {
                     do
                     {
-                        region->current_scene_bit = region->current_scene_bit == 0x80000000 ? 1 : region->current_scene_bit * 2;
+                        region->pointer_current_scene_bit = region->pointer_current_scene_bit == 0x80000000 ? 1 : region->pointer_current_scene_bit * 2;
                         ++attempts;
-                    } while(attempts < 32 && (eligible_mask & region->current_scene_bit) == 0);
+                    } while(attempts < 32 && (eligible_mask & region->pointer_current_scene_bit) == 0);
                     scene_index = 0;
-                    for(uint32_t bit = region->current_scene_bit; bit != 1; bit >>= 1)
+                    for(uint32_t bit = region->pointer_current_scene_bit; bit != 1; bit >>= 1)
                         ++scene_index;
-                } while(attempts < 32 && (region->current_scene_bit & state_mask) == 0 && (runtime_scene_slots[scene_index].flags & SCRIPT_IMAGE_DOUBLE_SIZE) != 0);
+                } while(attempts < 32 && (region->pointer_current_scene_bit & state_mask) == 0 && (runtime_scene_slots[scene_index].flags & SCRIPT_IMAGE_DOUBLE_SIZE) != 0);
                 if(attempts < 33)
                 {
-                    const bool is_view = strings_equal(runtime_scene_slots[scene_index].name, "IView");
+                    const bool is_view = runtime_scene_slots[scene_index].name == "IView";
                     if(is_view)
                     {
                         set_flag_2 = false;
                         set_flag_4 = false;
                     }
-                    const bool is_hide = strings_equal(runtime_scene_slots[scene_index].name, "Hide");
+                    const bool is_hide = runtime_scene_slots[scene_index].name == "Hide";
                     if(is_hide)
                     {
                         set_flag_2 = false;
@@ -1283,17 +1269,17 @@ uint32_t handle_runtime_left_button_down()
                     }
                     if(is_view || is_hide)
                     {
-                        runtime_pointer_state_mask = region->current_scene_bit;
-                        runtime_pointer_event_record[11] = region->state_object == nullptr ? 1 : 5;
-                        if(region->state_object != nullptr)
-                            runtime_pointer_event_state_object = region->state_object;
+                        runtime_pointer_state_mask = region->pointer_current_scene_bit;
+                        runtime_pointer_event_record[11] = region->owner_object == nullptr ? 1 : 5;
+                        if(region->owner_object != nullptr)
+                            runtime_pointer_event_state_object = region->owner_object;
                         runtime_pointer_event_record[11] |= 8;
                         runtime_pointer_event_record[0] = (uintptr_t)region;
                         enqueue_runtime_pointer_event();
                     }
                     else
                     {
-                        if(region->current_scene_bit != original_bit)
+                        if(region->pointer_current_scene_bit != original_bit)
                         {
                             set_flag_2 = false;
                             set_flag_4 = false;
@@ -1342,18 +1328,18 @@ uint32_t handle_runtime_right_button_down()
     const uint32_t mode = runtime_scene_control_flags & RUNTIME_HOST_POINTER_MODE_MASK;
     if(mode == RUNTIME_HOST_POINTER_MODE_PRIMARY)
     {
-        RuntimePointerRegion *region = (RuntimePointerRegion *)find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
-        if(region == nullptr || region->scene_mask == 0)
+        RuntimeTreeLink84 *region = find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
+        if(region == nullptr || region->command_mask == 0)
             return 0;
         int32_t scene_index;
-        if(region->current_scene_bit == 0)
+        if(region->pointer_current_scene_bit == 0)
         {
             scene_index = select_pointer_region_scene(region);
         }
         else
         {
             scene_index = 0;
-            for(uint32_t bit = region->current_scene_bit; bit != 1; bit >>= 1)
+            for(uint32_t bit = region->pointer_current_scene_bit; bit != 1; bit >>= 1)
                 ++scene_index;
         }
         if(scene_index == -1)
@@ -1361,12 +1347,12 @@ uint32_t handle_runtime_right_button_down()
         const uint32_t slot_flags = runtime_scene_slots[scene_index].flags;
         if((slot_flags & SCRIPT_IMAGE_DOUBLE_SIZE) == 0)
         {
-            runtime_pointer_state_mask = region->current_scene_bit;
+            runtime_pointer_state_mask = region->pointer_current_scene_bit;
             runtime_pointer_event_record[11] = 1;
-            if(region->state_object != nullptr)
+            if(region->owner_object != nullptr)
             {
                 runtime_pointer_event_record[11] = 5;
-                runtime_pointer_event_state_object = region->state_object;
+                runtime_pointer_event_state_object = region->owner_object;
             }
             runtime_pointer_event_record[11] |= 8;
             runtime_pointer_event_record[0] = (uintptr_t)region;
@@ -1375,16 +1361,16 @@ uint32_t handle_runtime_right_button_down()
         }
         if((slot_flags & SCRIPT_IMAGE_DOUBLE_SIZE) != SCRIPT_IMAGE_DOUBLE_SIZE)
             return 0;
-        ScriptObjectState *object = region->state_object;
-        if(object != nullptr && (region->current_scene_bit & object->command_mask) != 0)
+        ScriptObjectState *object = region->owner_object;
+        if(object != nullptr && (region->pointer_current_scene_bit & object->command_mask) != 0)
         {
             runtime_scene_control_flags |= (RUNTIME_HOST_POINTER_MODE_SECONDARY | RUNTIME_HOST_PALETTE_STATE);
-            runtime_pointer_state_mask = region->current_scene_bit;
+            runtime_pointer_state_mask = region->pointer_current_scene_bit;
             RuntimeVisualObject *visual = object->visual_object;
             runtime_pointer_state_owner = object;
             if(visual == nullptr && (object->mouse_flags & SCRIPT_IMAGE_NATURAL_MOUSE) == 0)
             {
-                visual = (RuntimeVisualObject *)create_or_update_runtime_visual_object(object, object->mouse_visual_name, 0, 0, 0, object->image_flags);
+                visual = (RuntimeVisualObject *)create_or_update_runtime_visual_object(object->name, object->mouse_visual_name, 0, 0, 0, object->image_flags);
                 visual->flags &= ~RUNTIME_VISUAL_RESOURCE_CHANGED;
                 visual->scene_identity = construct_runtime_resource(visual->file_name, 0, 0, 0, 0, 0, 0, visual->palette_flags | 2);
                 object->visual_object = visual;
@@ -1403,14 +1389,14 @@ uint32_t handle_runtime_right_button_down()
     else if(mode == RUNTIME_HOST_POINTER_MODE_MASK)
     {
         runtime_pointer_event_record[11] = 3;
-        RuntimePointerRegion *region = (RuntimePointerRegion *)find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
+        RuntimeTreeLink84 *region = find_global_runtime_tree_link_0084_by_identity(active_runtime_pointer_region);
         if(region != nullptr)
         {
             runtime_pointer_event_record[0] = (uintptr_t)region;
             runtime_pointer_event_record[11] |= 8;
-            if(region->state_object != nullptr && runtime_pointer_state_owner != region->state_object)
+            if(region->owner_object != nullptr && runtime_pointer_state_owner != region->owner_object)
             {
-                runtime_pointer_event_state_object = region->state_object;
+                runtime_pointer_event_state_object = region->owner_object;
                 runtime_pointer_event_record[11] |= 4;
             }
         }
@@ -1438,9 +1424,9 @@ uint32_t update_runtime_pointer_region(int32_t x, int32_t y)
     RuntimeTreeNode *root = find_runtime_tree_node_by_identity(runtime_pointer_root_identity);
     if(root == nullptr)
         return 0;
-    RuntimePointerRegion *selected = nullptr;
-    for(RuntimePointerRegion *region = runtime_pointer_regions; region != nullptr; region = region->next)
-        if(region->left <= x && x <= region->right && region->top <= y && y <= region->bottom && (selected == nullptr || selected->priority < region->priority))
+    RuntimeTreeLink84 *selected = nullptr;
+    for(RuntimeTreeLink84 *region = runtime_pointer_regions; region != nullptr; region = region->next)
+        if(region->x <= x && x <= (int32_t)region->width && region->y <= y && y <= (int32_t)region->height && (selected == nullptr || selected->parameter < region->parameter))
             selected = region;
     if(selected != nullptr)
     {
@@ -1468,7 +1454,7 @@ uint32_t update_runtime_pointer_region(int32_t x, int32_t y)
                     return 0;
                 }
             }
-            RuntimeVisualObject *visual = selected->visual_override != nullptr ? selected->visual_override : root->default_visual;
+            RuntimeVisualObject *visual = selected->mouse_visual != nullptr ? selected->mouse_visual : root->default_visual;
             if(visual == nullptr)
             {
                 switch_runtime_scene(nullptr);
@@ -1485,13 +1471,13 @@ uint32_t update_runtime_pointer_region(int32_t x, int32_t y)
         }
         else
         {
-            uint32_t mask = selected->scene_mask;
-            if(selected->state_object != nullptr)
-                mask |= selected->state_object->command_mask;
+            uint32_t mask = selected->command_mask;
+            if(selected->owner_object != nullptr)
+                mask |= selected->owner_object->command_mask;
             runtime_pointer_event_record[11] = 8;
             runtime_pointer_event_record[0] = (uintptr_t)selected;
             enqueue_runtime_pointer_event();
-            if(selected->state_object != runtime_pointer_state_owner)
+            if(selected->owner_object != runtime_pointer_state_owner)
             {
                 if((runtime_pointer_state_mask & mask) != 0)
                 {
@@ -1554,7 +1540,7 @@ bool has_runtime_pointer_inventory_pack()
 }
 
 
-int32_t activate_default_comment_scene(const char *name)
+int32_t activate_default_comment_scene(std::string_view name)
 {
     if((runtime_scene_control_flags & (RUNTIME_HOST_POINTER_MODE_SECONDARY | RUNTIME_HOST_DEFAULT_COMMENT_SCENE_ACTIVE)) != 0 || (runtime_scene_control_flags & RUNTIME_HOST_SCRIPT_TREE_ACTIVE) == 0
         || current_runtime_scene_identity == nullptr)
@@ -1580,7 +1566,7 @@ void activate_runtime_tree_node_comment(RuntimeTreeNode *node)
 }
 
 
-void deactivate_default_comment_scene(const char *name)
+void deactivate_default_comment_scene(std::string_view name)
 {
     if((runtime_scene_control_flags & (RUNTIME_HOST_SCRIPT_TREE_ACTIVE | RUNTIME_HOST_DEFAULT_COMMENT_SCENE_LOCKED)) == (RUNTIME_HOST_SCRIPT_TREE_ACTIVE | RUNTIME_HOST_DEFAULT_COMMENT_SCENE_LOCKED))
     {

@@ -268,7 +268,7 @@ bool load_scene_description(const SfsArchive &archive, const std::vector<std::st
 }
 
 
-std::vector<const SceneNode *> find_scene_links(const SceneDescription &description, const std::string &link)
+std::vector<const SceneNode *> find_scene_links(const SceneDescription &description, std::string_view link)
 {
     std::vector<const SceneNode *> matches;
     std::vector<const SceneNode *> pending;

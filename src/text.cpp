@@ -50,8 +50,7 @@ RuntimeGenericBackend *create_runtime_generic_backend(uintptr_t text_address, ui
         return nullptr;
     auto *backend = add_owned_object(runtime_generic_backend_owners);
     backend->identity = backend;
-    backend->text_size = text_size;
-    backend->text = (const char *)text_address;
+    backend->text = std::string_view((const char *)text_address, text_size);
     backend->next = runtime_generic_backend_head;
     runtime_generic_backend_head = backend;
 
@@ -106,20 +105,20 @@ void *find_next_runtime_generic_backend_child(void *previous_identity)
 }
 
 
-int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t category, const char *name)
+int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t category, std::string_view name)
 {
     uint32_t position = 0;
     int32_t found_category;
-    char token[32];
+    std::string_view token;
     do
     {
         do
         {
             found_category = 0;
-            token[0] = '\0';
-            while(position < backend->text_size && backend->text[position] != '=')
+            token = {};
+            while(position < backend->text.size() && backend->text[position] != '=')
                 ++position;
-            if(backend->text[position] == '=')
+            if(position < backend->text.size() && backend->text[position] == '=')
             {
                 while(backend->text[position] != '\t' && backend->text[position] != '\n' && backend->text[position] != '\r')
                 {
@@ -130,17 +129,16 @@ int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t 
                         break;
                 }
                 uint32_t input = position + 1;
-                uint32_t length = 0;
-                while(backend->text[input] != '=' && length < 30)
-                    token[length++] = backend->text[input++];
-                token[length] = '\0';
-                if(std::strcmp(token, "section") == 0)
+                while(input < backend->text.size() && backend->text[input] != '=')
+                    ++input;
+                token = backend->text.substr(position + 1, input - position - 1);
+                if(token == "section")
                     found_category = 0x10;
-                if(std::strcmp(token, "entry") == 0)
+                if(token == "entry")
                     found_category = 0x20;
-                if(std::strcmp(token, "control") == 0)
+                if(token == "control")
                     found_category = 0x30;
-                if(std::strcmp(token, "text") == 0)
+                if(token == "text")
                     found_category = 0x40;
                 position = input + 1;
             }
@@ -152,12 +150,12 @@ int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t 
 
         if(position != RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND)
         {
-            uint32_t length = 0;
-            while(backend->text[position] != ' ' && (uint8_t)backend->text[position] != 9 && (uint8_t)backend->text[position] != 0x3b && length < 30)
-                token[length++] = backend->text[position++];
-            token[length] = '\0';
+            const uint32_t start = position;
+            while(position < backend->text.size() && backend->text[position] != ' ' && (uint8_t)backend->text[position] != 9 && (uint8_t)backend->text[position] != 0x3b)
+                ++position;
+            token = backend->text.substr(start, position - start);
         }
-    } while(std::strcmp(token, name) != 0 && position != RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND);
+    } while(token != name && position != RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND);
 
     int32_t result = -1;
     if(position != RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND)
@@ -165,7 +163,7 @@ int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t 
         result = (int32_t)(position + 1);
         if(found_category != 0x20)
         {
-            const uint32_t size = backend->text_size;
+            const uint32_t size = (uint32_t)backend->text.size();
             while(true)
             {
                 if(position < size)
@@ -188,7 +186,7 @@ int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t 
 }
 
 
-RuntimeGenericBackendChild *create_runtime_generic_backend_child(void *backend_identity, void *font_identity, const uintptr_t *context, uintptr_t selection, uint32_t flags)
+RuntimeGenericBackendChild *create_runtime_generic_backend_child(void *backend_identity, void *font_identity, const uintptr_t *context, RuntimeGenericTextSelection selection, uint32_t flags)
 {
     RuntimeGenericBackendChild *child = nullptr;
     RuntimeGenericBackend *backend = acquire_runtime_generic_backend(backend_identity);
@@ -198,21 +196,21 @@ RuntimeGenericBackendChild *create_runtime_generic_backend_child(void *backend_i
         uint32_t parser_position;
         uint32_t text_search_position;
         uint32_t additional_flags;
-        if((selection >> 16) == 0)
+        if(const auto *numeric_selection = std::get_if<uint32_t>(&selection))
         {
-            default_selection = selection & 0xffff;
+            default_selection = *numeric_selection & 0xffff;
             parser_position = 0;
             text_search_position = 0;
             additional_flags = RUNTIME_GENERIC_CHILD_ALTERNATE_DELIMITER;
         }
         else
         {
-            const char *name = (const char *)selection;
+            const std::string_view name = std::get<std::string_view>(selection);
             int32_t entry_position = find_runtime_generic_text_entry(backend, 0x20, name);
             if(entry_position != -1)
             {
                 uint32_t position = (uint32_t)entry_position;
-                default_selection = parse_runtime_generic_integer(backend->text, &position, backend->text_size, 0);
+                default_selection = parse_runtime_generic_integer(backend->text, &position, (uint32_t)backend->text.size(), 0);
             }
             parser_position = find_runtime_generic_text_entry(backend, 0x30, name);
             additional_flags = 0;
@@ -344,13 +342,14 @@ RuntimeGenericBackendChild *acquire_runtime_generic_backend_child(void *identity
 }
 
 
-int32_t parse_runtime_generic_integer(const char *text, uint32_t *position, uint32_t end, uint32_t flags)
+int32_t parse_runtime_generic_integer(std::string_view text, uint32_t *position, uint32_t end, uint32_t flags)
 {
+    end = std::min<uint32_t>(end, text.size());
     uint32_t cursor = *position;
     const char alternate_stop = (flags & RUNTIME_GENERIC_CHILD_ALTERNATE_DELIMITER) == 0 ? ':' : '#';
     while(cursor < end && text[cursor] != ';' && text[cursor] != '@' && text[cursor] != alternate_stop && (text[cursor] < '0' || text[cursor] > '9'))
         ++cursor;
-    if(text[cursor] < '0' || text[cursor] > '9')
+    if(cursor >= end || text[cursor] < '0' || text[cursor] > '9')
         return RUNTIME_GENERIC_TEXT_INTEGER_INVALID;
     if(text[cursor] == '+')
         ++cursor;
@@ -358,27 +357,28 @@ int32_t parse_runtime_generic_integer(const char *text, uint32_t *position, uint
     if(negative)
         ++cursor;
     int32_t value = 0;
-    while(text[cursor] >= '0' && text[cursor] <= '9')
+    while(cursor < end && text[cursor] >= '0' && text[cursor] <= '9')
     {
         value = text[cursor] - '0' + value * 10;
         ++cursor;
     }
     if(negative)
         value = -value;
-    *position = text[cursor] == ';' ? cursor : cursor + 1;
+    *position = cursor < end && text[cursor] == ';' ? cursor : std::min(cursor + 1, end);
 
     return value;
 }
 
 
-int32_t skip_runtime_generic_statement(const char *text, uint32_t *position, uint32_t end, uint32_t flags)
+int32_t skip_runtime_generic_statement(std::string_view text, uint32_t *position, uint32_t end, uint32_t flags)
 {
+    end = std::min<uint32_t>(end, text.size());
     uint32_t cursor = *position;
     do
     {
         while(cursor < end && text[cursor] != ';' && text[cursor] != '@')
             ++cursor;
-        if(text[cursor] == '@')
+        if(cursor < end && text[cursor] == '@')
         {
             if((flags & RUNTIME_GENERIC_CHILD_ALTERNATE_DELIMITER) == 0)
             {
@@ -407,31 +407,31 @@ int32_t skip_runtime_generic_statement(const char *text, uint32_t *position, uin
 }
 
 
-int32_t parse_runtime_generic_directive(const char *text, uint32_t *position, uint32_t end, uint32_t flags)
+int32_t parse_runtime_generic_directive(std::string_view text, uint32_t *position, uint32_t end, uint32_t flags)
 {
     if((flags & RUNTIME_MEDIA_CLOSE_REQUESTED) != 0)
         return RUNTIME_GENERIC_TEXT_DIRECTIVE_CURRENT;
+    end = std::min<uint32_t>(end, text.size());
     uint32_t cursor = *position;
-    char name[32]{};
     while(cursor < end && text[cursor] != '@' && text[cursor] != '[')
         ++cursor;
-    if(text[cursor] != '@')
+    if(cursor >= end || text[cursor] != '@')
         return RUNTIME_GENERIC_TEXT_DIRECTIVE_INVALID;
     ++cursor;
-    uint32_t length = 0;
-    while(cursor < end && length < 30 && text[cursor] != '@' && text[cursor] != ':' && text[cursor] != '[')
-        name[length++] = text[cursor++];
-    name[length] = '\0';
+    const uint32_t name_start = cursor;
+    while(cursor < end && text[cursor] != '@' && text[cursor] != ':' && text[cursor] != '[')
+        ++cursor;
+    const std::string_view name = text.substr(name_start, cursor - name_start);
     if(cursor == end || text[cursor] == '[')
         return RUNTIME_GENERIC_TEXT_DIRECTIVE_INVALID;
     int32_t result = RUNTIME_GENERIC_TEXT_DIRECTIVE_INVALID;
-    if(length == 0 || std::strcmp(name, "THIS") == 0)
+    if(name.empty() || name == "THIS")
         result = RUNTIME_GENERIC_TEXT_DIRECTIVE_CURRENT;
-    if(std::strcmp(name, "TEXT") == 0)
+    if(name == "TEXT")
         result = RUNTIME_GENERIC_TEXT_DIRECTIVE_REFERENCE;
-    if(std::strcmp(name, "JMP") == 0)
+    if(name == "JMP")
         result = RUNTIME_GENERIC_TEXT_DIRECTIVE_JUMP;
-    if(std::strcmp(name, "END") == 0)
+    if(name == "END")
         result = RUNTIME_GENERIC_TEXT_DIRECTIVE_END;
     *position = cursor + 1;
 
@@ -464,37 +464,38 @@ uint32_t build_runtime_generic_backend_child_state(void *identity, uint32_t sele
     {
         RuntimeGenericBackend *parent = child->parent;
         uint32_t cursor = child->parser_position;
-        const char *text = parent->text;
+        const std::string_view text = parent->text;
+        const uint32_t text_size = (uint32_t)text.size();
         flags = child->flags;
         uint32_t parsed_selection;
         do
         {
-            parsed_selection = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
+            parsed_selection = (uint32_t)parse_runtime_generic_integer(text, &cursor, text_size, flags);
             if(parsed_selection == effective_selection && parsed_selection != RUNTIME_GENERIC_TEXT_INTEGER_INVALID)
             {
                 child->computed_state[0] = 0;
                 child->flags |= RUNTIME_GENERIC_CHILD_STATE_VALID;
                 child->computed_state[4] = (uint32_t)(uintptr_t)child->font_identity;
-                child->computed_state[3] = (uint32_t)(uintptr_t)text;
+                child->computed_state[3] = (uint32_t)(uintptr_t)text.data();
 
                 uint32_t state_start;
                 uint32_t following_selection;
                 do
                 {
                     state_start = cursor;
-                    skip_runtime_generic_statement(text, &cursor, parent->text_size, flags);
-                    following_selection = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
+                    skip_runtime_generic_statement(text, &cursor, text_size, flags);
+                    following_selection = (uint32_t)parse_runtime_generic_integer(text, &cursor, text_size, flags);
                 } while(following_selection == effective_selection);
 
                 cursor = state_start;
-                child->computed_state[5] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
-                child->computed_state[6] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
-                child->computed_state[7] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
-                child->computed_state[8] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
-                child->computed_state[1] = select_runtime_generic_text(&child->computed_state[11], text, &cursor, parent->text_size, child->text_search_position, child->font_identity, flags);
+                child->computed_state[5] = (uint32_t)parse_runtime_generic_integer(text, &cursor, text_size, flags);
+                child->computed_state[6] = (uint32_t)parse_runtime_generic_integer(text, &cursor, text_size, flags);
+                child->computed_state[7] = (uint32_t)parse_runtime_generic_integer(text, &cursor, text_size, flags);
+                child->computed_state[8] = (uint32_t)parse_runtime_generic_integer(text, &cursor, text_size, flags);
+                child->computed_state[1] = select_runtime_generic_text(&child->computed_state[11], text, &cursor, text_size, child->text_search_position, child->font_identity, flags);
                 child->computed_state[9] = parsed_selection;
-                child->computed_state[2] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
-                child->computed_state[10] = (uint32_t)parse_runtime_generic_integer(text, &cursor, parent->text_size, flags);
+                child->computed_state[2] = (uint32_t)parse_runtime_generic_integer(text, &cursor, text_size, flags);
+                child->computed_state[10] = (uint32_t)parse_runtime_generic_integer(text, &cursor, text_size, flags);
                 if(child->computed_state[1] == RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND)
                     child->computed_state[0] = RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND;
                 if(child->computed_state[5] == RUNTIME_GENERIC_TEXT_INTEGER_INVALID)
@@ -505,7 +506,7 @@ uint32_t build_runtime_generic_backend_child_state(void *identity, uint32_t sele
                     child->computed_state[2] = 0;
                 break;
             }
-            skip_runtime_generic_statement(text, &cursor, parent->text_size, flags);
+            skip_runtime_generic_statement(text, &cursor, text_size, flags);
         } while(parsed_selection != RUNTIME_GENERIC_TEXT_INTEGER_INVALID);
     }
 
@@ -537,7 +538,7 @@ void publish_runtime_generic_backend_child_state(void *identity, const uint32_t 
         if(descriptor != nullptr)
             child->descriptor = *descriptor;
         if(child->descriptor.pixels != 0)
-            draw_runtime_generic_text(child->parent->text, child->parent->text_size, state, child->font_identity, &child->descriptor, child->flags);
+            draw_runtime_generic_text(child->parent->text, (uint32_t)child->parent->text.size(), state, child->font_identity, &child->descriptor, child->flags);
     }
     std::memcpy(child->state, state, sizeof(child->state));
     child->flags &= ~1u;
@@ -668,21 +669,18 @@ uint32_t draw_runtime_font_glyph(DisplaySceneDescriptor *destination, uint8_t ch
 }
 
 
-uint32_t initialize_runtime_standalone_text(const char *text, uint32_t x, uint32_t y, void *font_identity, uint32_t low_color, uint32_t high_color, RuntimeStandaloneTextState *state)
+uint32_t initialize_runtime_standalone_text(std::string_view text, uint32_t x, uint32_t y, void *font_identity, uint32_t low_color, uint32_t high_color, RuntimeStandaloneTextState *state)
 {
     if(get_runtime_media_backend_type(font_identity) != 0xac)
         return 0;
 
-    uint32_t text_length = 0;
-    while(text[text_length] != '\0')
-        ++text_length;
-    const uint32_t end = text_length + 1;
-    if(text_length == 0)
+    if(text.empty())
         return 0;
 
-    std::memset(state, 0, sizeof(*state));
+    std::fill(std::begin(state->layout_state), std::end(state->layout_state), 0);
+    std::fill(std::begin(state->bounds), std::end(state->bounds), 0);
     uint32_t position = 0;
-    measure_runtime_generic_text(state->bounds, text, &position, end, font_identity, 0);
+    measure_runtime_generic_text(state->bounds, text, &position, (uint32_t)text.size(), font_identity, 0);
     state->text = text;
     state->font_identity = font_identity;
     state->x = x;
@@ -696,18 +694,15 @@ uint32_t initialize_runtime_standalone_text(const char *text, uint32_t x, uint32
 
 void draw_runtime_standalone_text(RuntimeStandaloneTextState *state, DisplaySceneDescriptor *destination)
 {
-    uint32_t text_length = 0;
-    while(state->text[text_length] != '\0')
-        ++text_length;
     uint32_t generic_state[9]{};
     generic_state[1] = state->layout_state[1];
     generic_state[7] = state->low_color;
     generic_state[8] = state->high_color;
-    draw_runtime_generic_text(state->text, text_length + 1, generic_state, state->font_identity, destination, 0);
+    draw_runtime_generic_text(state->text, (uint32_t)state->text.size(), generic_state, state->font_identity, destination, 0);
 }
 
 
-void draw_runtime_generic_text(const char *text, uint32_t end, const uint32_t *state, void *font_identity, DisplaySceneDescriptor *destination, uint32_t flags)
+void draw_runtime_generic_text(std::string_view text, uint32_t end, const uint32_t *state, void *font_identity, DisplaySceneDescriptor *destination, uint32_t flags)
 {
     uint32_t cursor = state[1];
     RuntimeMediaBackend *font = acquire_runtime_media_backend(font_identity);
@@ -821,7 +816,7 @@ release:
 }
 
 
-void measure_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *position, uint32_t end, void *font_identity, uint32_t flags)
+void measure_runtime_generic_text(uint32_t *bounds, std::string_view text, uint32_t *position, uint32_t end, void *font_identity, uint32_t flags)
 {
     uint32_t cursor = *position;
     std::memset(bounds, 0, 4 * sizeof(*bounds));
@@ -971,7 +966,7 @@ release:
 }
 
 
-uint32_t select_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *position, uint32_t end, uint32_t search_position, void *font_identity, uint32_t flags)
+uint32_t select_runtime_generic_text(uint32_t *bounds, std::string_view text, uint32_t *position, uint32_t end, uint32_t search_position, void *font_identity, uint32_t flags)
 {
     uint32_t cursor = *position;
     uint32_t result = RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND;

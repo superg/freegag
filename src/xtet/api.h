@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <stdint.h>
 #include "../portable_types.h"
 #include "../runtime_input.h"
@@ -44,7 +45,7 @@ struct GameHostServices
     AnimationDelayCallback delay_animation;
 };
 
-void initialize_game(GameHostContext *host_context, const GameHostServices &services, const char *sfs_name);
+void initialize_game(GameHostContext *host_context, const GameHostServices &services, const std::filesystem::path &sfs_path);
 void set_host_event_callback(HostEventCallback callback);
 void set_input_drain_callback(InputDrainCallback callback);
 uint32_t dispatch_game_input(const freegag::RuntimeInputEvent &event);

@@ -33,7 +33,6 @@ struct CdfArchive;
 struct AsyncFileHost;
 struct AsyncFileRecord;
 struct ScriptRuntimeRoot;
-struct ScriptTextBuffer;
 struct RuntimeGameHostContext;
 struct DisplaySceneNode;
 struct DisplayPixelFormatDescriptor
@@ -109,7 +108,7 @@ struct ApplicationState
     bool pointer_inside_window;
     bool gary;
     uint32_t host_event_type;
-    ScriptTextBuffer *script_state;
+    const std::string *script_state;
     std::string startup_config;
     std::string game_user_directory;
     std::string startup_cdf;

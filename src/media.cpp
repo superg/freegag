@@ -1,5 +1,7 @@
 #include "media.h"
 #include <chrono>
+#include <cstddef>
+#include <cstring>
 #include <exception>
 #include <iostream>
 #include <mutex>
@@ -902,8 +904,9 @@ void process_runtime_animation_audio_chunks(RuntimeAnimationBackend *animation)
         }
         else if(chunk_type == 0x600 && (backend.media_flags & RUNTIME_MEDIA_AUDIO_DISABLED) == 0)
         {
-            auto *sound_chunk = (RuntimeAnimationSoundFormatChunk *)chunk;
-            backend.sound_handle = create_runtime_sound_handle(&sound_chunk->format);
+            RuntimePcmFormat format;
+            std::memcpy(&format, (const uint8_t *)chunk + offsetof(RuntimeAnimationSoundFormatChunk, format), sizeof(format));
+            backend.sound_handle = create_runtime_sound_handle(&format);
         }
         animation->source_cursor = (uint8_t *)animation->source_cursor + payload_size;
     }

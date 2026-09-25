@@ -50,16 +50,15 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
     else
         query = std::get_if<HostStateFieldQuery>(&event.payload);
 
-    // Script identifiers are compared as complete zero-padded 32-byte fields, not as C strings.
-    char query_object_name[0x20]{};
-    char query_field_name[0x20]{};
+    std::string query_object_name;
+    std::string query_field_name;
     if(query != nullptr)
     {
-        copy_string(query_object_name, query->object_name.c_str());
-        copy_string(query_field_name, query->field_name.c_str());
+        query_object_name = query->object_name;
+        query_field_name = query->field_name;
     }
 
-    uint32_t script_boolean_value;
+    ScriptValue script_boolean_value;
     if(handle_scripted_save_load_message(state, event.command))
         return uint32_t{};
     const auto command = (HostApplicationCommand)event.command;
@@ -74,7 +73,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         if(query != nullptr)
         {
             script_boolean_value = command == HostApplicationCommand::AUTORUN_QUERY_PLAY_AVAILABLE ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
-            resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
+            resolve_state_field_reference(query_object_name, query_field_name, script_boolean_value);
         }
         break;
 
@@ -91,7 +90,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         if(query != nullptr)
         {
             script_boolean_value = state.snapshot && (state.snapshot->flags & APPLICATION_LOAD_DISABLED) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
-            resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
+            resolve_state_field_reference(query_object_name, query_field_name, script_boolean_value);
         }
         break;
 
@@ -104,7 +103,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
                                     ? APPLICATION_SAVE_DISABLED
                                     : (command == HostApplicationCommand::QUERY_RESUME_DISABLED ? APPLICATION_RESUME_DISABLED : APPLICATION_NEW_GAME_DISABLED);
             script_boolean_value = state.snapshot && (state.snapshot->flags & mask) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
-            resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
+            resolve_state_field_reference(query_object_name, query_field_name, script_boolean_value);
         }
         break;
 
@@ -112,7 +111,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         if((state.flags & APPLICATION_FULLSCREEN_AVAILABLE) != 0 && query != nullptr)
         {
             script_boolean_value = (state.flags & APPLICATION_FULLSCREEN_PREFERENCE) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
-            resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
+            resolve_state_field_reference(query_object_name, query_field_name, script_boolean_value);
         }
         break;
 
@@ -122,7 +121,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         {
             const uint32_t mask = command == HostApplicationCommand::QUERY_SOUND_MUTED ? APPLICATION_SOUND_MUTED : APPLICATION_SUBTITLES_ENABLED;
             script_boolean_value = (state.flags & mask) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
-            resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
+            resolve_state_field_reference(query_object_name, query_field_name, script_boolean_value);
         }
         break;
 
@@ -130,7 +129,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         if(query != nullptr)
         {
             script_boolean_value = (state.flags & APPLICATION_FULLSCREEN_AVAILABLE) != 0 ? SCRIPT_BOOLEAN_FALSE : SCRIPT_BOOLEAN_TRUE;
-            resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
+            resolve_state_field_reference(query_object_name, query_field_name, script_boolean_value);
         }
         break;
 
@@ -186,7 +185,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         if(query != nullptr)
         {
             script_boolean_value = (state.flags & APPLICATION_PREFERENCES_CHANGED) != 0 ? SCRIPT_BOOLEAN_TRUE : SCRIPT_BOOLEAN_FALSE;
-            resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
+            resolve_state_field_reference(query_object_name, query_field_name, script_boolean_value);
             state.flags &= ~APPLICATION_PREFERENCES_CHANGED;
         }
         break;
@@ -224,12 +223,12 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             if(pending_runtime_resource_path.empty())
             {
                 if(!state.startup_cdf.empty())
-                    select_runtime_resource(state.startup_cdf.c_str());
+                    select_runtime_resource(state.startup_cdf);
             }
             else if(!mount_runtime_archive(pending_runtime_resource_path))
                 throw std::runtime_error(std::format("unable to mount runtime CDF: {}", pending_runtime_resource_path));
             synchronize_runtime_subtitle_preference(state);
-            construct_runtime_resource(state.startup_config.c_str(), 0, 0, 0, 0, 0, 0, 0);
+            construct_runtime_resource(state.startup_config, 0, 0, 0, 0, 0, 0, 0);
             synchronize_runtime_subtitle_preference(state);
             state.snapshot.reset();
             runtime_command_state = 0;
@@ -238,7 +237,8 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         if(state.startup_config != "AUTORUN.CFG" && state.script_state != nullptr)
         {
             std::string auto_save_path = (std::filesystem::path(state.game_user_directory) / get_save_file_naming_policy(state).auto_save_file_name).generic_string();
-            const bool saved = write_synchronized_cdf_package(auto_save_path.c_str(), nullptr, nullptr, state.script_state);
+            const bool saved =
+                write_synchronized_cdf_package(auto_save_path, std::nullopt, nullptr, state.script_state == nullptr ? std::nullopt : std::optional<std::string_view>(*state.script_state));
             (void)saved;
         }
         if((state.flags & APPLICATION_WINDOWED) != 0)
@@ -305,14 +305,6 @@ void set_runtime_script_property(ScriptRuntimeProperty property, RuntimeGenericR
 
     case ScriptRuntimeProperty::AVAILABLE_SCENE_TRANSITIONS:
         runtime_available_scene_transitions = (uint32_t)(uintptr_t)value & RUNTIME_SCENE_TRANSITION_AVAILABILITY_MASK;
-        break;
-
-    case ScriptRuntimeProperty::RESOURCE_PATH:
-        select_runtime_resource((const char *)value);
-        break;
-
-    case ScriptRuntimeProperty::RELEASE_RESOURCE:
-        release_runtime_memory_resource((char *)value);
         break;
 
     case ScriptRuntimeProperty::SHARED_VALUE:
@@ -412,18 +404,6 @@ void get_runtime_script_property(ScriptRuntimeProperty property, void **value, v
         *(uint32_t *)result = runtime_available_scene_transitions;
         break;
 
-    case ScriptRuntimeProperty::RESOURCE_PATH:
-        copy_string((char *)result, runtime_display_context.active_archive_name.c_str());
-        break;
-
-    case ScriptRuntimeProperty::RESOURCE_DATA:
-    {
-        void *data;
-        int32_t storage;
-        load_runtime_resource((const char *)*value, &data, (uint32_t *)result, &storage, 0x20000000);
-        *value = data;
-        break;
-    }
     case ScriptRuntimeProperty::SHARED_VALUE:
         *(uint32_t *)result = runtime_property_value;
         break;
@@ -459,7 +439,20 @@ void get_runtime_script_property(ScriptRuntimeProperty property, void **value, v
 }
 
 
-bool initialize_graphics_host(std::string_view game_data_directory, int16_t width, uint16_t height, const char *window_title)
+void load_runtime_script_resource(std::string_view name, void **data, uint32_t *size)
+{
+    int32_t storage;
+    load_runtime_resource(name, data, size, &storage, 0x20000000);
+}
+
+
+std::string_view get_runtime_script_resource_path()
+{
+    return runtime_display_context.active_archive_name;
+}
+
+
+bool initialize_graphics_host(std::string_view game_data_directory, int16_t width, uint16_t height, std::string_view window_title)
 {
     if((runtime_scene_control_flags & RUNTIME_HOST_INITIALIZED) != 0)
         return true;
@@ -491,7 +484,8 @@ bool initialize_graphics_host(std::string_view game_data_directory, int16_t widt
     {
         runtime_pointer_x = 0;
         runtime_pointer_y = 0;
-        initialized = initialize_sdl_presenter(runtime_game_host_context.width, runtime_game_host_context.height, window_title) == 0;
+        const std::string title(window_title);
+        initialized = initialize_sdl_presenter(runtime_game_host_context.width, runtime_game_host_context.height, title.c_str()) == 0;
     }
 
     runtime_target_flags = RUNTIME_TARGET_ACTIVE;
@@ -504,6 +498,10 @@ bool initialize_graphics_host(std::string_view game_data_directory, int16_t widt
     graphics_script_runtime_root.self = &graphics_script_runtime_root;
     graphics_script_runtime_root.set_property = set_runtime_script_property;
     graphics_script_runtime_root.get_property = get_runtime_script_property;
+    graphics_script_runtime_root.select_resource = select_runtime_resource;
+    graphics_script_runtime_root.load_resource = load_runtime_script_resource;
+    graphics_script_runtime_root.release_resource = [](std::string_view name) { release_runtime_memory_resource(name); };
+    graphics_script_runtime_root.get_resource_path = get_runtime_script_resource_path;
     set_script_runtime_root_if_valid(&graphics_script_runtime_root);
     runtime_resource_cache_parent_identity = get_or_create_runtime_named_node("OpenMemoryFilesList");
     set_runtime_named_node_enabled(runtime_resource_cache_parent_identity, 1);
@@ -561,7 +559,7 @@ void disable_unavailable_saved_game_actions(ApplicationState &state)
     for(const std::filesystem::directory_entry &entry : std::filesystem::directory_iterator(game_user_directory))
     {
         const std::string file_name = entry.path().filename().generic_string();
-        if(entry.is_regular_file() && parse_manual_save_file_name(file_name.c_str(), naming, nullptr))
+        if(entry.is_regular_file() && parse_manual_save_file_name(file_name, naming, nullptr))
         {
             found_save = true;
             break;
@@ -990,11 +988,11 @@ void process_state_activation(ApplicationState &state, RuntimeTreeNode *tree)
 }
 
 
-void finish_application_state_load(ApplicationState &state, const char *path)
+void finish_application_state_load(ApplicationState &state, const std::filesystem::path &path)
 {
-    if(path == nullptr)
+    if(path.empty())
         return;
-    state.pending_runtime_resource_path = path;
+    state.pending_runtime_resource_path = path.generic_string();
     state.flags |= APPLICATION_RESUME_DISABLED;
     state.startup_config = "START.CFG";
     switch_runtime_scene(nullptr);
@@ -1012,7 +1010,7 @@ bool finish_synchronized_state_operation(int result)
 }
 
 
-bool write_synchronized_cdf_package(const char *path, const char *comment, const uint8_t *bitmap, const ScriptTextBuffer *script_state)
+bool write_synchronized_cdf_package(const std::filesystem::path &path, std::optional<std::string_view> comment, const uint8_t *bitmap, std::optional<std::string_view> script_state)
 {
     if((graphics_host_flags & RUNTIME_HOST_INITIALIZED) == 0)
         return false;
@@ -1022,13 +1020,13 @@ bool write_synchronized_cdf_package(const char *path, const char *comment, const
 }
 
 
-void set_runtime_paths_once(const char *first_path, const char *second_path)
+void set_runtime_paths_once(std::string_view first_path, std::string_view second_path)
 {
     if((graphics_host_flags & RUNTIME_HOST_TREE_SWITCH_PENDING) == 0)
     {
         lock_runtime_mutex(&runtime_display_context.path_mutex);
-        copy_string(runtime_display_context.first_runtime_path, first_path);
-        copy_string(runtime_display_context.second_runtime_path, second_path);
+        runtime_display_context.first_runtime_path = first_path;
+        runtime_display_context.second_runtime_path = second_path;
         graphics_host_flags |= RUNTIME_HOST_TREE_SWITCH_PENDING;
         unlock_runtime_mutex(&runtime_display_context.path_mutex);
     }
@@ -1156,30 +1154,6 @@ void clear_application_lock_flag(ApplicationState &state)
     state.flags = previous_flags & ~APPLICATION_LOCKED;
     if((previous_flags & APPLICATION_RUNTIME_ACTIVE) == 0)
         state.flags &= ~APPLICATION_CURSOR_OUTSIDE;
-}
-
-
-int append_string(char *destination, const char *source)
-{
-    int length = 0;
-    while(destination[length] != '\0')
-        ++length;
-
-    return length + copy_string(destination + length, source);
-}
-
-
-bool strings_equal(const char *left, const char *right)
-{
-    for(;;)
-    {
-        if(*left != *right)
-            return false;
-        if(*left == '\0')
-            return true;
-        ++left;
-        ++right;
-    }
 }
 
 

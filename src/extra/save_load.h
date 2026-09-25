@@ -1,6 +1,10 @@
 #pragma once
 
-#include <stdint.h>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
 
 
 
@@ -13,24 +17,22 @@ struct RuntimeTreeNode;
 
 struct SaveFileNamingPolicy
 {
-    const char *auto_save_file_name;
-    const char *manual_save_prefix;
-    const char *manual_save_extension;
+    std::string_view auto_save_file_name;
+    std::string_view manual_save_prefix;
+    std::string_view manual_save_extension;
 };
 
 struct ArchiveCommentEntry
 {
-    char path[0x104];
-    char comment[0x104];
+    std::filesystem::path path;
+    std::string comment;
     uint32_t numeric_identifier;
-    char file_name[0x104];
+    std::string file_name;
 };
 
 struct ArchiveCommentCollection
 {
-    ArchiveCommentEntry *entries;
-    uint32_t count;
-    uint32_t capacity;
+    std::vector<ArchiveCommentEntry> entries;
     uint32_t next_identifier;
 };
 
@@ -48,10 +50,9 @@ enum ArchiveCommentEnumerationResult : uint32_t
 };
 
 const SaveFileNamingPolicy &get_save_file_naming_policy(const ApplicationState &state);
-bool parse_manual_save_file_name(const char *file_name, const SaveFileNamingPolicy &policy, uint32_t *identifier);
-uint32_t enumerate_archive_comment_entries(const char *game_user_directory, const SaveFileNamingPolicy &policy, ArchiveCommentCollection *collection);
-void destroy_archive_comment_collection(ArchiveCommentCollection *collection);
-const char *save_load_screen_section(SaveLoadScreenMode mode);
+bool parse_manual_save_file_name(std::string_view file_name, const SaveFileNamingPolicy &policy, uint32_t *identifier);
+uint32_t enumerate_archive_comment_entries(const std::filesystem::path &game_user_directory, const SaveFileNamingPolicy &policy, ArchiveCommentCollection &collection);
+std::string_view save_load_screen_section(SaveLoadScreenMode mode);
 bool request_scripted_save_load_screen(const ApplicationState &state, SaveLoadScreenMode mode);
 bool handle_scripted_save_load_message(ApplicationState &state, uintptr_t message);
 void on_scripted_save_load_tree_rebuilt(RuntimeTreeNode *tree);

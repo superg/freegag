@@ -14,8 +14,8 @@
 namespace freegag
 {
 
-constexpr char game_preferences_section[] = "Game";
-constexpr char window_preferences_section[] = "Window";
+constexpr std::string_view game_preferences_section = "Game";
+constexpr std::string_view window_preferences_section = "Window";
 
 using PreferenceKey = std::pair<std::string, std::string>;
 using Preferences = std::map<PreferenceKey, std::string>;
@@ -56,23 +56,23 @@ Preferences parse_preferences(const std::filesystem::path &path)
 }
 
 
-bool read_preference_bool(const Preferences &preferences, const char *key, bool default_value = false)
+bool read_preference_bool(const Preferences &preferences, std::string_view key, bool default_value = false)
 {
-    const auto found = preferences.find({ game_preferences_section, key });
+    const auto found = preferences.find({ std::string(game_preferences_section), std::string(key) });
     if(found == preferences.end())
         return default_value;
-    if(compare_ascii_case_insensitive(found->second.c_str(), "true") == 0)
+    if(compare_ascii_case_insensitive(found->second, "true") == 0)
         return true;
-    if(compare_ascii_case_insensitive(found->second.c_str(), "false") == 0)
+    if(compare_ascii_case_insensitive(found->second, "false") == 0)
         return false;
 
     return default_value;
 }
 
 
-bool read_preference_number(const Preferences &preferences, const char *section, const char *key, int64_t minimum, int64_t maximum, int64_t *result)
+bool read_preference_number(const Preferences &preferences, std::string_view section, std::string_view key, int64_t minimum, int64_t maximum, int64_t *result)
 {
-    const auto found = preferences.find({ section, key });
+    const auto found = preferences.find({ std::string(section), std::string(key) });
     if(found == preferences.end() || found->second.empty())
         return false;
 

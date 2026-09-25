@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string_view>
 #include "runtime_input.h"
 #include "runtime_types.h"
 
@@ -19,7 +20,7 @@ struct HostXtEtEvent;
 
 uint32_t create_runtime_game_sound(const xtet::PcmFormat *format);
 void unload_runtime_game_dll();
-bool load_and_initialize_runtime_game_dll(const char *path);
+bool load_and_initialize_runtime_game_dll(std::string_view path);
 uint32_t stop_runtime_game_dll();
 uint32_t pause_runtime_game_dll();
 uint32_t resume_runtime_game_dll();

@@ -1,6 +1,9 @@
 #pragma once
 
+#include <array>
 #include <string>
+#include <string_view>
+#include <variant>
 #include <vector>
 #include "application_types.h"
 #include "runtime_services.h"
@@ -111,14 +114,6 @@ enum ScriptRuntimeFlag : uint32_t
     SCRIPT_RUNTIME_NO_PALETTE_ADJUSTMENT = 0x04000000
 };
 
-struct ScriptTextBuffer
-{
-    uint32_t length;
-    uint32_t capacity;
-    char *data;
-    std::vector<char> storage;
-};
-
 struct RuntimeTreeNode;
 struct RuntimeGenericResourceNode;
 struct RuntimeTreeLink84;
@@ -128,36 +123,37 @@ struct RuntimeVisualObject;
 struct ScriptParserState
 {
     RuntimeTreeNode *owner;
-    char *name;
-    char *creation_text;
-    char *scratch_text;
+    std::string_view name;
+    std::string *creation_text;
+    std::string *scratch_text;
     RuntimeGenericResourceNode *resource;
-    const char *text;
-    uint32_t text_length;
+    std::string_view text;
     uint32_t start_offset;
     uint32_t cursor;
     RuntimeVisualObject *primary_visual;
 };
 
+using ScriptValue = std::variant<std::monostate, ScriptBooleanValue, int32_t, std::string>;
+
 
 
 struct ScriptObjectState
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     ScriptObjectState *next;
-    char field_names[32][0x20];
+    std::array<std::string, 32> field_names;
     uint32_t field_count;
     uint32_t mouse_flags;
-    char mouse_visual_name[0x20];
-    char alternate_mouse_visual_name[0x20];
+    std::string mouse_visual_name;
+    std::string alternate_mouse_visual_name;
     RuntimeVisualObject *visual_object;
     RuntimeVisualObject *alternate_visual_object;
     uint32_t image_flags;
     uint32_t command_mask;
     uint32_t active_field_mask;
     int32_t integer_values[32];
-    char string_values[32][0x20];
+    std::array<std::string, 32> string_values;
 };
 
 
@@ -170,7 +166,7 @@ struct ScriptObjectSlot
 
 struct ScriptObjectContainer
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     ScriptObjectContainer *next;
     uint32_t current_mask;
@@ -181,11 +177,11 @@ struct ScriptObjectContainer
 
 struct RuntimeVisualObject
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     RuntimeVisualObject *next;
-    char file_name[0x20];
-    char serialized_file[0x104];
+    std::string file_name;
+    std::string serialized_file;
     int32_t position_x;
     int32_t position_y;
     void *previous_scene_identity;
@@ -196,33 +192,9 @@ struct RuntimeVisualObject
 
 
 
-struct RuntimePointerRegion
-{
-    char name[0x20];
-    void *identity;
-    RuntimePointerRegion *next;
-    uint32_t link_movement_flags;
-    int32_t left;
-    int32_t top;
-    int32_t right;
-    int32_t bottom;
-    uint32_t link_movement_deadline;
-    uint32_t scene_mask;
-    uint32_t first_scene_bit;
-    uint32_t current_scene_bit;
-    uint32_t priority;
-    RuntimeVisualObject *visual_override;
-    void *owner_identity;
-    ScriptObjectState *state_object;
-    RuntimeTreePrimaryResourceLink *primary_resource;
-    void *previous_owner_identity;
-    void *previous_primary_resource_identity;
-};
-
-
 struct RuntimeSceneSlot
 {
-    char name[0x20];
+    std::string name;
     RuntimeVisualObject *visual_object;
     uint32_t flags;
 };
@@ -231,7 +203,7 @@ struct RuntimeResourceCacheEntry;
 
 struct RuntimeNamedNode
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     uint32_t flags;
     uint32_t visible_entry_count;
@@ -241,33 +213,21 @@ struct RuntimeNamedNode
     int32_t zone_right;
     int32_t zone_bottom;
     uint32_t status;
-    union
-    {
-        RuntimeNamedNode *children;
-        RuntimeResourceCacheEntry *cache_entries;
-    };
-    union
-    {
-        RuntimeNamedNode *child_sentinel;
-        RuntimeResourceCacheEntry *cache_entry_sentinel;
-    };
-    union
-    {
-        RuntimeNamedNode *child_cursor;
-        RuntimeResourceCacheEntry *cache_entry_cursor;
-    };
+    RuntimeResourceCacheEntry *cache_entries;
+    RuntimeResourceCacheEntry *cache_entry_sentinel;
+    RuntimeResourceCacheEntry *cache_entry_cursor;
 };
 
 
 struct RuntimeResourceCacheEntry
 {
-    char name[0x20];
+    std::string name;
     void *data;
     uint32_t size;
     uint32_t flags_and_references;
     RuntimeResourceCacheEntry *next;
     RuntimeResourceCacheEntry *previous;
-    char full_name[0x104];
+    std::string full_name;
     std::vector<uint8_t> owned_data;
 };
 
@@ -280,7 +240,7 @@ struct RuntimeExpandedListResource
 
 struct RuntimeGenericResourceNode
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     void *resource_data;
     uint32_t current_position;
@@ -313,7 +273,7 @@ struct RuntimeTreeNode
     void *identity;
     RuntimeTreeNode *parent;
     uint32_t flags;
-    char class_name[0x20];
+    std::string class_name;
     RuntimeTreeNode *iterator_current;
     uint32_t iterator_ascending;
     RuntimeTreeParserContext *parser_contexts;
@@ -342,7 +302,7 @@ struct RuntimeTreeNode
 
 struct RuntimeTreeAuxiliaryNode
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     RuntimeTreeAuxiliaryNode *next;
 };
@@ -350,10 +310,10 @@ struct RuntimeTreeAuxiliaryNode
 
 struct RuntimeFixedNameListNode
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     uint32_t flags;
-    char serialized_value[0x20];
+    std::string serialized_value;
     uint32_t resource_flags;
     void *resource_identity;
     void *previous_resource_identity;

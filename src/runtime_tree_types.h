@@ -3,6 +3,7 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 #include "audio_types.h"
 #include "runtime_services.h"
@@ -174,26 +175,17 @@ struct AsyncFileRecord
 
 struct RuntimeTreeParserContext
 {
-    RuntimeTreeNode *owner;
-    char *name_pointer;
-    char *creation_text_pointer;
-    char *scratch_text_pointer;
-    RuntimeGenericResourceNode *resource;
-    void *resource_data;
-    uint32_t resource_metadata;
-    uint32_t start_offset;
-    uint32_t cursor;
-    RuntimeVisualObject *primary_visual;
-    char creation_text[0x104];
-    char scratch_text[0x104];
-    char name[0x20];
+    ScriptParserState parser;
+    std::string name;
+    std::string creation_text;
+    std::string scratch_text;
     RuntimeTreeParserContext *next;
 };
 
 
 struct RuntimeTreeSceneLink
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     uint32_t z;
     int32_t x;
@@ -208,11 +200,11 @@ struct RuntimeTreeSceneLink
 
 struct RuntimeTreePrimaryResourceLink
 {
-    char identifier[0x20];
+    std::string identifier;
     void *identity;
     RuntimeTreePrimaryResourceLink *next;
     uint32_t flags;
-    char file_name[0x20];
+    std::string file_name;
     void *resource_identity;
     uint32_t movement_deadline;
     uint32_t image_flags;
@@ -233,9 +225,9 @@ struct RuntimeTreePrimaryResourceLink
 
 struct RuntimeTreeSecondaryResourceLink
 {
-    char name[0x20];
+    std::string name;
     void *identity;
-    char file_name[0x20];
+    std::string file_name;
     void *resource_identity;
     RuntimeTreeSecondaryResourceLink *next;
 };
@@ -244,7 +236,7 @@ struct RuntimeTreeSecondaryResourceLink
 
 struct RuntimeTreeLink84
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     RuntimeTreeLink84 *next;
     uint32_t movement_flags;
@@ -279,7 +271,7 @@ struct RuntimeTreeLink84
 
 struct RuntimeTreeLink7C
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     RuntimeTreeLink7C *next;
     ScriptParserState parser;
@@ -308,7 +300,7 @@ struct RuntimeTreeLink7C
 
 struct RuntimeTreeLink8C
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     RuntimeTreeLink8C *next;
     uint32_t time;
@@ -377,12 +369,16 @@ struct ScriptRuntimeRoot
     uint32_t transient_index_2;
     void (*set_property)(ScriptRuntimeProperty property, RuntimeGenericResourceNode *value);
     void (*get_property)(ScriptRuntimeProperty property, void **resource_data, void *result);
+    void (*select_resource)(std::string_view path);
+    void (*load_resource)(std::string_view name, void **data, uint32_t *size);
+    void (*release_resource)(std::string_view name);
+    std::string_view (*get_resource_path)();
     uint32_t volume;
     uint32_t resource_variant;
-    char language[0x20];
-    char inventory_name[0x20];
-    char exception_text[0x104];
-    char default_auxiliary_names[0x104];
+    std::string language;
+    std::string inventory_name;
+    std::string exception_text;
+    std::string default_auxiliary_names;
     uint32_t command_definition_count;
     RuntimeCommandDefinition command_definitions[32];
     RuntimeGenericResourceNode *generic_resources;
@@ -397,11 +393,7 @@ struct ScriptRuntimeRoot
         RuntimeTreePrimaryResourceLink *global_primary_resource_links;
     };
     RuntimeTreeLink7C *global_link_007c_head;
-    union
-    {
-        RuntimeTreeLink84 *global_link_0084_head;
-        RuntimePointerRegion *global_pointer_regions;
-    };
+    RuntimeTreeLink84 *global_link_0084_head;
     ScriptObjectContainer *containers;
     RuntimeTreeLink8C *global_link_008c_head;
     RuntimeTreeSecondaryResourceLink *global_secondary_resource_links;
@@ -412,16 +404,12 @@ struct ScriptRuntimeRoot
         RuntimeTreePrimaryResourceLink *global_primary_resource_link_tail;
     };
     RuntimeTreeLink7C *global_link_007c_tail;
-    union
-    {
-        RuntimeTreeLink84 *global_link_0084_tail;
-        RuntimePointerRegion *global_pointer_region_tail;
-    };
+    RuntimeTreeLink84 *global_link_0084_tail;
     ScriptObjectContainer *container_tail;
     RuntimeTreeLink8C *global_link_008c_tail;
     RuntimeTreeSecondaryResourceLink *global_secondary_resource_link_tail;
     RuntimeTreeSceneLink *global_scene_link_tail;
-    std::unique_ptr<ScriptTextBuffer> serialized_script;
+    std::string serialized_script;
     ScriptRuntimeOwnership ownership;
 };
 

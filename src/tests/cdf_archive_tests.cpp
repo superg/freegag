@@ -60,7 +60,7 @@ uint32_t set_async_file_position(AsyncFileRecord *, uint32_t)
 }
 
 
-AsyncFileRecord *open_async_file_record(AsyncFileHost *, const char *, uint32_t, uint32_t, uint32_t)
+AsyncFileRecord *open_async_file_record(AsyncFileHost *, const std::filesystem::path &, uint32_t, uint32_t, uint32_t)
 {
     return nullptr;
 }
@@ -94,7 +94,7 @@ void test_case_insensitive_entry_lookup()
 {
     const CdfTemporaryDirectory directory;
     const std::filesystem::path archive_path = directory.path / "fixture.cdf";
-    CdfArchive *writer = create_cdf_writer(archive_path.string().c_str(), 4);
+    CdfArchive *writer = create_cdf_writer(archive_path, 4);
     require_cdf(writer != nullptr, "unable to create CDF fixture");
 
     const std::array<uint8_t, 3> bitmap{ 'B', 'M', 1 };
@@ -107,7 +107,7 @@ void test_case_insensitive_entry_lookup()
     require_cdf(append_cdf_writer_entry(writer, "EMPTY.DAT", empty.data(), 0, 0) != 0, "unable to write zero-size CDF entry");
     finalize_cdf_writer(writer);
 
-    CdfArchive *archive = open_cdf_archive(archive_path.string().c_str(), 0);
+    CdfArchive *archive = open_cdf_archive(archive_path, 0);
     require_cdf(archive != nullptr, "unable to reopen CDF fixture");
 
     CdfEntryInfo entry{};
