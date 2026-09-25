@@ -38,6 +38,7 @@ bool tokenize_asset_manifest(const std::vector<uint8_t> &bytes, std::vector<std:
             return false;
         tokens.emplace_back((const char *)bytes.data() + start, offset - start);
     }
+
     return true;
 }
 
@@ -98,6 +99,7 @@ bool load_script(const SfsArchive &archive, const std::string &path, AssetManife
         }
     }
     active_scripts.pop_back();
+
     return depth == 0;
 }
 
@@ -116,6 +118,7 @@ bool load_asset_manifest(const SfsArchive &archive, const std::vector<std::strin
         if(!archive.find(path))
             return false;
     manifest = std::move(loaded);
+
     return true;
 }
 

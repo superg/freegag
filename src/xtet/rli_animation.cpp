@@ -80,6 +80,7 @@ bool decode_rle8(const uint8_t *source, size_t source_size, uint32_t width, uint
             }
         }
     }
+
     return false;
 }
 
@@ -173,6 +174,7 @@ bool decode_rli_animation(const std::string &path, const std::vector<uint8_t> &b
                 return false;
         }
     }
+
     return true;
 }
 
@@ -192,6 +194,7 @@ bool load_rli_animations(const SfsArchive &archive, const std::vector<std::strin
         }
         animations.push_back(std::move(animation));
     }
+
     return true;
 }
 

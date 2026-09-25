@@ -46,6 +46,7 @@ void write_text(const std::filesystem::path &path, const std::string &text)
 std::string read_text(const std::filesystem::path &path)
 {
     std::ifstream stream(path, std::ios::binary);
+
     return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
 }
 
@@ -165,5 +166,6 @@ int main()
         std::cerr << exception.what() << '\n';
         return 1;
     }
+
     return 0;
 }

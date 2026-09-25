@@ -52,6 +52,7 @@ bool RuntimeTables::set(size_t table_index, size_t slot_index, void *value)
     if(table_index >= tables_.size() || slot_index >= slot_count_)
         return false;
     tables_[table_index][slot_index] = value;
+
     return true;
 }
 

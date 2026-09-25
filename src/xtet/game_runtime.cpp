@@ -19,21 +19,26 @@ uint32_t dispatch_game_input(uint32_t gameplay_state, const freegag::RuntimeInpu
         if(callbacks.destroy)
             callbacks.destroy();
         break;
+
     case freegag::RuntimeInputType::KEY_DOWN:
         if(callbacks.key_down)
             callbacks.key_down(event.key);
         break;
+
     case freegag::RuntimeInputType::BUTTON_DOWN:
         if(event.button == SDL_BUTTON_LEFT && callbacks.mouse_button)
             callbacks.mouse_button(true);
         break;
+
     case freegag::RuntimeInputType::BUTTON_UP:
         if(event.button == SDL_BUTTON_LEFT && callbacks.mouse_button)
             callbacks.mouse_button(false);
         break;
+
     default:
         break;
     }
+
     return 0;
 }
 
@@ -86,6 +91,7 @@ bool set_game_paused(uint32_t &gameplay_state, bool paused, const std::function<
             return false;
         gameplay_state = 1;
     }
+
     return true;
 }
 
@@ -103,6 +109,7 @@ bool GameplayRuntime::initialize(size_t board_width, size_t last_scene_slot, con
     last_scene_slot_ = last_scene_slot;
     progress_ = progress;
     result_input_deadline_ = 0;
+
     return true;
 }
 
@@ -119,6 +126,7 @@ bool GameplayRuntime::updateTick(uint32_t family_random, uint32_t shape_random, 
         if(!spawn_falling_figurine(family_random, shape_random, orientation_random, family_balance_, board_, entries_, *figurine, value, last_scene_slot_, board_change_callback))
             return nullptr;
         figurines_.push_back(std::move(figurine));
+
         return value;
     };
     if(!update_game_tick(geometry, definitions, board_, entries_, active_value_, progress_, spawn_callback, match_callback, tick_result, cascade_result, board_change_callback, progress_callback))
@@ -126,6 +134,7 @@ bool GameplayRuntime::updateTick(uint32_t family_random, uint32_t shape_random, 
     if(previous_state == 1 && (progress_.gameplay_state == 2 || progress_.gameplay_state == 3))
         result_input_deadline_ = current_time + RESULT_INPUT_DELAY_MILLISECONDS;
     discardRemovedFigurines();
+
     return true;
 }
 
@@ -138,6 +147,7 @@ bool GameplayRuntime::handleInput(GameplayInput input, const FigurineGeometryTab
            progress_callback))
         return false;
     discardRemovedFigurines();
+
     return true;
 }
 

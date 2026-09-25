@@ -236,6 +236,7 @@ uint16_t read_u16(const std::vector<uint8_t> &data, size_t offset)
 {
     if(offset > data.size() || data.size() - offset < 2)
         throw std::runtime_error("unexpected end of animation");
+
     return (uint16_t)(data[offset] | (uint16_t)data[offset + 1] << 8);
 }
 
@@ -250,6 +251,7 @@ uint32_t read_u32(const std::vector<uint8_t> &data, size_t offset)
 {
     if(offset > data.size() || data.size() - offset < 4)
         throw std::runtime_error("unexpected end of animation");
+
     return (uint32_t)data[offset] | (uint32_t)data[offset + 1] << 8 | (uint32_t)data[offset + 2] << 16 | (uint32_t)data[offset + 3] << 24;
 }
 
@@ -329,6 +331,7 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path)
         stream.read((char *)result.data(), (std::streamsize)result.size());
     if(!stream)
         throw std::runtime_error("could not read file: " + path.generic_string());
+
     return result;
 }
 
@@ -337,6 +340,7 @@ std::filesystem::path resolve_input_path(const std::filesystem::path &requested,
 {
     if(!std::filesystem::is_regular_file(requested))
         throw std::runtime_error("could not open " + std::string(description) + ": " + requested.generic_string());
+
     return requested;
 }
 
@@ -345,6 +349,7 @@ bool ends_with_ascii_case_insensitive(std::string_view text, std::string_view su
 {
     if(text.size() < suffix.size())
         return false;
+
     return std::equal(suffix.rbegin(), suffix.rend(), text.rbegin(), [](unsigned char left, unsigned char right) { return std::tolower(left) == std::tolower(right); });
 }
 
@@ -466,6 +471,7 @@ std::vector<FieldSpec> settings_fields()
         add(std::move(name), FieldType::I16);
     if(offset != 866)
         throw std::runtime_error("internal settings schema size mismatch");
+
     return result;
 }
 
@@ -476,6 +482,7 @@ size_t field_width(FieldType type)
         return 1;
     if(type == FieldType::U16 || type == FieldType::I16)
         return 2;
+
     return 4;
 }
 
@@ -518,6 +525,7 @@ std::vector<std::string> fixed_string_segments(const uint8_t *data, size_t size)
         result.emplace_back((const char *)(data + start), end - start);
         start = end + 1;
     }
+
     return result;
 }
 
@@ -578,6 +586,7 @@ Header decode_header(const std::vector<uint8_t> &data)
         throw std::runtime_error("animation dimensions overflow");
     if(std::any_of(data.begin() + 42, data.begin() + 80, [](uint8_t value) { return value != 0; }) || std::any_of(data.begin() + 88, data.begin() + 128, [](uint8_t value) { return value != 0; }))
         throw std::runtime_error("FLC header contains unrecognized nonzero padding");
+
     return result;
 }
 
@@ -650,6 +659,7 @@ Prefix decode_prefix(const std::vector<uint8_t> &data, size_t *frame_offset)
         throw std::runtime_error("unsupported Animator prefix layout");
     }
     *frame_offset = offset + size;
+
     return result;
 }
 
@@ -688,6 +698,7 @@ std::optional<uint8_t> decode_palette(const std::vector<uint8_t> &data, size_t b
             ++color;
         }
     }
+
     return trailing_padding(data, begin, end, "palette chunk");
 }
 
@@ -726,6 +737,7 @@ std::optional<uint8_t> decode_byte_run(const std::vector<uint8_t> &data, size_t 
             }
         }
     }
+
     return trailing_padding(data, begin, end, "byte-run chunk");
 }
 
@@ -794,6 +806,7 @@ std::optional<uint8_t> decode_delta(const std::vector<uint8_t> &data, size_t beg
         ++y;
         --remaining;
     }
+
     return trailing_padding(data, begin, end, "SS2 chunk");
 }
 
@@ -945,6 +958,7 @@ std::optional<uint8_t> validate_postage_stamp(const std::vector<uint8_t> &data, 
     stamp.width = width;
     stamp.height = height;
     stamp.pixels.resize((size_t)width * height);
+
     return decode_byte_run(data, offset + 18, end, stamp);
 }
 
@@ -972,6 +986,7 @@ PcmFormat decode_audio_format(const std::vector<uint8_t> &data, size_t begin, si
         || (result.bits_per_sample != 8 && result.bits_per_sample != 16) || result.average_bytes_per_second != result.samples_per_second * result.block_alignment
         || result.block_alignment != result.channels * (result.bits_per_sample / 8))
         throw std::runtime_error("unsupported animation PCM format");
+
     return result;
 }
 
@@ -1043,12 +1058,15 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
             case kPostageStampChunk:
                 plan.alignment_padding = validate_postage_stamp(data, chunk_position, payload_end);
                 break;
+
             case kPaletteChunk:
                 plan.alignment_padding = decode_palette(data, payload, payload_end, decoded);
                 break;
+
             case kByteRunChunk:
                 plan.alignment_padding = decode_byte_run(data, payload, payload_end, decoded);
                 break;
+
             case kDeltaChunk:
             {
                 const std::vector<uint8_t> pixels_before = decoded.pixels;
@@ -1060,12 +1078,15 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
             case kCopyChunk:
                 std::copy_n(data.begin() + (std::ptrdiff_t)payload, decoded.pixels.size(), decoded.pixels.begin());
                 break;
+
             case kCustomChunk:
                 decode_custom(data, payload, payload_end, decoded, false, &frame.custom_area);
                 break;
+
             case kCountedCustomChunk:
                 decode_custom(data, payload, payload_end, decoded, true, &frame.custom_area);
                 break;
+
             case kAudioFormatChunk:
             {
                 const PcmFormat format = decode_audio_format(data, payload, payload_end);
@@ -1079,10 +1100,12 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
                 plan.audio_size = (uint32_t)(payload_end - payload);
                 result.audio.insert(result.audio.end(), data.begin() + (std::ptrdiff_t)payload, data.begin() + (std::ptrdiff_t)payload_end);
                 break;
+
             case kStopAudioChunk:
                 if(stored_size != 6)
                     throw std::runtime_error("audio-stop chunk has a payload");
                 break;
+
             default:
                 break;
             }
@@ -1105,6 +1128,7 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
         throw std::runtime_error("animation PCM format/data chunks are incomplete");
     if(result.audio_format)
         result.audio_path = component_base + ".WAV";
+
     return result;
 }
 
@@ -1147,6 +1171,7 @@ std::vector<uint8_t> encode_bitmap(const Image &image)
         result.insert(result.end(), image.pixels.begin() + (std::ptrdiff_t)source, image.pixels.begin() + (std::ptrdiff_t)(source + image.width));
         result.insert(result.end(), stride - image.width, 0);
     }
+
     return result;
 }
 
@@ -1179,6 +1204,7 @@ Image decode_bitmap(const std::vector<uint8_t> &data, uint16_t expected_width, u
         const uint32_t source_row = signed_height > 0 ? expected_height - 1 - row : row;
         std::copy_n(data.begin() + (std::ptrdiff_t)(pixel_offset + (size_t)source_row * stride), expected_width, result.pixels.begin() + (std::ptrdiff_t)((size_t)row * expected_width));
     }
+
     return result;
 }
 
@@ -1209,6 +1235,7 @@ std::vector<uint8_t> encode_wave(const PcmFormat &format, const std::vector<uint
     result.insert(result.end(), pcm.begin(), pcm.end());
     if((pcm.size() & 1) != 0)
         result.push_back(0);
+
     return result;
 }
 
@@ -1245,6 +1272,7 @@ std::pair<PcmFormat, std::vector<uint8_t>> decode_wave(const std::vector<uint8_t
     const size_t pcm_end = pcm_begin + pcm_size;
     if(data.size() - pcm_end != (pcm_size & 1) || (data.size() != pcm_end && data.back() != 0) || pcm_size % format.block_alignment != 0)
         throw std::runtime_error("WAV PCM data is truncated or misaligned");
+
     return { format, std::vector<uint8_t>(data.begin() + (std::ptrdiff_t)pcm_begin, data.begin() + (std::ptrdiff_t)pcm_end) };
 }
 
@@ -1310,6 +1338,7 @@ std::vector<uint8_t> encode_prefix(const Prefix &prefix)
         store_u32(result, 30, (uint32_t)prefix.cel.next_frame_offset);
         store_u16(result, 34, (uint16_t)prefix.cel.transparent_color);
     }
+
     return result;
 }
 
@@ -1433,6 +1462,7 @@ std::vector<uint8_t> encode_byte_run(const Image &image, bool *overflow = nullpt
         }
     }
     finish_even_chunk(result);
+
     return result;
 }
 
@@ -1486,6 +1516,7 @@ std::vector<uint8_t> encode_palette(const Image *previous, const Image &current)
         return {};
     store_u16(result, packet_count_offset, packet_count);
     finish_even_chunk(result);
+
     return result;
 }
 
@@ -1757,6 +1788,7 @@ running:
 
 finish:
     store_u16(output, count_position, encoder.operation_count);
+
     return encoder.operation_count;
 }
 
@@ -1838,6 +1870,7 @@ std::vector<uint8_t> encode_delta(const Image &previous, const Image &current, b
         return {};
     store_u16(result, line_count_position, encoded_lines);
     finish_even_chunk(result);
+
     return result;
 }
 
@@ -1850,6 +1883,7 @@ std::vector<uint8_t> encode_copy(const Image &image)
     if((result.size() & 1) != 0)
         result.push_back(0);
     store_u32(result, 0, (uint32_t)(image.pixels.size() + 4));
+
     return result;
 }
 
@@ -1867,6 +1901,7 @@ std::pair<uint16_t, uint16_t> postage_dimensions(uint16_t width, uint16_t height
     {
         stamp_height = 63;
     }
+
     return { (uint16_t)std::max<uint32_t>(1, stamp_width), (uint16_t)std::max<uint32_t>(1, stamp_height) };
 }
 
@@ -1945,6 +1980,7 @@ std::vector<uint8_t> encode_postage(const Image &image)
         result.push_back(0);
     store_u32(result, 0, (uint32_t)result.size());
     store_u32(result, 12, (uint32_t)(result.size() - 12));
+
     return result;
 }
 
@@ -1962,6 +1998,7 @@ std::vector<uint8_t> audio_format_chunk(const PcmFormat &format)
     append_u16(result, format.block_alignment);
     append_u16(result, format.bits_per_sample);
     store_u32(result, 0, (uint32_t)result.size());
+
     return result;
 }
 
@@ -1974,6 +2011,7 @@ std::vector<uint8_t> audio_data_chunk(uint16_t type, const std::vector<uint8_t> 
     append_chunk_header(result, type);
     result.insert(result.end(), audio.begin() + (std::ptrdiff_t)offset, audio.begin() + (std::ptrdiff_t)(offset + size));
     store_u32(result, 0, (uint32_t)result.size());
+
     return result;
 }
 
@@ -2025,6 +2063,7 @@ std::array<uint8_t, 256> canonical_palette_indices(const Image &image)
                 break;
             }
     }
+
     return indices;
 }
 
@@ -2100,6 +2139,7 @@ void restore_authoring_palette_indices(Animation &animation, const std::vector<u
                     auto encoded = encode_delta(previous, animation.frames[frame_index].image, &overflow);
                     if(plan.alignment_padding && !encoded.empty())
                         encoded.back() = *plan.alignment_padding;
+
                     return encoded.size() == chunk_size && std::equal(encoded.begin(), encoded.end(), source.begin() + (std::ptrdiff_t)chunk_offset);
                 };
                 if(!matches_source(animation.frames[frame_index - 1].image))
@@ -2176,6 +2216,7 @@ std::vector<uint32_t> encoded_frame_numbers(const Animation &animation)
     for(size_t frame_index = 0; frame_index < animation.frames.size(); ++frame_index)
         if(std::any_of(animation.frames[frame_index].chunks.begin(), animation.frames[frame_index].chunks.end(), [](const ChunkPlan &chunk) { return is_encoded_image_chunk(chunk.kind); }))
             result.push_back((uint32_t)(frame_index + 1));
+
     return result;
 }
 
@@ -2191,6 +2232,7 @@ std::vector<bool> encoded_frame_mask(const Animation &animation, const std::vect
     }
     if(result.empty() || !result.front())
         throw std::runtime_error("the first physical frame must contain encoded image data");
+
     return result;
 }
 
@@ -2209,6 +2251,7 @@ size_t assign_bitmap_names(Animation &animation, std::string_view component_base
             ++component_count;
         }
     }
+
     return component_count;
 }
 
@@ -2252,6 +2295,7 @@ uint32_t default_audio_block_size(const PcmFormat &format)
     }
     if(block_size == 0 || block_size > std::numeric_limits<uint32_t>::max())
         throw std::runtime_error("derived audio block size is outside the FLC format range");
+
     return (uint32_t)block_size;
 }
 
@@ -2335,6 +2379,7 @@ bool audio_schedules_equal(const Animation &left, const Animation &right)
         if(left_audio != right_audio)
             return false;
     }
+
     return true;
 }
 
@@ -2359,6 +2404,7 @@ std::optional<uint32_t> analyze_audio_block_size(const Animation &animation)
     derive_audio_chunks(derived, exceptional_size);
     if(!audio_schedules_equal(animation, derived))
         throw std::runtime_error("audio schedule cannot be represented by the P256MOVI timing model");
+
     return exceptional_size;
 }
 
@@ -2456,6 +2502,7 @@ std::array<uint16_t, 8> custom_compression_area(const Image &image, const std::v
         area[2] = (uint16_t)left;
         area[3] = (uint16_t)top;
     }
+
     return area;
 }
 
@@ -2491,6 +2538,7 @@ std::vector<uint8_t> encode_custom(const Image &previous, const Frame &frame, bo
     append_u16(result, counted ? 1 : 0);
     result.insert(result.end(), lines.begin(), lines.end());
     store_u32(result, 0, (uint32_t)result.size());
+
     return result;
 }
 
@@ -2665,42 +2713,51 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
             case ChunkKind::Postage:
                 chunk = encode_postage(frame.image);
                 break;
+
             case ChunkKind::Palette:
                 chunk = encode_palette(frame_index == 0 ? nullptr : &previous, frame.image);
                 if(chunk.empty())
                     throw std::runtime_error("a palette chunk is requested but the BMP palette is unchanged");
                 break;
+
             case ChunkKind::ByteRun:
                 chunk = encode_byte_run(frame.image);
                 has_visual_chunk = true;
                 break;
+
             case ChunkKind::Delta:
                 chunk = encode_delta(previous, frame.image);
                 if(chunk.empty())
                     throw std::runtime_error("frame " + std::to_string(frame_index + 1) + " requests an SS2 chunk but its BMP pixels are unchanged");
                 has_visual_chunk = true;
                 break;
+
             case ChunkKind::Copy:
                 if((frame.image.pixels.size() & 1) != 0)
                     throw std::runtime_error("type-16 literal chunks require an even pixel count for the game decoder");
                 chunk = encode_copy(frame.image);
                 has_visual_chunk = true;
                 break;
+
             case ChunkKind::AudioFormat:
                 chunk = audio_format_chunk(*animation.audio_format);
                 break;
+
             case ChunkKind::InitialAudio:
                 chunk = audio_data_chunk(kInitialAudioChunk, animation.audio, audio_offset, plan.audio_size);
                 audio_offset += plan.audio_size;
                 break;
+
             case ChunkKind::Audio:
                 chunk = audio_data_chunk(kAudioChunk, animation.audio, audio_offset, plan.audio_size);
                 audio_offset += plan.audio_size;
                 break;
+
             case ChunkKind::AudioStop:
                 append_chunk_header(chunk, kStopAudioChunk);
                 store_u32(chunk, 0, 6);
                 break;
+
             case ChunkKind::DisabledData:
                 chunk = encode_delta(previous, frame.image);
                 if(chunk.empty())
@@ -2712,6 +2769,7 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
                     std::fill_n(chunk.begin(), 6, 0);
                 has_visual_chunk = true;
                 break;
+
             case ChunkKind::RedundantDeltaData:
             {
                 const Image *comparison = nullptr;
@@ -2786,6 +2844,7 @@ std::vector<uint8_t> encode_animation(const Animation &animation)
     store_u16(result, 40, animation.header.aspect_y);
     store_u32(result, 80, first_frame_offset);
     store_u32(result, 84, second_frame_offset);
+
     return result;
 }
 
@@ -2847,6 +2906,7 @@ int64_t field_value(const std::array<uint8_t, 866> &data, const FieldSpec &field
         return (int16_t)value;
     if(field.type == FieldType::I32)
         return (int32_t)value;
+
     return value;
 }
 
@@ -2892,6 +2952,7 @@ std::optional<ChunkKind> video_kind(const Frame &frame)
             throw std::runtime_error("frame contains multiple video chunks");
         result = chunk.kind;
     }
+
     return result;
 }
 
@@ -2973,6 +3034,7 @@ EncodingMetadata analyze_encoding(const Animation &animation)
                                      + (derived_video ? std::string(chunk_kind_name(*derived_video)) : std::string("none")) + ", nonzero pixels "
                                      + std::to_string(std::count_if(frame.image.pixels.begin(), frame.image.pixels.end(), [](uint8_t pixel) { return pixel != 0; })) + ")");
     }
+
     return result;
 }
 
@@ -3071,6 +3133,7 @@ std::string encode_manifest(const Animation &animation)
         output << "custom_area " << override.frame_number << ' ' << override.area[0] << ' ' << override.area[1] << ' ' << override.area[2] << ' ' << override.area[3] << '\n';
     for(const VideoOverride &override : encoding.video_overrides)
         output << "video_codec " << override.frame_number << ' ' << chunk_kind_name(override.kind) << '\n';
+
     return output.str();
 }
 
@@ -3084,6 +3147,7 @@ std::vector<std::string> tokenize(std::string_view line, uint32_t line_number)
         result.push_back(token);
     if(!input.eof())
         throw std::runtime_error("malformed quoting on manifest line " + std::to_string(line_number));
+
     return result;
 }
 
@@ -3097,6 +3161,7 @@ T parse_integer(std::string_view text, uint32_t line_number)
     const auto parsed = std::from_chars(begin, end, signed_value);
     if(parsed.ec != std::errc{} || parsed.ptr != end || signed_value < (int64_t)(std::numeric_limits<T>::min()) || signed_value > (int64_t)(std::numeric_limits<T>::max()))
         throw std::runtime_error("invalid integer on manifest line " + std::to_string(line_number));
+
     return (T)signed_value;
 }
 
@@ -3109,6 +3174,7 @@ uint32_t parse_u32(std::string_view text, uint32_t line_number)
     const auto parsed = std::from_chars(begin, end, value);
     if(parsed.ec != std::errc{} || parsed.ptr != end)
         throw std::runtime_error("invalid unsigned integer on manifest line " + std::to_string(line_number));
+
     return value;
 }
 
@@ -3497,6 +3563,7 @@ Animation decode_manifest(const std::string &text, std::string output_name)
             throw std::runtime_error("duplicate video codec override");
         video_seen[override.frame_number - 1] = true;
     }
+
     return result;
 }
 
@@ -3551,6 +3618,7 @@ bool supported_extension(const std::filesystem::path &path)
 {
     std::string extension = path.extension().generic_string();
     std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character) { return (char)std::tolower(character); });
+
     return extension == ".flc" || extension == ".flz" || extension == ".mov" || extension == ".mvz" || extension == ".rmv";
 }
 
@@ -3564,6 +3632,7 @@ std::string make_bitmap_name(std::string_view component_base, size_t frame_numbe
 std::filesystem::path resolve_manifest_component_path(const std::filesystem::path &manifest_directory, std::string_view configured_path)
 {
     const std::filesystem::path path(configured_path);
+
     return path.is_absolute() ? path : manifest_directory / path;
 }
 
@@ -4065,6 +4134,7 @@ int run(int argc, char **argv)
         verify_animation(argv[2]);
     else
         throw std::runtime_error("unknown command: " + std::string(command));
+
     return 0;
 }
 

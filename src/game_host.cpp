@@ -60,6 +60,7 @@ bool should_discard_runtime_keyboard_input(uint64_t timestamp)
     const uint64_t request = runtime_keyboard_input_drain_request.load();
     if(runtime_keyboard_input_drain_release.load() < request)
         return true;
+
     return drain_timestamp != 0 && timestamp <= drain_timestamp;
 }
 
@@ -94,12 +95,15 @@ void forward_xtet_host_event(xtet::HostEventType type, uint32_t result_type, con
     case xtet::HostEventType::TERMINATE:
         event.type = HostXtEtEventType::TERMINATE;
         break;
+
     case xtet::HostEventType::PAUSE:
         event.type = HostXtEtEventType::PAUSE;
         break;
+
     case xtet::HostEventType::RESUME:
         event.type = HostXtEtEventType::RESUME;
         break;
+
     case xtet::HostEventType::RESULT:
         event.type = HostXtEtEventType::RESULT;
         event.result_type = result_type;
@@ -123,12 +127,15 @@ void handle_runtime_xtet_host_event(const HostXtEtEvent &event)
         graphics_host_flags &= ~RUNTIME_HOST_PAUSED;
         unload_runtime_game_dll();
         break;
+
     case HostXtEtEventType::PAUSE:
         graphics_host_flags |= RUNTIME_HOST_PAUSED;
         break;
+
     case HostXtEtEventType::RESUME:
         graphics_host_flags &= ~RUNTIME_HOST_PAUSED;
         break;
+
     case HostXtEtEventType::RESULT:
         if(event.result_data.size() < sizeof(runtime_display_context.game_result_data))
         {
@@ -145,6 +152,7 @@ uint32_t create_runtime_game_sound(const xtet::PcmFormat *format)
     if(format == nullptr)
         return 0;
     const RuntimePcmFormat runtime_format{ format->format_tag, format->channel_count, format->samples_per_second, format->average_bytes_per_second, format->block_alignment, format->bits_per_sample };
+
     return create_runtime_sound_handle(&runtime_format);
 }
 
@@ -215,6 +223,7 @@ bool load_and_initialize_runtime_game_dll(const char *path)
         reset_runtime_input_queue();
     }
     unlock_runtime_mutex(&runtime_game_dll_mutex);
+
     return result;
 }
 
@@ -227,6 +236,7 @@ uint32_t stop_runtime_game_dll()
     const uint32_t start = runtime_milliseconds();
     while((runtime_scene_control_flags & RUNTIME_HOST_EMBEDDED_GAME_ACTIVE) != 0 && runtime_milliseconds() - start < 5000)
         runtime_sleep(10);
+
     return 1;
 }
 
@@ -236,6 +246,7 @@ uint32_t pause_runtime_game_dll()
     if((runtime_scene_control_flags & RUNTIME_HOST_EMBEDDED_GAME_ACTIVE) == 0)
         return 0;
     runtime_game_dll_execute(2);
+
     return 1;
 }
 
@@ -245,6 +256,7 @@ uint32_t resume_runtime_game_dll()
     if((runtime_scene_control_flags & RUNTIME_HOST_EMBEDDED_GAME_ACTIVE) == 0)
         return 0;
     runtime_game_dll_execute(4);
+
     return 1;
 }
 
@@ -314,43 +326,53 @@ void handle_runtime_input_event(const RuntimeInputEvent &event)
         update_runtime_pointer_position(event.x, event.y);
         enqueue_runtime_input(RuntimeQueuedInputType::POINTER_MOVE, packed_position());
         break;
+
     case RuntimeInputType::POINTER_LEAVE:
         suspend_runtime_state();
         break;
+
     case RuntimeInputType::BUTTON_DOWN:
         if(event.button == SDL_BUTTON_LEFT)
             enqueue_runtime_input(RuntimeQueuedInputType::LEFT_BUTTON_DOWN, packed_position());
         else if(event.button == SDL_BUTTON_RIGHT)
             enqueue_runtime_input(RuntimeQueuedInputType::RIGHT_BUTTON_DOWN, packed_position());
         break;
+
     case RuntimeInputType::BUTTON_UP:
         if(event.button == SDL_BUTTON_LEFT)
             enqueue_runtime_input(RuntimeQueuedInputType::LEFT_BUTTON_UP, packed_position());
         break;
+
     case RuntimeInputType::TEXT:
         for(unsigned char character : event.text)
             enqueue_runtime_byte(character);
         break;
+
     case RuntimeInputType::KEY_DOWN:
         switch(event.key)
         {
         case SDLK_BACKSPACE:
             enqueue_runtime_byte('\b');
             break;
+
         case SDLK_TAB:
             enqueue_runtime_byte('\t');
             break;
+
         case SDLK_RETURN:
         case SDLK_KP_ENTER:
             enqueue_runtime_byte('\r');
             break;
+
         case SDLK_ESCAPE:
             enqueue_runtime_byte('\x1b');
             break;
+
         default:
             break;
         }
         break;
+
     default:
         break;
     }

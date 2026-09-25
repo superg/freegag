@@ -47,6 +47,7 @@ bool load_sfs_from_working_directory(const char *sfs_name, std::vector<uint8_t> 
         error = "Unable to read " + display_name + " in the working directory.";
         return false;
     }
+
     return true;
 }
 

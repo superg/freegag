@@ -13,34 +13,42 @@ void transform_vector(int8_t orientation, int source_x, int source_y, int &x, in
         x = source_x;
         y = source_y;
         break;
+
     case 2:
         x = -source_y;
         y = source_x;
         break;
+
     case 3:
         x = -source_x;
         y = -source_y;
         break;
+
     case 4:
         x = source_y;
         y = -source_x;
         break;
+
     case -4:
         x = source_y;
         y = source_x;
         break;
+
     case -3:
         x = source_x;
         y = -source_y;
         break;
+
     case -2:
         x = -source_y;
         y = -source_x;
         break;
+
     case -1:
         x = -source_x;
         y = source_y;
         break;
+
     default:
         x = 0;
         y = 0;
@@ -113,6 +121,7 @@ bool build_match_animation_plan(const FallingFigurine &first, const FallingFigur
     select_resource(man.orientation, true, result.man);
     select_resource(woman.orientation, false, result.woman);
     plan = result;
+
     return true;
 }
 

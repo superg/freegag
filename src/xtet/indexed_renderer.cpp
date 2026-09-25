@@ -18,6 +18,7 @@ bool framebuffer_valid(XrgbFramebuffer framebuffer)
 uint32_t xrgb_pixel(uint8_t index, const std::array<PaletteColor, 256> &palette)
 {
     const PaletteColor color = palette[index];
+
     return (index == 0 ? 0u : 0xff000000u) | (uint32_t)color.red << 16 | (uint32_t)color.green << 8 | color.blue;
 }
 
@@ -26,6 +27,7 @@ uint32_t rli_pixel(uint8_t index, const RliFrameRecord &frame, XrgbFramebuffer d
 {
     if(frame.palette_defined[index] != 0)
         return xrgb_pixel(index, frame.palette);
+
     return destination.palette != nullptr ? xrgb_pixel(index, *destination.palette) : 0;
 }
 
@@ -37,6 +39,7 @@ bool find_gameplay_origin(const SceneDescription &scene, int32_t &x, int32_t &y)
         return false;
     x = homes[0]->children[1].position->x;
     y = homes[0]->children[1].position->y;
+
     return true;
 }
 
@@ -49,6 +52,7 @@ bool find_gameplay_viewport(const SceneDescription &scene, const std::map<std::s
     if(!find_gameplay_origin(scene, x, y) || face == bitmaps.end())
         return false;
     viewport = { x, y, face->second.width, face->second.height };
+
     return viewport.width != 0 && viewport.height != 0;
 }
 
@@ -78,6 +82,7 @@ bool blit_transparent_clipped(const IndexedBitmap &source, XrgbFramebuffer desti
                 destination.pixels[(size_t)destination_y * destination.stride + (size_t)destination_x] = xrgb_pixel(pixel, source.palette);
         }
     }
+
     return true;
 }
 
@@ -107,6 +112,7 @@ bool render_node(const SceneNode &node, const std::map<std::string, IndexedBitma
     for(const SceneNode &child : node.children)
         if(!render_node(child, bitmaps, framebuffer, x, y))
             return false;
+
     return true;
 }
 
@@ -135,6 +141,7 @@ bool blit_opaque(const IndexedBitmap &source, XrgbFramebuffer destination, int32
             destination_row[destination_x - clipped_left] = xrgb_pixel(index, source.palette);
         }
     }
+
     return true;
 }
 
@@ -166,6 +173,7 @@ bool blit_transparent(const IndexedBitmap &source, XrgbFramebuffer destination, 
                 destination.pixels[(size_t)destination_y * destination.stride + (size_t)destination_x] = xrgb_pixel(pixel, source.palette);
         }
     }
+
     return true;
 }
 
@@ -194,6 +202,7 @@ bool blit_rli_frame_canvas(const RliFrameRecord &frame, uint32_t canvas_width, u
             if(destination_x >= 0 && destination_y >= 0 && destination_x < (int32_t)destination.width && destination_y < (int32_t)destination.height)
                 destination.pixels[(size_t)destination_y * destination.stride + destination_x] = rli_pixel(frame.pixels[source_index], frame, destination);
         }
+
     return true;
 }
 
@@ -230,6 +239,7 @@ bool render_score(uint32_t score, const IndexedBitmap &digit_atlas, XrgbFramebuf
         }
         divisor /= 10;
     }
+
     return true;
 }
 
@@ -239,6 +249,7 @@ bool render_initial_scene(const SceneDescription &scene, const std::map<std::str
     if(!framebuffer_valid(framebuffer) || framebuffer.palette == nullptr)
         return false;
     const std::vector<const SceneNode *> homes = find_scene_links(scene, "home_scr");
+
     return homes.size() == 1 && render_node(*homes[0], bitmaps, framebuffer, 0, 0);
 }
 
@@ -262,6 +273,7 @@ int hit_test_sprite_collection(const SceneNode &collection, const std::map<std::
             continue;
         return (int)index;
     }
+
     return -1;
 }
 
@@ -297,6 +309,7 @@ bool render_figurine_sprite(const FigurineSpriteSelection &selection, const Scen
     region.y = (int32_t)top;
     region.width = right > left ? (uint32_t)(right - left) : 0;
     region.height = bottom > top ? (uint32_t)(bottom - top) : 0;
+
     return true;
 }
 
@@ -326,6 +339,7 @@ bool collect_figurine_board_regions(const FallingFigurine &figurine, uint32_t fr
             if(right > left && bottom > top)
                 regions.push_back({ (int32_t)left, (int32_t)top, (uint32_t)(right - left), (uint32_t)(bottom - top) });
         }
+
     return true;
 }
 
@@ -340,6 +354,7 @@ bool fill_figurine_board_regions(const FallingFigurine &figurine, XrgbFramebuffe
     for(const FigurineRenderRegion &region : regions)
         for(uint32_t row = 0; row < region.height; ++row)
             std::fill_n(framebuffer.pixels + (size_t)(region.y + row) * framebuffer.stride + region.x, region.width, xrgb_pixel(fill_index, *framebuffer.palette));
+
     return true;
 }
 
@@ -348,6 +363,7 @@ FigurineBoardChangeCallback make_figurine_board_change_callback(uint32_t framebu
 {
     if(!region_callback || framebuffer_width == 0 || framebuffer_height == 0)
         return {};
+
     return [framebuffer_width, framebuffer_height, region_callback](const FallingFigurine &figurine, bool adding)
     {
         std::vector<FigurineRenderRegion> regions;
@@ -379,6 +395,7 @@ bool render_figurine_board_change(const FallingFigurine &figurine, bool adding, 
     if(!select_figurine_sprite(figurine, selection) || !render_figurine_sprite(selection, scene, bitmaps, framebuffer, sprite_region))
         return false;
     sprite_region_callback(sprite_region);
+
     return true;
 }
 
@@ -388,6 +405,7 @@ FigurineBoardChangeCallback make_figurine_presentation_callback(const SceneDescr
 {
     if(!framebuffer_valid(framebuffer) || !board_region_callback || !sprite_region_callback)
         return {};
+
     return [&scene, &bitmaps, framebuffer, board_region_callback, sprite_region_callback](const FallingFigurine &figurine, bool adding)
     { render_figurine_board_change(figurine, adding, scene, bitmaps, framebuffer, board_region_callback, sprite_region_callback); };
 }
@@ -414,6 +432,7 @@ bool render_match_animation_plan(const MatchAnimationPlan &plan, const std::vect
         for(const RliAnimation &animation : animations)
             if(animation.path == path)
                 return &animation;
+
         return nullptr;
     };
     std::vector<uint32_t> background((size_t)framebuffer.width * framebuffer.height);
@@ -441,8 +460,10 @@ bool render_match_animation_plan(const MatchAnimationPlan &plan, const std::vect
                     return false;
             dirty_callback({ (int32_t)plan_left, (int32_t)plan_top, plan_right > plan_left ? (uint32_t)(plan_right - plan_left) : 0, plan_bottom > plan_top ? (uint32_t)(plan_bottom - plan_top) : 0 });
         }
+
         return true;
     };
+
     return reveal_participant(plan.man) && reveal_participant(plan.woman);
 }
 
@@ -482,6 +503,7 @@ bool render_match_blink_sequence(const FallingFigurine &first, const FallingFigu
             return false;
         if(right > left && bottom > top)
             dirty_callback({ (int32_t)left, (int32_t)top, (uint32_t)(right - left), (uint32_t)(bottom - top) });
+
         return true;
     };
     if(!render_plan(normal_plan))
@@ -505,6 +527,7 @@ bool render_match_blink_sequence(const FallingFigurine &first, const FallingFigu
     const int64_t right = (std::min)((int64_t)framebuffer.width, *std::max_element(horizontal_bounds.begin(), horizontal_bounds.end()) + 108);
     const int64_t bottom = (std::min)((int64_t)framebuffer.height, *std::max_element(vertical_bounds.begin(), vertical_bounds.end()) + 108);
     dirty_callback({ (int32_t)left, (int32_t)top, right > left ? (uint32_t)(right - left) : 0, bottom > top ? (uint32_t)(bottom - top) : 0 });
+
     return true;
 }
 

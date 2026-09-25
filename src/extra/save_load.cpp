@@ -74,6 +74,7 @@ bool save_file_exists(const char *path)
     if(path == nullptr)
         return false;
     std::error_code error;
+
     return std::filesystem::is_regular_file(path, error);
 }
 
@@ -83,6 +84,7 @@ const SaveFileNamingPolicy &get_save_file_naming_policy(const ApplicationState &
 {
     static constexpr SaveFileNamingPolicy gag{ "AutoSave.cdf", "GAG", ".GSF" };
     static constexpr SaveFileNamingPolicy gary{ "Auto.gsv", "GARY", ".GSV" };
+
     return state.gary ? gary : gag;
 }
 
@@ -112,6 +114,7 @@ bool parse_manual_save_file_name(const char *file_name, const SaveFileNamingPoli
     }
     if(identifier != nullptr)
         *identifier = value;
+
     return true;
 }
 
@@ -133,6 +136,7 @@ RuntimeTreeSceneLink *find_tree_scene_link(RuntimeTreeNode *tree, const char *na
         if(link != nullptr)
             return link;
     }
+
     return nullptr;
 }
 
@@ -180,6 +184,7 @@ bool validate_preview(const uint8_t *data, uint32_t size, DecodedPreview *previe
 
     preview->palette = (const BitmapColor *)(data + palette_offset);
     preview->pixels = data + file_header.bfOffBits;
+
     return true;
 }
 
@@ -223,6 +228,7 @@ bool copy_preview_pixels(const DecodedPreview &preview, DisplaySceneNode *scene)
         }
         return true;
     }
+
     return false;
 }
 
@@ -328,6 +334,7 @@ void prepare_display_name(const char *source, char *display)
 bool prepare_caption_text(const char *source, void *font_identity, char *caption, RuntimeStandaloneTextState *text_state)
 {
     prepare_display_name(source, caption);
+
     return caption[0] != '\0' && initialize_runtime_standalone_text(caption, 0, 0, font_identity, save_name_text_color, save_name_frame_color, text_state) != 0;
 }
 
@@ -412,6 +419,7 @@ bool change_selection(int32_t delta)
         render_selection();
     else
         render_caption();
+
     return true;
 }
 
@@ -431,6 +439,7 @@ bool parse_automatic_save_number(const char *name, uint64_t *number)
         value = value * 10 + digit;
     }
     *number = value;
+
     return true;
 }
 
@@ -450,6 +459,7 @@ bool prepare_automatic_save_name(char *name)
     if(formatted_name.size() >= 0x104)
         return false;
     copy_string(name, formatted_name.c_str());
+
     return true;
 }
 
@@ -459,6 +469,7 @@ const ArchiveCommentEntry *find_save_by_name(const char *name)
     for(uint32_t index = controller.saves.count; index != 0; --index)
         if(compare_ascii_case_insensitive(controller.saves.entries[index - 1].comment, name) == 0)
             return &controller.saves.entries[index - 1];
+
     return nullptr;
 }
 
@@ -508,6 +519,7 @@ bool save_current_state(ApplicationState &state, const char *requested_name)
     }
     state.flags = (state.flags & ~APPLICATION_LOAD_DISABLED) | APPLICATION_PREFERENCES_CHANGED;
     set_script_boolean("CLOSE", true);
+
     return true;
 }
 
@@ -531,12 +543,15 @@ void finish_save_name_input(ApplicationState &state, const char *input)
     case ScriptedSaveLoadController::InputCompletion::previous:
         change_selection(-1);
         break;
+
     case ScriptedSaveLoadController::InputCompletion::next:
         change_selection(1);
         break;
+
     case ScriptedSaveLoadController::InputCompletion::exit:
         set_script_boolean("CLOSE", true);
         break;
+
     case ScriptedSaveLoadController::InputCompletion::submit:
         copy_string(controller.current_name, input == nullptr ? "" : input);
         save_current_state(state, controller.current_name);
@@ -571,6 +586,7 @@ uint32_t enumerate_archive_comment_entries(const char *game_user_directory, cons
         {
             const std::string left_name = left.filename().generic_string();
             const std::string right_name = right.filename().generic_string();
+
             return compare_ascii_case_insensitive(left_name.c_str(), right_name.c_str()) < 0;
         });
 
@@ -636,6 +652,7 @@ uint32_t enumerate_archive_comment_entries(const char *game_user_directory, cons
     }
     std::sort(collection->entries, collection->entries + collection->count,
         [](const ArchiveCommentEntry &left, const ArchiveCommentEntry &right) { return compare_ascii_case_insensitive(left.file_name, right.file_name) < 0; });
+
     return ARCHIVE_COMMENT_ENUMERATION_SUCCESS;
 }
 
@@ -691,6 +708,7 @@ bool request_scripted_save_load_screen(const ApplicationState &state, SaveLoadSc
         controller.script_state = state.script_state;
     }
     set_runtime_paths_once("SAVELOAD.CFG", save_load_screen_section(mode));
+
     return true;
 }
 
@@ -771,6 +789,7 @@ bool handle_scripted_save_load_message(ApplicationState &state, uintptr_t messag
             set_script_boolean("CLOSE", true);
         return true;
     }
+
     return false;
 }
 

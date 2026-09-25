@@ -32,6 +32,7 @@ bool ends_with_ascii_case_insensitive(std::string_view text, std::string_view su
         if(std::tolower(left) != std::tolower(right))
             return false;
     }
+
     return true;
 }
 
@@ -40,6 +41,7 @@ bool names_equal(std::string_view left, std::string_view right)
 {
     if(left.size() != right.size())
         return false;
+
     return std::equal(left.begin(), left.end(), right.begin(),
         [](char left_character, char right_character) { return std::tolower((unsigned char)left_character) == std::tolower((unsigned char)right_character); });
 }
@@ -61,6 +63,7 @@ bool is_reserved_windows_name(std::string_view name)
         const std::string prefix{ (char)std::toupper((unsigned char)stem[0]), (char)std::toupper((unsigned char)stem[1]), (char)std::toupper((unsigned char)stem[2]) };
         return prefix == "COM" || prefix == "LPT";
     }
+
     return false;
 }
 
@@ -89,6 +92,7 @@ std::filesystem::path resolve_input_path(const std::filesystem::path &requested,
 {
     if(!std::filesystem::is_regular_file(requested))
         throw std::runtime_error("could not open " + std::string(description) + ": " + requested.generic_string());
+
     return requested;
 }
 
@@ -173,6 +177,7 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path, std::string_vi
         stream.read((char *)result.data(), (std::streamsize)result.size());
     if(!stream && !result.empty())
         throw std::runtime_error("could not read " + std::string(description) + ": " + path.generic_string());
+
     return result;
 }
 
@@ -189,6 +194,7 @@ std::string encode_name(std::string_view name)
 {
     if(name.find(' ') == std::string_view::npos)
         return std::string(name);
+
     return '"' + std::string(name) + '"';
 }
 
@@ -202,6 +208,7 @@ std::string encode_filetime(uint64_t value)
         result[result.size() - index - 1] = digits[value & 0x0f];
         value >>= 4;
     }
+
     return result;
 }
 
@@ -214,6 +221,7 @@ uint64_t parse_filetime(std::string_view value, uint32_t line_number)
     const auto conversion = std::from_chars(value.data(), value.data() + value.size(), result, 16);
     if(conversion.ec != std::errc{} || conversion.ptr != value.data() + value.size())
         throw std::runtime_error("invalid FILETIME on manifest line " + std::to_string(line_number));
+
     return result;
 }
 
@@ -229,6 +237,7 @@ std::string parse_header_comment(std::string_view line, uint32_t line_number)
     std::string result(line.substr(1, line.size() - 2));
     if(result.empty() || result.size() >= 0xde || std::any_of(result.begin(), result.end(), [](unsigned char character) { return character < 0x20 || character > 0x7e; }))
         throw std::runtime_error("invalid header comment on manifest line " + std::to_string(line_number));
+
     return result;
 }
 
@@ -245,6 +254,7 @@ std::string_view take_field(std::string_view &fields, uint32_t line_number)
         fields.remove_prefix(separator + 1);
     if(result.empty() || (!fields.empty() && fields.front() == ' '))
         throw std::runtime_error("malformed manifest line " + std::to_string(line_number));
+
     return result;
 }
 
@@ -262,6 +272,7 @@ std::string take_name(std::string_view &fields, uint32_t line_number)
     fields.remove_prefix(closing_quote + 2);
     if(fields.empty() || fields.front() == ' ')
         throw std::runtime_error("malformed filename on manifest line " + std::to_string(line_number));
+
     return result;
 }
 
@@ -284,6 +295,7 @@ std::string take_final_name(std::string_view fields, uint32_t line_number)
         result = fields;
     }
     validate_output_name(result);
+
     return result;
 }
 
@@ -334,6 +346,7 @@ ArchiveManifest read_manifest(const std::filesystem::path &path)
         throw std::runtime_error("could not read manifest");
     if(manifest.catalog.empty())
         throw std::runtime_error("manifest contains no entries");
+
     return manifest;
 }
 
@@ -366,6 +379,7 @@ std::string create_manifest(const std::vector<xtet::SfsCatalogEntry> &catalog, c
         }
         manifest += '\n';
     }
+
     return manifest;
 }
 
@@ -392,6 +406,7 @@ std::string extract_resource(const std::filesystem::path &directory, freegag::Ar
         throw std::runtime_error("resource destination contains different content: " + candidate.generic_string());
     write_new_file(candidate, content);
     content_index.add(candidate, content);
+
     return physical_name;
 }
 
@@ -503,5 +518,6 @@ int main(int argc, char **argv)
         std::cerr << std::format("sfs_archive_tool: {}\n", exception.what());
         return 1;
     }
+
     return 0;
 }

@@ -33,35 +33,43 @@ FigurineTemplate orient_template(const FigurineTemplate &source, int8_t orientat
                 destination_row = column;
                 destination_column = 4 - row;
                 break;
+
             case 3:
                 destination_row = 4 - row;
                 destination_column = 4 - column;
                 break;
+
             case 4:
                 destination_row = 4 - column;
                 destination_column = row;
                 break;
+
             case -4:
                 destination_row = column;
                 destination_column = row;
                 break;
+
             case -3:
                 destination_row = 4 - row;
                 destination_column = column;
                 break;
+
             case -2:
                 destination_row = 4 - column;
                 destination_column = 4 - row;
                 break;
+
             case -1:
                 destination_row = row;
                 destination_column = 4 - column;
                 break;
+
             default:
                 break;
             }
             result[destination_row * 5 + destination_column] = source[row * 5 + column];
         }
+
     return result;
 }
 
@@ -78,6 +86,7 @@ std::array<int, 4> occupied_bounds(const FigurineTemplate &shape)
                 bounds[2] = std::max(bounds[2], column);
                 bounds[3] = std::max(bounds[3], row);
             }
+
     return bounds;
 }
 
@@ -95,6 +104,7 @@ std::array<FigurineOffset, 8> build_offsets(const FigurineTemplate &shape)
         offsets[index].x = (int8_t)(((current_bounds[2] - next_bounds[2]) - next_bounds[0] + current_bounds[0]) / 2);
         offsets[index].y = (int8_t)(((current_bounds[3] - next_bounds[3]) - next_bounds[1] + current_bounds[1]) / 2);
     }
+
     return offsets;
 }
 
@@ -106,6 +116,7 @@ FigurineGeometryTables build_figurine_geometry_tables()
         result.first_family[index] = build_offsets(templates[index]);
     for(size_t index = 0; index < result.second_family.size(); ++index)
         result.second_family[index] = build_offsets(templates[index]);
+
     return result;
 }
 
@@ -116,6 +127,7 @@ bool get_oriented_figurine_template(bool first_family, uint8_t shape_index, int8
     if(shape_index >= shape_count || orientation < -4 || orientation > 4 || orientation == 0)
         return false;
     result = orient_template(templates[shape_index], orientation);
+
     return true;
 }
 

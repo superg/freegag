@@ -28,6 +28,7 @@ const char *file_name_from_path(const char *path)
     for(const char *cursor = path; *cursor != '\0'; ++cursor)
         if(*cursor == '\\' || *cursor == '/')
             name = cursor + 1;
+
     return name;
 }
 
@@ -48,6 +49,7 @@ const SynthesizedResourceDefinition *find_definition(const char *path)
     for(const SynthesizedResourceDefinition &definition : synthesized_resources)
         if(compare_ascii_case_insensitive(name, definition.name) == 0)
             return &definition;
+
     return nullptr;
 }
 
@@ -55,6 +57,7 @@ const SynthesizedResourceDefinition *find_definition(const char *path)
 uint32_t get_synthesized_resource_type(const char *name)
 {
     const SynthesizedResourceDefinition *definition = find_definition(name);
+
     return definition == nullptr ? RUNTIME_MEDIA_DATA_UNKNOWN : definition->resource_type;
 }
 
@@ -64,6 +67,7 @@ std::pair<void *, uint32_t> synthesize_resource(RuntimeHeap *heap, const char *n
     const SynthesizedResourceDefinition *definition = find_definition(name);
     if(heap == nullptr || definition == nullptr)
         return {};
+
     return definition->builder(heap);
 }
 

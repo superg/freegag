@@ -35,6 +35,7 @@ std::optional<std::filesystem::path> resolve_host_regular_file(const std::filesy
     }
     if(error)
         return std::nullopt;
+
     return resolved_path;
 }
 

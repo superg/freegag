@@ -77,6 +77,7 @@ std::shared_ptr<RuntimeSoundSlot> find_runtime_sound_slot(uint32_t handle)
     if(handle == 0 || handle >= runtime_sound_slot_count)
         return {};
     std::lock_guard lock(runtime_sound_registry_mutex);
+
     return runtime_sound_slots[handle];
 }
 
@@ -88,6 +89,7 @@ std::vector<std::shared_ptr<RuntimeSoundSlot>> snapshot_runtime_sound_slots()
     for(uint32_t handle = 1; handle < runtime_sound_slot_count; ++handle)
         if(runtime_sound_slots[handle] != nullptr)
             slots.push_back(runtime_sound_slots[handle]);
+
     return slots;
 }
 
@@ -99,6 +101,7 @@ bool validate_runtime_pcm_format(const RuntimePcmFormat *format)
     {
         return false;
     }
+
     return true;
 }
 
@@ -109,6 +112,7 @@ SDL_AudioSpec make_runtime_sound_input_spec(const RuntimePcmFormat &format)
     specification.format = format.bits_per_sample == 8 ? SDL_AUDIO_U8 : SDL_AUDIO_S16LE;
     specification.channels = format.channel_count;
     specification.freq = (int)format.samples_per_second;
+
     return specification;
 }
 
@@ -276,6 +280,7 @@ SDL_AudioStream *begin_runtime_sound_slot_transition_locked(const std::shared_pt
         SDL_LockAudioStream(stream);
         SDL_UnlockAudioStream(stream);
     }
+
     return stream;
 }
 
@@ -371,6 +376,7 @@ bool open_runtime_sound_device_locked()
         ensure_runtime_sound_slot_stream_locked(slot);
         synchronize_runtime_sound_slot_binding_locked(slot);
     }
+
     return true;
 }
 
@@ -618,6 +624,7 @@ uint32_t create_runtime_sound_handle(const RuntimePcmFormat *source_format)
     ensure_runtime_sound_slot_stream_locked(slot);
     synchronize_runtime_sound_slot_binding_locked(slot);
     runtime_sound_worker_condition.notify_all();
+
     return handle;
 }
 
@@ -642,6 +649,7 @@ uint32_t queue_runtime_sound_data(uint32_t handle, const void *data, uint32_t si
         slot->playback_marker = 0;
     }
     runtime_sound_worker_condition.notify_all();
+
     return 1;
 }
 
@@ -668,6 +676,7 @@ uint32_t pause_runtime_sound(uint32_t handle, int32_t reset_timing)
         }
         end_runtime_sound_slot_transition_locked(slot);
     }
+
     return 1;
 }
 
@@ -694,6 +703,7 @@ uint32_t resume_runtime_sound(uint32_t handle, int32_t reset_timing)
         end_runtime_sound_slot_transition_locked(slot);
     }
     runtime_sound_worker_condition.notify_all();
+
     return 1;
 }
 
@@ -725,6 +735,7 @@ uint32_t query_runtime_sound_status(uint32_t handle, RuntimeSoundStatus *status)
     status->playback_marker = slot->playback_marker;
     status->schedule_marker = slot->schedule_marker;
     status->infinite_loop = slot->loop_value == RUNTIME_SOUND_LOOP_INFINITE;
+
     return 1;
 }
 
@@ -736,6 +747,7 @@ uint32_t set_runtime_sound_playback_marker(uint32_t handle, uint32_t marker)
         return 0;
     std::lock_guard lock(slot->mutex);
     slot->playback_marker = marker;
+
     return 1;
 }
 
@@ -747,6 +759,7 @@ uint32_t set_runtime_sound_schedule_marker(uint32_t handle, uint32_t marker)
         return 0;
     std::lock_guard lock(slot->mutex);
     slot->schedule_marker = marker;
+
     return 1;
 }
 
@@ -777,6 +790,7 @@ uint32_t restart_runtime_sound_data(uint32_t handle)
     }
     end_runtime_sound_slot_transition_locked(slot);
     runtime_sound_worker_condition.notify_all();
+
     return 1;
 }
 
@@ -803,6 +817,7 @@ uint32_t fade_out_runtime_sound(uint32_t handle, int32_t duration_ms, int32_t re
     }
     synchronize_runtime_sound_slot_transport(slot);
     runtime_sound_worker_condition.notify_all();
+
     return 1;
 }
 
@@ -829,6 +844,7 @@ uint32_t fade_in_runtime_sound(uint32_t handle, int32_t duration_ms, int32_t res
     }
     synchronize_runtime_sound_slot_transport(slot);
     runtime_sound_worker_condition.notify_all();
+
     return 1;
 }
 
@@ -855,6 +871,7 @@ uint32_t set_runtime_sound_volume(uint32_t handle, uint8_t volume)
     }
     if(stream != nullptr)
         SDL_SetAudioStreamGain(stream, gain);
+
     return 1;
 }
 
@@ -892,6 +909,7 @@ uint32_t shutdown_runtime_sound()
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
         runtime_sound_sdl_initialized = false;
     }
+
     return 1;
 }
 
@@ -919,6 +937,7 @@ uint32_t pause_runtime_sound_output(int32_t close_output)
     {
         apply_runtime_sound_device_gain_locked();
     }
+
     return 1;
 }
 
@@ -933,6 +952,7 @@ uint32_t resume_runtime_sound_output()
     open_runtime_sound_device_locked();
     apply_runtime_sound_device_gain_locked();
     runtime_sound_worker_condition.notify_all();
+
     return 1;
 }
 

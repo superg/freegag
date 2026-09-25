@@ -44,6 +44,7 @@ RuntimeMediaBackend *create_runtime_bitmap_backend(uint32_t, uint32_t extension_
     backend->next = nullptr;
     runtime_media_backend_tail = backend;
     unlock_runtime_mutex(runtime_media_backend_mutex);
+
     return backend;
 }
 
@@ -140,6 +141,7 @@ RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, 
     backend->base.next = nullptr;
     runtime_media_backend_tail = &backend->base;
     unlock_runtime_mutex(runtime_media_backend_mutex);
+
     return backend;
 }
 
@@ -190,6 +192,7 @@ uint32_t get_runtime_media_backend_type(void *identity)
         }
     }
     unlock_runtime_mutex(runtime_media_backend_mutex);
+
     return result;
 }
 
@@ -210,6 +213,7 @@ uint8_t classify_runtime_media_data(const void *data, size_t size)
     if(size >= 16 && std::memcmp(bytes + 8, wave_format_signature, sizeof(wave_format_signature)) == 0)
         return RUNTIME_MEDIA_DATA_WAVE;
     static constexpr uint8_t configuration_signature[5]{ '[', 'C', 'F', 'G', ']' };
+
     return size >= sizeof(configuration_signature) && std::memcmp(bytes, configuration_signature, sizeof(configuration_signature)) == 0 ? RUNTIME_MEDIA_DATA_CONFIGURATION : RUNTIME_MEDIA_DATA_UNKNOWN;
 }
 
@@ -217,6 +221,7 @@ uint8_t classify_runtime_media_data(const void *data, size_t size)
 void *get_locked_runtime_media_extension(void *identity)
 {
     RuntimeMediaBackend *backend = acquire_runtime_media_backend(identity);
+
     return backend == nullptr ? nullptr : backend->extension_data;
 }
 
@@ -250,6 +255,7 @@ uint32_t configure_runtime_bitmap_backend(void *identity, const DisplaySceneDesc
         backend->indexed_origin_y = backend->destination_y;
     }
     unlock_runtime_mutex(runtime_media_backend_mutex);
+
     return 1;
 }
 
@@ -311,6 +317,7 @@ uint32_t configure_runtime_animation_backend(void *identity, const DisplaySceneD
         return 0;
     }
     unlock_runtime_mutex(runtime_media_backend_mutex);
+
     return 1;
 }
 
@@ -399,6 +406,7 @@ uint8_t convert_runtime_bitmap_to_surface(RuntimeMediaBackend *backend)
         destination += width + destination_row_adjustment;
         --height;
     } while(height != 0);
+
     return result;
 }
 
@@ -517,6 +525,7 @@ RuntimeAnimationControlResult process_runtime_animation_control(RuntimeAnimation
         *wait_milliseconds = backend.next_frame_time - current_time;
         return RuntimeAnimationControlResult::WAIT;
     }
+
     return RuntimeAnimationControlResult::DECODE_FRAME;
 }
 
@@ -602,6 +611,7 @@ bool acquire_runtime_animation_frame(RuntimeAnimationBackend *animation)
         }
     }
     animation->source_cursor = backend.frame_buffer;
+
     return true;
 }
 
@@ -675,29 +685,38 @@ void decode_runtime_animation_frame_chunks(RuntimeAnimationBackend *animation)
             backend.media_flags |= RUNTIME_MEDIA_PALETTE_CHANGED;
             marks_pixels = false;
             break;
+
         case 5:
             decode_runtime_animation_mvz(&backend, false);
             break;
+
         case 7:
             decode_runtime_animation_delta_flc(&backend);
             break;
+
         case 8:
             decode_runtime_animation_mvz(&backend, true);
             break;
+
         case 0xb:
             backend.media_flags |= RUNTIME_MEDIA_PALETTE_CHANGED;
             marks_pixels = false;
             break;
+
         case 0xc:
             break;
+
         case 0xd:
             break;
+
         case 0xf:
             decode_runtime_animation_byte_run(&backend);
             break;
+
         case 0x10:
             decode_runtime_animation_literal(&backend);
             break;
+
         default:
             marks_pixels = false;
             break;
@@ -966,6 +985,7 @@ void decode_runtime_animation_mvz(RuntimeMediaBackend *backend, bool packet_coun
     {
         uint16_t result = 0;
         std::memcpy(&result, value, sizeof(result));
+
         return result;
     };
     const uint16_t area_width = read_word(source);
@@ -1185,6 +1205,7 @@ void decode_runtime_animation_delta_flc(RuntimeMediaBackend *backend)
     {
         int16_t result = 0;
         std::memcpy(&result, value, sizeof(result));
+
         return result;
     };
     const auto *source = (const uint8_t *)((RuntimeAnimationBackend *)backend)->source_cursor;
@@ -1298,6 +1319,7 @@ uint32_t destroy_runtime_media_backend(void *identity)
         }
         result = result != 0 && free_runtime_heap(runtime_media_backend_heap, 0, backend);
     }
+
     return result;
 }
 

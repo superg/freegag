@@ -64,11 +64,12 @@ RuntimeResourceConstructionPlan prepare_runtime_resource_construction(uint32_t s
     }
     if((plan.flags & RUNTIME_RESOURCE_PRIMARY) == 0 && ((plan.scene_flags & DISPLAY_SCENE_INDEXED) != 0 || (plan.flags & (RUNTIME_RESOURCE_HALF_SIZE | RUNTIME_RESOURCE_HIDDEN)) != 0))
         plan.scene_role = RuntimeResourceSceneRole::INDEXED_SOURCE;
+
     return plan;
 }
 
 
-void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t scale_or_loop, uint32_t flags)
+void *construct_runtime_resource(const char *path, uint32_t scene_identifier, int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t scale_or_loop, uint32_t flags)
 {
     const RuntimeResourceConstructionPlan plan = prepare_runtime_resource_construction(scene_identifier, x, y, flags);
     flags = plan.flags;
@@ -363,6 +364,7 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
         runtime_display_context.flags &= ~RUNTIME_HOST_RESOURCE_LOAD_ACTIVE;
         unlock_runtime_mutex(&runtime_resource_mutex);
     }
+
     return result;
 }
 
@@ -410,6 +412,7 @@ uint32_t update_runtime_resource_visibility(DisplayTraversalState *state)
             return DISPLAY_TRAVERSAL_UNCHANGED;
         return DISPLAY_TRAVERSAL_BUFFER_UPDATED;
     }
+
     return result;
 }
 
@@ -468,6 +471,7 @@ uint32_t query_runtime_resource_frame_limit(void *identity)
         return 0;
     const uint32_t result = resource->frame_limit;
     release_runtime_lock_record((RuntimeLockRecord *)resource);
+
     return result;
 }
 
@@ -482,6 +486,7 @@ uint16_t query_runtime_resource_frame_number(void *identity)
             result = ((RuntimeMediaBackend *)resource->backend)->frame_number;
         release_runtime_lock_record((RuntimeLockRecord *)resource);
     }
+
     return result;
 }
 
@@ -509,6 +514,7 @@ bool replace_runtime_archive(const std::filesystem::path &path, bool retain_requ
         runtime_display_context.active_archive_name = path.filename().generic_string();
     const bool mounted = runtime_resource_archive != nullptr;
     unlock_runtime_mutex(&runtime_resource_mutex);
+
     return mounted;
 }
 
@@ -560,6 +566,7 @@ uint32_t query_runtime_resource_playback_flags(void *identity)
             result |= 0x400;
     }
     release_runtime_lock_record((RuntimeLockRecord *)resource);
+
     return result;
 }
 
@@ -619,6 +626,7 @@ uint32_t destroy_runtime_resource(void *identity)
     remove_runtime_named_child_by_identity(runtime_named_lock_parent_identity, identity);
     result = result != 0 && free_runtime_heap(runtime_process_heap(), 0, record);
     unlock_runtime_mutex(&runtime_named_lock_mutex);
+
     return result;
 }
 
@@ -887,6 +895,7 @@ uint32_t render_runtime_bitmap_backend_region(void *identity, DisplayRectangle *
         throw;
     }
     unlock_runtime_mutex(runtime_media_backend_mutex);
+
     return result;
 }
 
@@ -918,9 +927,11 @@ void select_runtime_scene_transition(uint32_t flags)
     case 1:
         apply_immediate_runtime_scene_transition(0, flags);
         break;
+
     case 2:
         apply_palette_runtime_scene_transition(runtime_palette_transition_step, flags);
         break;
+
     case 4:
         apply_rectangle_runtime_scene_transition((uint8_t)runtime_rectangle_transition_step_size, flags);
         break;
@@ -1548,6 +1559,7 @@ uint32_t shutdown_runtime_display()
         teardown_display_palette_surface();
         runtime_display_context.display_pixel_format = {};
     }
+
     return result;
 }
 
@@ -1579,6 +1591,7 @@ uint32_t query_runtime_scene_flags(void *identity)
         return 0;
     uint32_t flags = ((RuntimeResourceObject *)record)->type_flags;
     release_runtime_lock_record(record);
+
     return flags;
 }
 
@@ -1653,6 +1666,7 @@ uint32_t detect_runtime_resource_type(const char *path)
     if(type == RUNTIME_MEDIA_DATA_UNKNOWN)
         type = get_synthesized_resource_type(path);
     unlock_runtime_mutex(&runtime_resource_mutex);
+
     return type;
 }
 
@@ -1824,6 +1838,7 @@ bool release_runtime_memory_resource(const char *name)
         }
     }
     unlock_runtime_mutex(&runtime_resource_mutex);
+
     return result;
 }
 
@@ -1843,6 +1858,7 @@ bool release_runtime_memory_resource_by_data(void *data)
         }
     }
     unlock_runtime_mutex(&runtime_resource_mutex);
+
     return result;
 }
 
@@ -1858,6 +1874,7 @@ uint32_t release_runtime_streamed_resource(AsyncFileRecord *record)
             set_script_runtime_flags(SCRIPT_RUNTIME_STREAMING_ACTIVE, 0);
     }
     unlock_runtime_mutex(&runtime_resource_mutex);
+
     return result;
 }
 
@@ -2019,6 +2036,7 @@ uint32_t copy_async_host_bytes(AsyncFileHost *host, void *destination, uint32_t 
     }
     std::memcpy(output, host->secondary_cursor, bytes);
     advance_async_host_read(host, bytes);
+
     return 1;
 }
 
@@ -2246,6 +2264,7 @@ AsyncFileHost *create_async_file_host(uint32_t requested_bytes, int32_t mode)
         delete host;
         return nullptr;
     }
+
     return host;
 }
 
@@ -2324,6 +2343,7 @@ uint32_t destroy_async_file_host(AsyncFileHost *identity)
     delete current->thread;
     delete[] (uint8_t *)current->buffer;
     delete current;
+
     return 1;
 }
 
@@ -2343,6 +2363,7 @@ uint32_t shutdown_async_file_subsystem()
     }
     async_file_enabled = false;
     async_file_hosts = nullptr;
+
     return 1;
 }
 
@@ -2443,6 +2464,7 @@ uint32_t get_async_file_size(AsyncFileRecord *identity)
         return 0;
     uint32_t size = record->file_size;
     release_async_file_record(identity);
+
     return size;
 }
 
@@ -2454,6 +2476,7 @@ uint32_t get_async_file_position(AsyncFileRecord *identity)
         return 0;
     const uint32_t position = record->current_offset;
     release_async_file_record(identity);
+
     return position;
 }
 
@@ -2484,6 +2507,7 @@ uint32_t set_async_file_position(AsyncFileRecord *identity, uint32_t position)
         result = 1;
     }
     release_async_file_record(identity);
+
     return result;
 }
 
@@ -2493,6 +2517,7 @@ AsyncFileRecord *open_async_file_record(AsyncFileHost *host_identity, const char
     auto file = std::make_shared<SharedBinaryFile>(path);
     if(!file->is_open())
         return nullptr;
+
     return open_async_file_record(host_identity, std::move(file), start_offset, end_offset, flags);
 }
 
@@ -2540,6 +2565,7 @@ AsyncFileRecord *open_async_file_record(AsyncFileHost *host_identity, std::share
         unlock_runtime_mutex(&async_file_global_mutex);
     }
     release_async_file_host(host_identity);
+
     return record;
 }
 
@@ -2572,6 +2598,7 @@ AsyncFileRecord *duplicate_async_file_record(AsyncFileRecord *identity, uint32_t
         record->host = host;
     }
     release_async_file_record(identity);
+
     return record;
 }
 
@@ -2739,6 +2766,7 @@ uint32_t read_async_file_record(AsyncFileRecord *identity, void *destination, ui
         *bytes_read = copied;
     }
     release_async_file_record(identity);
+
     return result;
 }
 

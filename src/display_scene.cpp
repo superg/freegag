@@ -70,6 +70,7 @@ uint32_t acquire_display_lock(DisplayRectangle *primary_rectangle, DisplayRectan
             unlock_runtime_mutex(display_lock_mutex);
         } while(busy != 0);
     } while((mode & 0xff00) != 0);
+
     return mode;
 }
 
@@ -93,6 +94,7 @@ uint32_t release_display_lock()
             }
         }
     }
+
     return result;
 }
 
@@ -107,6 +109,7 @@ bool clip_display_rectangle(DisplayRectangle *rectangle)
         rectangle->right = display_clip_bounds.right;
     if(display_clip_bounds.bottom < rectangle->bottom)
         rectangle->bottom = display_clip_bounds.bottom;
+
     return rectangle->right != rectangle->left && rectangle->left <= rectangle->right && rectangle->bottom != rectangle->top && rectangle->top <= rectangle->bottom;
 }
 
@@ -121,6 +124,7 @@ bool constrain_display_rectangle_to_surface(DisplayRectangle *rectangle)
         rectangle->right = display_width;
     if(display_height < rectangle->bottom)
         rectangle->bottom = display_height;
+
     return rectangle->right != rectangle->left && rectangle->left <= rectangle->right && rectangle->bottom != rectangle->top && rectangle->top <= rectangle->bottom;
 }
 
@@ -156,6 +160,7 @@ int process_scene_node_callbacks(DisplaySceneNode *node)
         }
         node->callback_position = state.first_position;
     }
+
     return result;
 }
 
@@ -324,6 +329,7 @@ uint32_t queue_display_rectangle(DisplayRectangle *rectangle)
     lock_runtime_mutex(display_lock_mutex);
     merge_display_rectangle(&display_pending_rectangle, nullptr, rectangle);
     unlock_runtime_mutex(display_lock_mutex);
+
     return DISPLAY_OPERATION_SUCCESS;
 }
 
@@ -346,6 +352,7 @@ uint32_t find_available_display_scene_index(uint32_t candidate)
         current = current->next;
     }
     unlock_runtime_mutex(display_lock_mutex);
+
     return candidate;
 }
 
@@ -363,6 +370,7 @@ uint32_t wait_for_display_scene_ready(uint32_t timeout)
             runtime_sleep(0);
         } while(runtime_milliseconds() - start <= timeout);
     }
+
     return DISPLAY_OPERATION_FAILED;
 }
 
@@ -383,6 +391,7 @@ uint32_t set_display_clip_rectangle(DisplayRectangle *rectangle)
         return DISPLAY_OPERATION_FAILED;
     constrain_display_rectangle_to_surface(rectangle);
     display_clip_bounds = *rectangle;
+
     return DISPLAY_OPERATION_SUCCESS;
 }
 
@@ -398,6 +407,7 @@ uint32_t release_pending_display_lock()
         return DISPLAY_OPERATION_RELEASE_PENDING;
     display_lock_flags &= ~DISPLAY_SCENE_LOCK_RELEASE_PENDING;
     set_runtime_event(display_lock_release_event);
+
     return DISPLAY_OPERATION_SUCCESS;
 }
 
@@ -494,6 +504,7 @@ bool set_display_scene_primary_owner(intptr_t identifier, intptr_t owner, bool r
         }
     }
     unlock_runtime_mutex(display_lock_mutex);
+
     return result;
 }
 
@@ -539,6 +550,7 @@ intptr_t query_display_scene_by_index(int32_t index, DisplaySceneDescriptor *des
         if(callback_format != nullptr)
             *callback_format = {};
     }
+
     return result;
 }
 
@@ -580,6 +592,7 @@ uint32_t blit_display_scene(DisplaySceneNode *destination, int32_t destination_x
         }
         end_display_scene_update((intptr_t)source, nullptr, nullptr);
     }
+
     return result;
 }
 
@@ -604,6 +617,7 @@ uint32_t offset_display_scene_node(intptr_t identifier, int32_t x_delta, int32_t
         }
     }
     unlock_runtime_mutex(display_lock_mutex);
+
     return result;
 }
 
@@ -628,6 +642,7 @@ uint32_t set_display_scene_node_position(intptr_t identifier, int32_t x, int32_t
         }
     }
     unlock_runtime_mutex(display_lock_mutex);
+
     return result;
 }
 
@@ -688,6 +703,7 @@ bool activate_display_scene_node(intptr_t identifier)
         }
     }
     unlock_runtime_mutex(display_lock_mutex);
+
     return activated;
 }
 
@@ -714,6 +730,7 @@ uint32_t end_display_scene_update(intptr_t identifier, const DisplayRectangleTra
         }
     }
     unlock_runtime_mutex(display_lock_mutex);
+
     return result;
 }
 
@@ -732,6 +749,7 @@ uint32_t update_display_root_region(DisplaySceneNode *scene, DisplayRectangle *r
             scene->root_rectangle_callback(scene, rectangle, callback_value);
         end_display_scene_update((intptr_t)scene, &transform, rectangle);
     }
+
     return result;
 }
 
@@ -940,6 +958,7 @@ bool prepare_composite_region(DisplaySceneNode *destination, int32_t destination
             destination_bottom = destination->height;
     }
     region = { source_x, source_y, destination_x, destination_y, destination_right - destination_x, destination_bottom - destination_y };
+
     return region.width != 0 && destination_x <= destination_right && region.height != 0 && destination_y <= destination_bottom;
 }
 
@@ -1105,6 +1124,7 @@ void build_indexed_to_16_palette(DisplayPixelFormatDescriptor *source_state, con
         if(mask != 0)
             while((mask >> high_bit) == 0)
                 --high_bit;
+
         return (high_bit + 1) - shift;
     };
     uint32_t red_shift;
@@ -1122,6 +1142,7 @@ void build_indexed_to_16_palette(DisplayPixelFormatDescriptor *source_state, con
         {
             uint8_t rounding = (uint8_t)(1u << (((8u - bits) >> 1) & 31));
             uint16_t rounded = (uint16_t)component + rounding;
+
             return (uint8_t)(rounded > 0xff ? 0xff : rounded);
         };
         uint8_t red = rounded_component((uint8_t)color, red_bits);
@@ -1267,6 +1288,7 @@ bool configure_display_scene_palette(DisplaySceneNode *node, const uint32_t *pal
         }
         end_display_scene_update((intptr_t)node, nullptr, nullptr);
     }
+
     return result;
 }
 
@@ -1839,6 +1861,7 @@ uint32_t *initialize_display_scene_host(intptr_t primary_position, const Display
     display_clip_bounds = { 0, 0, width, height };
     display_pending_rectangle.left = width;
     display_pending_rectangle.top = height;
+
     return &display_lock_flags;
 }
 
@@ -1868,6 +1891,7 @@ uint32_t shutdown_display_scene_host()
     display_lock_release_event = nullptr;
     display_lock_gate_event = nullptr;
     display_lock_mutex = nullptr;
+
     return DISPLAY_OPERATION_SUCCESS;
 }
 
@@ -2169,6 +2193,7 @@ int synchronize_display_scene_node(DisplaySceneNode *node, DisplayRectangle *out
             display_scene_synchronize(display_scene_sync_context, &request, 0x20000);
         }
     }
+
     return synchronized;
 }
 
@@ -2237,6 +2262,7 @@ uint32_t dispatch_display_scene_update(void *target, uint32_t options)
             result = DISPLAY_OPERATION_SUCCESS;
         }
     }
+
     return result;
 }
 
@@ -2256,6 +2282,7 @@ bool contains_display_scene_node(intptr_t identifier)
         }
     }
     unlock_runtime_mutex(display_lock_mutex);
+
     return found;
 }
 

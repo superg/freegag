@@ -110,7 +110,7 @@ struct ApplicationState
     bool gary;
     uint32_t host_event_type;
     ScriptTextBuffer *script_state;
-    char startup_config[0x104];
+    std::string startup_config;
     std::string game_user_directory;
     std::string startup_cdf;
     std::string pending_runtime_resource_path;

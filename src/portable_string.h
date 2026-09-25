@@ -32,6 +32,7 @@ inline int compare_ascii_case_insensitive(const char *left, const char *right)
     }
     if(*left == *right)
         return 0;
+
     return *left == '\0' ? -1 : 1;
 }
 
@@ -49,6 +50,7 @@ inline int compare_ascii_case_insensitive(const char *left, const char *right, s
         if(left_character == '\0')
             return 0;
     }
+
     return 0;
 }
 

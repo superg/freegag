@@ -118,6 +118,7 @@ public:
     bool wait_for(std::chrono::milliseconds timeout)
     {
         std::unique_lock lock(mutex_);
+
         return changed_.wait_for(lock, timeout, [&] { return signaled_; });
     }
 
@@ -157,6 +158,7 @@ public:
         void *memory = storage.get();
         std::lock_guard lock(mutex_);
         allocations_.emplace(memory, Allocation{ std::move(storage), size });
+
         return memory;
     }
 
@@ -178,6 +180,7 @@ public:
         allocations_.erase(found);
         void *result = replacement.get();
         allocations_.emplace(result, Allocation{ std::move(replacement), size });
+
         return result;
     }
 
@@ -187,6 +190,7 @@ public:
         if(memory == nullptr)
             return true;
         std::lock_guard lock(mutex_);
+
         return allocations_.erase(memory) != 0;
     }
 
@@ -226,6 +230,7 @@ inline RuntimeHeap *create_runtime_heap(uint32_t, size_t, size_t)
 inline bool destroy_runtime_heap(RuntimeHeap *heap)
 {
     delete heap;
+
     return true;
 }
 

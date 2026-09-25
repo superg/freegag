@@ -34,6 +34,7 @@ std::pair<void *, uint32_t> synthesize_gagboy_cfg(RuntimeHeap *heap)
     if(data == nullptr)
         return {};
     std::memcpy(data, gagboy_cfg_data, size);
+
     return { data, size };
 }
 

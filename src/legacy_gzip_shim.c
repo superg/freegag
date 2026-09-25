@@ -73,6 +73,7 @@ static int memory_read(char *destination, unsigned size)
         memory_input_position += count;
         bytes_in += count;
     }
+
     return (int)count;
 }
 
@@ -124,6 +125,7 @@ int fill_inbuf(int eof_ok)
     insize = count;
     inptr = 1;
     bytes_in += count;
+
     return inbuf[0];
 }
 
@@ -159,6 +161,7 @@ ulg updcrc(uch *source, unsigned count)
 {
     (void)source;
     (void)count;
+
     return 0;
 }
 
@@ -231,6 +234,7 @@ uint32_t freegag_legacy_gzip_compress(const void *source, uint32_t source_size, 
     lm_init(9, &flags);
     (void)deflate();
     flush_outbuf();
+
     return memory_failed ? 0 : memory_output_position;
 }
 
@@ -263,5 +267,6 @@ int freegag_legacy_gzip_decompress(const void *source, uint32_t source_size, voi
     }
     result = inflate();
     *decoded_size = memory_output_position;
+
     return !memory_failed && result == 0;
 }

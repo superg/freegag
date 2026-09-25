@@ -55,6 +55,7 @@ bool AudioCoordinator::initialize(const SceneDescription &scene, const std::map<
         }
         groups_.emplace(link, std::move(group));
     }
+
     return true;
 }
 
@@ -72,6 +73,7 @@ bool AudioCoordinator::initializeLoopQueue()
         for(const WavePcm *wave : group.waves)
             if(!queue_wave(*wave, false))
                 return false;
+
     return true;
 }
 
@@ -82,6 +84,7 @@ bool AudioCoordinator::queueRandom(const std::string &link, uint32_t random_valu
     if(found == groups_.end() || found->second.waves.empty())
         return false;
     const WavePcm &wave = *found->second.waves[random_value % found->second.waves.size()];
+
     return callbacks_.queue(found->second.handle, wave.samples.data(), (uint32_t)wave.samples.size(), true);
 }
 
@@ -91,6 +94,7 @@ bool AudioCoordinator::setLoopPlaying(bool playing)
     const auto found = groups_.find("loop");
     if(found == groups_.end())
         return false;
+
     return playing ? callbacks_.resume(found->second.handle, false) : callbacks_.pause(found->second.handle, false);
 }
 

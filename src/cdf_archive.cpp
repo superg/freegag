@@ -53,6 +53,7 @@ bool signature_equals(const char *left, const char *right)
     for(int index = 0; index < 7; ++index)
         if(left[index] != right[index])
             return false;
+
     return true;
 }
 
@@ -91,6 +92,7 @@ bool seek_archive_output(CdfArchive *archive, uint32_t offset)
 {
     archive->output.clear();
     archive->output.seekp((std::streamoff)offset, std::ios::beg);
+
     return (bool)archive->output;
 }
 
@@ -100,6 +102,7 @@ uint32_t archive_output_position(CdfArchive *archive)
     const std::streampos position = archive->output.tellp();
     if(position == std::streampos(-1) || position > (std::streamoff)UINT32_MAX)
         return 0;
+
     return (uint32_t)position;
 }
 
@@ -107,6 +110,7 @@ uint32_t archive_output_position(CdfArchive *archive)
 bool write_archive_output(CdfArchive *archive, const void *source, uint32_t size)
 {
     archive->output.write((const char *)source, (std::streamsize)size);
+
     return (bool)archive->output;
 }
 
@@ -190,6 +194,7 @@ CdfArchive *open_cdf_archive(const char *path, intptr_t alternate_stream)
         return nullptr;
     }
     cdf_last_error = CDF_ERROR_NONE;
+
     return archive;
 }
 
@@ -210,6 +215,7 @@ bool find_cdf_entry(CdfArchive *archive, const char *name, CdfEntryInfo *result)
             return true;
         }
     }
+
     return false;
 }
 
@@ -227,6 +233,7 @@ int read_uncompressed_cdf_entry(CdfArchive *archive, uint16_t entry_index, void 
         return 0;
     }
     archive->error = CDF_ERROR_NONE;
+
     return 1;
 }
 
@@ -305,6 +312,7 @@ uint32_t close_cdf_archive(CdfArchive *archive)
     delete[] (uint8_t *)archive->entry_storage;
     close_archive_handles(archive);
     delete archive;
+
     return 1;
 }
 
@@ -438,6 +446,7 @@ int initialize_cdf_index(CdfArchive *archive)
         delete[] (uint8_t *)archive->entry_storage;
         archive->entry_storage = nullptr;
     }
+
     return result;
 }
 
@@ -462,6 +471,7 @@ uint32_t write_uncompressed_cdf_entry(CdfArchive *archive, const void *data)
         if(remaining < 0x200000)
             chunk_size = remaining;
     }
+
     return 1;
 }
 
@@ -514,6 +524,7 @@ uint32_t write_compressed_cdf_index(CdfArchive *archive)
             }
         }
     }
+
     return result;
 }
 
@@ -563,6 +574,7 @@ uint32_t write_compressed_cdf_entry(CdfArchive *archive, const void *data)
             }
         }
     }
+
     return result;
 }
 
@@ -580,6 +592,7 @@ uint32_t finalize_cdf_writer(CdfArchive *archive)
     archive->output.flush();
     delete[] (uint8_t *)archive->entry_storage;
     delete archive;
+
     return 0;
 }
 
@@ -605,6 +618,7 @@ uint32_t append_cdf_writer_entry(CdfArchive *archive, const char *name, const vo
     }
     ++archive->write_entry_index;
     archive->index_data_size += size;
+
     return result;
 }
 
@@ -648,6 +662,7 @@ CdfArchive *create_cdf_writer(const char *path, uint32_t capacity)
         return nullptr;
     }
     cdf_last_error = CDF_ERROR_NONE;
+
     return archive;
 }
 
@@ -666,6 +681,7 @@ void *open_cdf_entry_async_record(CdfArchive *archive, AsyncFileHost *host, cons
     const uint32_t end = archive_entry->file_offset + archive_entry->uncompressed_size;
     if(archive->entry_stream_source_record != nullptr)
         return duplicate_async_file_record(archive->entry_stream_source_record, archive_entry->file_offset, end, 0);
+
     return archive->shared_file == nullptr ? nullptr : open_async_file_record(host, archive->shared_file, archive_entry->file_offset, end, 0);
 }
 
@@ -710,6 +726,7 @@ uint32_t write_comment_cdf_package(const char *path, const void *comment, const 
         }
     }
     finalize_cdf_writer(archive);
+
     return CDF_ERROR_NONE;
 }
 

@@ -41,6 +41,7 @@ uint32_t SharedBinaryFile::read_at(uint32_t offset, void *destination, uint32_t 
     if(!stream_)
         return 0;
     stream_.read((char *)destination, (std::streamsize)size);
+
     return (uint32_t)stream_.gcount();
 }
 

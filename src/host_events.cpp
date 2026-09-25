@@ -67,6 +67,7 @@ HostEventResult dispatch_host_event(const HostEvent &event, HostEventCompletion 
     }
     if(handler == nullptr)
         return {};
+
     return handler(event, completion, handler_context);
 }
 
@@ -158,6 +159,7 @@ HostEventResult send_host_event(HostEvent event)
 
     std::unique_lock lock(completion->mutex);
     completion->changed.wait(lock, [&] { return completion->complete; });
+
     return std::move(completion->result);
 }
 

@@ -14,6 +14,7 @@ int8_t rotate_orientation(int8_t orientation, int quarter_turns)
             orientation = orientation == 4 ? 1 : (int8_t)(orientation + 1);
         else
             orientation = orientation == -4 ? -1 : (int8_t)(orientation - 1);
+
     return orientation;
 }
 
@@ -41,6 +42,7 @@ FigurineBoardEntry *find_board_entry(std::vector<FigurineBoardEntry> &entries, c
     for(FigurineBoardEntry &entry : entries)
         if(entry.value == value)
             return &entry;
+
     return nullptr;
 }
 
@@ -94,6 +96,7 @@ bool path_crosses_matching_cells(const FallingFigurine &figurine, const RuntimeT
         center_column += column_step;
         center_row += row_step;
     }
+
     return false;
 }
 
@@ -111,6 +114,7 @@ FallingFigurine select_falling_figurine(uint32_t family_random, uint32_t shape_r
     result.orientation = (orientation_random & 1) != 0 ? 1 : -1;
     result.column = board_width == 0 ? 0 : (int8_t)((board_width - 1) / 2);
     result.row = 2;
+
     return result;
 }
 
@@ -129,6 +133,7 @@ bool find_free_figurine_scene_slot(size_t last_slot, const std::vector<FigurineB
             return true;
         }
     }
+
     return false;
 }
 
@@ -154,6 +159,7 @@ bool spawn_falling_figurine(uint32_t family_random, uint32_t shape_random, uint3
     figurine.previous_orientation = figurine.orientation;
     figurine.previous_column = figurine.column;
     figurine.previous_row = figurine.row;
+
     return true;
 }
 
@@ -178,6 +184,7 @@ bool can_place_figurine(const FallingFigurine &figurine, const RuntimeTables &bo
             if(occupant != nullptr && occupant != self && occupant != paired_object)
                 return false;
         }
+
     return true;
 }
 
@@ -199,21 +206,26 @@ bool select_figurine_sprite(const FallingFigurine &figurine, FigurineSpriteSelec
     case 1:
     case 2:
         break;
+
     case 3:
     case 4:
         result.mirror_horizontal = true;
         result.mirror_vertical = true;
         break;
+
     case -4:
         result.mirror_horizontal = true;
         break;
+
     case -3:
     case -2:
         result.mirror_vertical = true;
         break;
+
     case -1:
         result.mirror_horizontal = true;
         break;
+
     default:
         return false;
     }
@@ -221,6 +233,7 @@ bool select_figurine_sprite(const FallingFigurine &figurine, FigurineSpriteSelec
     result.x = figurine.column * 17 - 45;
     result.y = figurine.row * 17 - 45;
     selection = result;
+
     return true;
 }
 
@@ -240,6 +253,7 @@ bool place_figurine_on_board(const FallingFigurine &figurine, RuntimeTables &boa
                 if(board_row >= 0)
                     board.set((size_t)board_row, (size_t)(figurine.column + shape_column - 2), value);
             }
+
     return true;
 }
 
@@ -272,12 +286,15 @@ bool try_move_falling_figurine(FallingFigurine &figurine, FigurineMove move, con
     case FigurineMove::UP:
         figurine.row = (int8_t)(figurine.row - 1);
         break;
+
     case FigurineMove::RIGHT:
         figurine.column = (int8_t)(figurine.column + 1);
         break;
+
     case FigurineMove::DOWN:
         figurine.row = (int8_t)(figurine.row + 1);
         break;
+
     case FigurineMove::LEFT:
         figurine.column = (int8_t)(figurine.column - 1);
         break;
@@ -306,6 +323,7 @@ bool try_move_falling_figurine(FallingFigurine &figurine, FigurineMove move, con
     figurine.previous_orientation = figurine.orientation;
     figurine.previous_column = figurine.column;
     figurine.previous_row = figurine.row;
+
     return true;
 }
 
@@ -353,6 +371,7 @@ const ActionDefinition *find_matching_action(const FallingFigurine &first, const
         if(definition.values[0] == (int8_t)man.shape_index && definition.values[1] == (int8_t)woman.shape_index && definition.values[2] == relative_orientation
             && definition.values[3] == relative_x + 2 && definition.values[4] == relative_y + 2)
             return &definition;
+
     return nullptr;
 }
 
@@ -371,15 +390,19 @@ FigurineMatch find_match_candidate(FallingFigurine &figurine, FigurineMove move,
     case FigurineMove::UP:
         first_row -= 3;
         break;
+
     case FigurineMove::RIGHT:
         last_column += 3;
         break;
+
     case FigurineMove::DOWN:
         last_row += 3;
         break;
+
     case FigurineMove::LEFT:
         first_column -= 3;
         break;
+
     default:
         return {};
     }
@@ -407,6 +430,7 @@ FigurineMatch find_match_candidate(FallingFigurine &figurine, FigurineMove move,
         }
     figurine.column = figurine.previous_column;
     figurine.row = figurine.previous_row;
+
     return {};
 }
 
@@ -423,6 +447,7 @@ GameplayMoveResult process_falling_move(FallingFigurine &figurine, FigurineMove 
         if(match.candidate != nullptr)
             return GameplayMoveResult::MATCHED;
     }
+
     return GameplayMoveResult::REJECTED;
 }
 
@@ -466,6 +491,7 @@ bool remove_matched_pair(void *source_value, const FigurineMatch &match, Runtime
     const ProgressUpdate second_update = update_progress_after_figurine_removal(progress);
     if(progress_callback && second_update.score_changed)
         progress_callback(progress, second_update);
+
     return true;
 }
 
@@ -511,6 +537,7 @@ bool settle_board_after_match(const FigurineGeometryTables &geometry, const std:
                 }
             }
     }
+
     return true;
 }
 
@@ -569,6 +596,7 @@ bool update_game_tick(const FigurineGeometryTables &geometry, const std::vector<
     if(!settle_board_after_match(geometry, definitions, board, entries, progress, match_callback, cascade_result, board_change_callback, progress_callback))
         return false;
     tick_result = GameTickResult::MATCHED;
+
     return true;
 }
 
@@ -592,16 +620,20 @@ bool handle_gameplay_input(GameplayInput input, const FigurineGeometryTables &ge
     case GameplayInput::ROTATE:
         move = FigurineMove::ROTATE;
         break;
+
     case GameplayInput::LEFT:
         move = FigurineMove::LEFT;
         break;
+
     case GameplayInput::RIGHT:
         move = FigurineMove::RIGHT;
         break;
+
     case GameplayInput::DOWN:
     case GameplayInput::HARD_DROP:
         move = FigurineMove::DOWN;
         break;
+
     default:
         return true;
     }
@@ -635,6 +667,7 @@ bool handle_gameplay_input(GameplayInput input, const FigurineGeometryTables &ge
         return false;
     drain_keyboard_callback();
     outcome.result = GameplayInputResult::MATCHED;
+
     return true;
 }
 

@@ -64,6 +64,7 @@ RuntimeGenericBackend *create_runtime_generic_backend(uintptr_t text_address, ui
         }
         unlock_runtime_mutex(runtime_generic_backend_mutex);
     }
+
     return result;
 }
 
@@ -85,6 +86,7 @@ void *find_available_runtime_generic_child(uint32_t maximum_end_position)
         }
     }
     unlock_runtime_mutex(runtime_generic_backend_mutex);
+
     return result;
 }
 
@@ -109,6 +111,7 @@ void *find_next_runtime_generic_backend_child(void *previous_identity)
         }
     }
     unlock_runtime_mutex(runtime_generic_backend_mutex);
+
     return result;
 }
 
@@ -190,6 +193,7 @@ int32_t find_runtime_generic_text_entry(RuntimeGenericBackend *backend, int32_t 
             }
         }
     }
+
     return result;
 }
 
@@ -248,6 +252,7 @@ RuntimeGenericBackendChild *create_runtime_generic_backend_child(void *backend_i
         }
         backend->flags &= ~RUNTIME_GENERIC_BACKEND_LOCKED;
     }
+
     return child;
 }
 
@@ -373,6 +378,7 @@ int32_t parse_runtime_generic_integer(const char *text, uint32_t *position, uint
     if(negative)
         value = -value;
     *position = text[cursor] == ';' ? cursor : cursor + 1;
+
     return value;
 }
 
@@ -408,6 +414,7 @@ int32_t skip_runtime_generic_statement(const char *text, uint32_t *position, uin
     if(cursor >= end)
         return RUNTIME_GENERIC_TEXT_DIRECTIVE_INVALID;
     *position = cursor + 1;
+
     return 0;
 }
 
@@ -439,6 +446,7 @@ int32_t parse_runtime_generic_directive(const char *text, uint32_t *position, ui
     if(std::strcmp(name, "END") == 0)
         result = RUNTIME_GENERIC_TEXT_DIRECTIVE_END;
     *position = cursor + 1;
+
     return result;
 }
 
@@ -524,6 +532,7 @@ uint32_t build_runtime_generic_backend_child_state(void *identity, uint32_t sele
     if(context != nullptr)
         std::memcpy(context, child->context, sizeof(child->context));
     release_runtime_generic_backend_child_lock(child);
+
     return result;
 }
 
@@ -578,6 +587,7 @@ uint32_t measure_runtime_font_glyph(uint8_t character, const RuntimeMediaBackend
     } while(rows_remaining != 0);
     if(maximum_width == 0)
         maximum_width = atlas_stride >> 5;
+
     return maximum_width;
 }
 
@@ -633,6 +643,7 @@ uint32_t draw_runtime_font_glyph(DisplaySceneDescriptor *destination, uint8_t ch
     const auto palette_color = [](uint8_t index)
     {
         const PaletteEntry color = runtime_game_host_context.palette_entries[index];
+
         return (index == 0 ? 0u : 0xff000000u) | (uint32_t)color.peRed << 16 | (uint32_t)color.peGreen << 8 | color.peBlue;
     };
     uint32_t maximum_width = 0;
@@ -664,6 +675,7 @@ uint32_t draw_runtime_font_glyph(DisplaySceneDescriptor *destination, uint8_t ch
     } while(rows_remaining != 0);
     if(maximum_width == 0)
         maximum_width = draw_width >> 1;
+
     return maximum_width;
 }
 
@@ -689,6 +701,7 @@ uint32_t initialize_runtime_standalone_text(const char *text, uint32_t x, uint32
     state->y = y;
     state->low_color = low_color;
     state->high_color = high_color;
+
     return 1;
 }
 
@@ -727,15 +740,18 @@ void draw_runtime_generic_text(const char *text, uint32_t end, const uint32_t *s
         case '\r':
             ++cursor;
             break;
+
         case ' ':
             x += (int32_t)(cell_width >> 1);
             break;
+
         case '#':
         case ';':
             if((flags & RUNTIME_GENERIC_CHILD_ALTERNATE_DELIMITER) != 0)
                 goto release;
             x += (int32_t)draw_runtime_font_glyph(destination, (uint8_t)text[cursor], x, y, font, state[7], state[8]);
             break;
+
         case '@':
             if((flags & RUNTIME_GENERIC_CHILD_ALTERNATE_DELIMITER) != 0)
             {
@@ -773,6 +789,7 @@ void draw_runtime_generic_text(const char *text, uint32_t end, const uint32_t *s
                 }
             }
             break;
+
         case '[':
             goto release;
         case '\\':
@@ -803,6 +820,7 @@ void draw_runtime_generic_text(const char *text, uint32_t end, const uint32_t *s
                 }
             }
             break;
+
         default:
             x += (int32_t)draw_runtime_font_glyph(destination, (uint8_t)text[cursor], x, y, font, state[7], state[8]);
             break;
@@ -842,9 +860,11 @@ void measure_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *
         case '\r':
             next_cursor = cursor + 1;
             break;
+
         case ' ':
             current_width += cell_width >> 1;
             break;
+
         case '#':
         case ';':
             if((flags & RUNTIME_GENERIC_CHILD_ALTERNATE_DELIMITER) != 0)
@@ -854,6 +874,7 @@ void measure_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *
             }
             current_width += measure_runtime_font_glyph((uint8_t)text[cursor], font);
             break;
+
         case '@':
             if((flags & RUNTIME_GENERIC_CHILD_ALTERNATE_DELIMITER) != 0)
             {
@@ -897,6 +918,7 @@ void measure_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *
                 }
             }
             break;
+
         case '[':
             goto release;
         case '\\':
@@ -934,6 +956,7 @@ void measure_runtime_generic_text(uint32_t *bounds, const char *text, uint32_t *
                 next_cursor = cursor;
             }
             break;
+
         default:
             current_width += measure_runtime_font_glyph((uint8_t)text[cursor], font);
             break;
@@ -1007,6 +1030,7 @@ finish:
             ++cursor;
         *position = cursor;
     }
+
     return result;
 }
 
@@ -1235,6 +1259,7 @@ int32_t update_runtime_resource_animation_backend(RuntimeMediaBackend *backend)
         backend->media_flags &= ~RUNTIME_MEDIA_FRAME_DECODED;
     }
     backend->media_flags &= ~(RUNTIME_MEDIA_RESOURCE_PENDING | RUNTIME_MEDIA_PALETTE_CHANGED | RUNTIME_MEDIA_PIXELS_CHANGED | RUNTIME_MEDIA_LOOP_BOUNDARY);
+
     return 1;
 }
 
@@ -1246,6 +1271,7 @@ uint32_t get_runtime_generic_backend_child_flags(void *identity)
         return RUNTIME_GENERIC_CHILD_FLAGS_UNAVAILABLE;
     const uint32_t flags = child->flags;
     release_runtime_generic_backend_child_lock(child);
+
     return flags;
 }
 
@@ -1292,6 +1318,7 @@ bool get_runtime_generic_backend_child_context(void *identity, uintptr_t *contex
         context[1] = child->context[1];
         release_runtime_generic_backend_child_lock(child);
     }
+
     return child != nullptr;
 }
 
@@ -1305,6 +1332,7 @@ bool set_runtime_generic_backend_child_context(void *identity, const uintptr_t *
         child->context[1] = context[1];
         release_runtime_generic_backend_child_lock(child);
     }
+
     return child != nullptr;
 }
 
@@ -1329,6 +1357,7 @@ uint32_t query_runtime_generic_backend_child_state(void *identity, uint32_t *sta
         }
         release_runtime_generic_backend_child_lock(child);
     }
+
     return result;
 }
 
@@ -1354,6 +1383,7 @@ void *destroy_runtime_generic_backend_child(void *identity)
     --parent->child_count;
     unlock_runtime_mutex(runtime_generic_backend_mutex);
     free_runtime_heap(runtime_process_heap(), 0, child);
+
     return (void *)1;
 }
 
@@ -1382,6 +1412,7 @@ uint32_t destroy_runtime_generic_backend(void *identity)
     runtime_generic_backend_head = next;
     unlock_runtime_mutex(runtime_generic_backend_mutex);
     free_runtime_heap(runtime_process_heap(), 0, backend);
+
     return 1;
 }
 

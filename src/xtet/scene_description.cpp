@@ -36,6 +36,7 @@ bool tokenize_scene_description(const std::vector<uint8_t> &bytes, std::vector<s
             return false;
         tokens.emplace_back((const char *)bytes.data() + start, offset - start);
     }
+
     return true;
 }
 
@@ -61,6 +62,7 @@ bool parse_integer(const std::string &token, int32_t &value)
     if(parsed < (std::numeric_limits<int32_t>::min)() || parsed > (std::numeric_limits<int32_t>::max)())
         return false;
     value = (int32_t)parsed;
+
     return true;
 }
 
@@ -91,6 +93,7 @@ public:
             loaded.roots.insert(loaded.roots.end(), std::make_move_iterator(roots.begin()), std::make_move_iterator(roots.end()));
         }
         description = std::move(loaded);
+
         return true;
     }
 
@@ -113,6 +116,7 @@ private:
             roots.push_back(std::move(node));
         }
         active_scripts_.pop_back();
+
         return true;
     }
 
@@ -129,6 +133,7 @@ private:
         if(offset >= tokens.size() || !parse_integer(tokens[offset++], value) || (value != 0 && value != 1))
             return false;
         flag = value != 0;
+
         return true;
     }
 
@@ -239,6 +244,7 @@ private:
             return false;
         if(node.type == SceneNodeType::WAVE && (!node.children.empty() || node.loaded_path.empty()))
             return false;
+
         return parseLinks(tokens, offset, node);
     }
 
@@ -247,6 +253,7 @@ private:
     {
         while(offset < tokens.size() && tokens[offset] != "{" && tokens[offset] != "}" && !is_body_keyword(tokens[offset]))
             node.links.push_back(tokens[offset++]);
+
         return true;
     }
 
@@ -276,6 +283,7 @@ std::vector<const SceneNode *> find_scene_links(const SceneDescription &descript
         for(const SceneNode &child : node->children)
             pending.push_back(&child);
     }
+
     return matches;
 }
 

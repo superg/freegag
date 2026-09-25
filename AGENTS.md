@@ -19,6 +19,11 @@ This repository is a decompiled videogame "GAG: The Impotent Mystery" (ГЭГ: �
   `function(argument)`, `if(condition)`, and `operator()(argument)`.
 - Keep pointer and reference markers next to the declarator (`Type *value`,
   `Type &value`). The configured column limit is 200.
+- In a function body containing more than one statement, place an empty line
+  immediately before its final `return` statement.
+- In a `switch` statement, place one empty line between a branch's terminating
+  `break;` and the following `case` or `default` label. Keep stacked labels
+  together when there is no intervening `break;`.
 - When formatting is needed, run clang-format using the repository file rather
   than manually approximating these conventions.
 

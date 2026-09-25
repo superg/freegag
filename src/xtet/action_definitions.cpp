@@ -25,6 +25,7 @@ bool parse_line(std::string_view line, std::array<int, 10> &values)
     }
     while(position != end && (*position == ' ' || *position == '\t' || *position == '\r'))
         ++position;
+
     return position == end;
 }
 
@@ -53,6 +54,7 @@ bool parse_action_definitions(const std::vector<uint8_t> &bytes, std::vector<Act
             definition.values[index] = (int8_t)values[index];
         definitions.push_back(definition);
     }
+
     return true;
 }
 

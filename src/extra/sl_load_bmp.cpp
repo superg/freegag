@@ -231,6 +231,7 @@ std::pair<void *, uint32_t> synthesize_sl_load_bmp(RuntimeHeap *heap)
     if(data == nullptr)
         return {};
     std::memcpy(data, sl_load_bmp_data, size);
+
     return { data, size };
 }
 

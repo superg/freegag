@@ -128,6 +128,7 @@ bool get_framebuffer(xtet::XrgbFramebuffer &framebuffer)
     const auto palette_source = g_game.bitmaps.find("f01.bmp");
     const auto *palette = palette_source != g_game.bitmaps.end() ? &palette_source->second.palette : g_game.bitmaps.empty() ? nullptr : &g_game.bitmaps.begin()->second.palette;
     framebuffer = { (uint32_t *)g_game.host_context->framebuffer, g_game.host_context->width, g_game.host_context->height, g_game.host_context->width, palette };
+
     return true;
 }
 
@@ -149,6 +150,7 @@ bool present_result_screen(const char *path)
         || !xtet::blit_opaque(bitmap->second, framebuffer, homes[0]->children[1].position->x, homes[0]->children[1].position->y))
         return false;
     present_dirty_region({ homes[0]->children[1].position->x, homes[0]->children[1].position->y, bitmap->second.width, bitmap->second.height });
+
     return true;
 }
 
@@ -166,6 +168,7 @@ bool present_level_face(uint32_t level, bool excited)
     if(!render_gameplay_frame())
         return false;
     present_dirty_region({ homes[0]->children[1].position->x, homes[0]->children[1].position->y, bitmap->second.width, bitmap->second.height });
+
     return true;
 }
 
@@ -197,6 +200,7 @@ bool render_gameplay_frame(const xtet::FallingFigurine *excluded_first, const xt
         if(!xtet::select_figurine_sprite(*entry.figurine, selection) || !xtet::render_figurine_sprite(selection, g_game.scene, g_game.bitmaps, framebuffer, region))
             return false;
     }
+
     return true;
 }
 
@@ -208,6 +212,7 @@ xtet::FigurineBoardChangeCallback make_presentation_callback(xtet::XrgbFramebuff
         return {};
     const int32_t origin_x = homes[0]->children[1].position->x;
     const int32_t origin_y = homes[0]->children[1].position->y;
+
     return [framebuffer, origin_x, origin_y, pending_regions = std::vector<xtet::FigurineRenderRegion>{}](const xtet::FallingFigurine &figurine, bool adding) mutable
     {
         xtet::FigurineSpriteSelection selection;
@@ -329,6 +334,7 @@ bool present_match_effect(const xtet::FallingFigurine &first, const xtet::Fallin
         }
         present_dirty_region({ (int32_t)left, (int32_t)top, (uint32_t)(right - left), (uint32_t)(bottom - top) });
     };
+
     return xtet::render_match_blink_sequence(
         first, second, action, g_game.animations, framebuffer, present_animation_region,
         [](uint32_t delay)
@@ -356,6 +362,7 @@ bool initialize_audio(const xtet::GameHostServices &services)
         g_game.audio.destroy();
         return false;
     }
+
     return true;
 }
 
@@ -434,6 +441,7 @@ bool initialize_worker()
         []()
         {
             std::lock_guard<std::recursive_mutex> lock(g_mutex);
+
             return xtet::get_game_tick_interval(g_game.gameplay_runtime.progress().level);
         },
         []() { run_game_tick(); }, []() { report_worker_failure(); });
@@ -461,6 +469,7 @@ bool load_declared_assets()
             return false;
         g_game.waves.emplace(path, std::move(wave));
     }
+
     return true;
 }
 
@@ -476,6 +485,7 @@ bool render_initial_frame()
     if(digits == g_game.bitmaps.end() || !xtet::render_score(0, digits->second, framebuffer))
         return false;
     g_game.invalidate_region(0, 0, g_game.host_context->width, g_game.host_context->height);
+
     return true;
 }
 
@@ -494,6 +504,7 @@ int find_pressed_button()
     const std::vector<const xtet::SceneNode *> homes = xtet::find_scene_links(g_game.scene, "home_scr");
     if(homes.size() != 1 || homes[0]->children.size() != 3)
         return -1;
+
     return xtet::hit_test_sprite_collection(homes[0]->children[2], g_game.bitmaps, g_game.pointer_x, g_game.pointer_y);
 }
 
@@ -527,6 +538,7 @@ bool present_control_overlay(size_t index, bool shown)
     else if(!render_gameplay_frame())
         return false;
     present_dirty_region({ control.position->x, control.position->y, bitmap->second.width, bitmap->second.height });
+
     return true;
 }
 
@@ -541,6 +553,7 @@ bool restart_game()
     if(!g_game.audio.setLoopPlaying(true))
         return false;
     g_game.worker.setEnabled(true);
+
     return true;
 }
 
@@ -579,12 +592,15 @@ void handle_mouse_button(bool pressed)
         if(!restart_game())
             throw std::runtime_error("XTET restart failed");
         break;
+
     case 1:
         handle_gameplay_key(SDLK_UP);
         break;
+
     case 2:
         handle_gameplay_key(SDLK_LEFT);
         break;
+
     case 3:
         if(xtet::set_game_paused(progress.gameplay_state, true, [](bool playing) { return g_game.audio.setLoopPlaying(playing); }))
         {
@@ -595,6 +611,7 @@ void handle_mouse_button(bool pressed)
                 g_host_event_callback(xtet::HostEventType::PAUSE, 0, nullptr, 0);
         }
         break;
+
     case 4:
         if(g_game.selected_level < 10)
         {
@@ -605,15 +622,19 @@ void handle_mouse_button(bool pressed)
             present_score(progress, { true, true, false });
         }
         break;
+
     case 5:
         handle_gameplay_key(SDLK_DOWN);
         break;
+
     case 6:
         handle_gameplay_key(SDLK_RIGHT);
         break;
+
     case 7:
         dispatch_key_down(SDLK_ESCAPE);
         break;
+
     default:
         break;
     }
@@ -682,6 +703,7 @@ uint32_t xtet::dispatch_game_input(const freegag::RuntimeInputEvent &event)
     callbacks.destroy = []() { stop_gameplay(); };
     callbacks.key_down = [](SDL_Keycode key) { dispatch_key_down(key); };
     callbacks.mouse_button = [](bool pressed) { handle_mouse_button(pressed); };
+
     return xtet::dispatch_game_input(g_game.gameplay_runtime.progress().gameplay_state, event, callbacks);
 }
 
@@ -710,6 +732,7 @@ void xtet::execute_game_command(uint32_t command)
         post_game_result(g_game.gameplay_runtime.progress().score);
         post_game_termination();
         break;
+
     case 2:
         if(xtet::set_game_paused(g_game.gameplay_runtime.progress().gameplay_state, true, [](bool playing) { return g_game.audio.setLoopPlaying(playing); }))
         {
@@ -717,6 +740,7 @@ void xtet::execute_game_command(uint32_t command)
             present_control_overlay(3, true);
         }
         break;
+
     case 4:
         if(xtet::set_game_paused(g_game.gameplay_runtime.progress().gameplay_state, false, [](bool playing) { return g_game.audio.setLoopPlaying(playing); }))
         {
@@ -724,18 +748,23 @@ void xtet::execute_game_command(uint32_t command)
             g_game.worker.setEnabled(true);
         }
         break;
+
     case 0x10:
         g_game.audio_enabled = false;
         break;
+
     case 0x20:
         g_game.audio_enabled = true;
         break;
+
     case 0x40:
         g_game.audio.setLoopPlaying(false);
         break;
+
     case 0x80:
         g_game.audio.setLoopPlaying(true);
         break;
+
     default:
         break;
     }

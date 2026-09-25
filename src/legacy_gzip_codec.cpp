@@ -32,6 +32,7 @@ int legacy_gzip_decompress(const void *source, uint32_t source_size, void *desti
     uint32_t decoded_size;
     if(!freegag_legacy_gzip_decompress(source, source_size, destination, destination_capacity, &decoded_size, accept_full_output))
         return -1;
+
     return (int)decoded_size;
 }
 

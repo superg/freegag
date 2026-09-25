@@ -50,6 +50,7 @@ bool ends_with_ascii_case_insensitive(std::string_view text, std::string_view su
         if(std::tolower(left) != std::tolower(right))
             return false;
     }
+
     return true;
 }
 
@@ -58,6 +59,7 @@ bool names_equal(std::string_view left, std::string_view right)
 {
     if(left.size() != right.size())
         return false;
+
     return std::equal(left.begin(), left.end(), right.begin(),
         [](char left_character, char right_character) { return std::tolower((unsigned char)left_character) == std::tolower((unsigned char)right_character); });
 }
@@ -79,6 +81,7 @@ bool is_reserved_windows_name(std::string_view name)
         const std::string prefix{ (char)std::toupper((unsigned char)stem[0]), (char)std::toupper((unsigned char)stem[1]), (char)std::toupper((unsigned char)stem[2]) };
         return prefix == "COM" || prefix == "LPT";
     }
+
     return false;
 }
 
@@ -107,6 +110,7 @@ std::filesystem::path resolve_input_path(const std::filesystem::path &requested,
 {
     if(!std::filesystem::is_regular_file(requested))
         throw std::runtime_error("could not open " + std::string(description) + ": " + requested.generic_string());
+
     return requested;
 }
 
@@ -175,6 +179,7 @@ uint32_t checked_position(std::fstream &stream)
     const std::streampos position = stream.tellp();
     if(position == std::streampos(-1) || position > (std::streamoff)(std::numeric_limits<uint32_t>::max()))
         throw std::runtime_error("CDF archive exceeds its 32-bit format limit");
+
     return (uint32_t)position;
 }
 
@@ -266,6 +271,7 @@ public:
             read_at(entry.file_offset, result.data(), result.size());
             return result;
         }
+
         return decode_container(entry.file_offset, index_offset_ - entry.file_offset, entry.uncompressed_size, false);
     }
 
@@ -311,6 +317,7 @@ private:
                 throw std::runtime_error("could not decode CDF chunk");
             output_position += output_size;
         }
+
         return result;
     }
 
@@ -343,6 +350,7 @@ std::string manifest_name(const CdfEntry &entry)
             result += digits[value & 0x0f];
         }
     }
+
     return result;
 }
 
@@ -355,6 +363,7 @@ int hex_digit(char character)
         return character - 'a' + 10;
     if(character >= 'A' && character <= 'F')
         return character - 'A' + 10;
+
     return -1;
 }
 
@@ -386,6 +395,7 @@ ManifestEntry decode_manifest_name(std::string_view encoded)
     }
     if(result.serialized_name[visible_name.size()] != '\0')
         throw std::runtime_error("escaped CDF filename tail must begin with \\x00");
+
     return result;
 }
 
@@ -404,6 +414,7 @@ uint8_t parse_manifest_flag(std::string_view text, uint32_t line_number)
     const auto conversion = std::from_chars(begin, end, value, 10);
     if(conversion.ec != std::errc{} || conversion.ptr != end || value > std::numeric_limits<uint8_t>::max())
         throw std::runtime_error("invalid flag on manifest line " + std::to_string(line_number));
+
     return (uint8_t)value;
 }
 
@@ -436,6 +447,7 @@ std::string decode_physical_name(std::string_view &line, uint32_t line_number)
         line.remove_suffix(line.size() - separator);
     }
     validate_physical_name(result);
+
     return result;
 }
 
@@ -444,6 +456,7 @@ std::string encode_physical_name(std::string_view name)
 {
     if(name.find(' ') == std::string_view::npos && !is_decimal(name))
         return std::string(name);
+
     return '"' + std::string(name) + '"';
 }
 
@@ -478,6 +491,7 @@ std::string extract_resource(const std::filesystem::path &directory, freegag::Ar
         throw std::runtime_error("resource destination contains different content: " + candidate.generic_string());
     write_new_file(candidate, content);
     content_index.add(candidate, content);
+
     return physical_name;
 }
 
@@ -495,6 +509,7 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path)
         stream.read((char *)result.data(), (std::streamsize)result.size());
     if(!stream && !result.empty())
         throw std::runtime_error("could not read resource: " + path.generic_string());
+
     return result;
 }
 
@@ -573,6 +588,7 @@ std::vector<ManifestEntry> read_manifest(const std::filesystem::path &path)
         throw std::runtime_error("could not read manifest");
     if(entries.empty())
         throw std::runtime_error("manifest contains no resources");
+
     return entries;
 }
 
@@ -603,6 +619,7 @@ uint32_t write_compressed_container(std::fstream &stream, freegag::LegacyGzipCom
     seek_output(stream, table_position);
     write_bytes(stream, offsets.data(), table_size);
     seek_output(stream, end_position);
+
     return end_position - table_position;
 }
 
@@ -717,5 +734,6 @@ int main(int argc, char **argv)
         std::cerr << std::format("cdf_archive_tool: {}\n", exception.what());
         return 1;
     }
+
     return 0;
 }

@@ -14,7 +14,7 @@ struct CdfArchive;
 struct CdfEntryInfo;
 
 RuntimeResourceConstructionPlan prepare_runtime_resource_construction(uint32_t scene_identifier, int32_t x, int32_t y, uint32_t flags);
-void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t scale_or_loop, uint32_t flags);
+void *construct_runtime_resource(const char *path, uint32_t scene_identifier, int32_t x, int32_t y, uint32_t width, uint32_t height, uint32_t scale_or_loop, uint32_t flags);
 bool mount_runtime_archive(const std::filesystem::path &path);
 uint32_t update_runtime_resource_visibility(DisplayTraversalState *state);
 void request_runtime_resource_destruction(void *identity);

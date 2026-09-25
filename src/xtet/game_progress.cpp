@@ -23,6 +23,7 @@ ProgressUpdate update_progress_after_figurine_removal(GameProgress &progress)
         progress.gameplay_state = 3;
         result.game_over = true;
     }
+
     return result;
 }
 

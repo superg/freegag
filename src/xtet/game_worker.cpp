@@ -33,6 +33,7 @@ bool GameWorker::start(const std::function<uint32_t()> &interval_callback, const
         failure_callback_ = {};
         return false;
     }
+
     return true;
 }
 

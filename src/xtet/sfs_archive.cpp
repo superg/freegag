@@ -30,6 +30,7 @@ uint32_t read_u32(const ResourceView &resource, size_t offset)
 {
     uint32_t value{};
     std::memcpy(&value, resource.data + offset, sizeof(value));
+
     return value;
 }
 
@@ -38,6 +39,7 @@ uint16_t read_u16(const ResourceView &resource, size_t offset)
 {
     uint16_t value{};
     std::memcpy(&value, resource.data + offset, sizeof(value));
+
     return value;
 }
 
@@ -46,6 +48,7 @@ uint64_t read_u64(const uint8_t *source)
 {
     uint64_t value{};
     std::memcpy(&value, source, sizeof(value));
+
     return value;
 }
 
@@ -80,6 +83,7 @@ uint32_t hash_table_value(uint8_t index, const std::array<uint32_t, 8> &basis)
     for(size_t bit = 0; bit < basis.size(); ++bit)
         if((index & (1u << bit)) != 0)
             value ^= basis[bit];
+
     return value;
 }
 
@@ -93,6 +97,7 @@ std::array<uint32_t, 2> hash_path(std::string_view path)
         hash[0] = (hash[0] << 8 | upper) ^ hash_table_value((uint8_t)(hash[0] >> 24), kHashBasisA);
         hash[1] = (hash[1] << 8 | upper) ^ hash_table_value((uint8_t)(hash[1] >> 24), kHashBasisB);
     }
+
     return hash;
 }
 
@@ -103,6 +108,7 @@ bool read_padded_name(const uint8_t *source, size_t capacity, std::string &name)
     if(terminator == source + capacity || std::any_of(terminator + 1, source + capacity, [](uint8_t value) { return value != 0; }))
         return false;
     name.assign((const char *)source, (size_t)(terminator - source));
+
     return !name.empty();
 }
 
@@ -113,6 +119,7 @@ bool read_padded_string(const uint8_t *source, size_t capacity, std::string &val
     if(terminator == source + capacity || std::any_of(terminator + 1, source + capacity, [](uint8_t byte) { return byte != 0; }))
         return false;
     value.assign((const char *)source, (size_t)(terminator - source));
+
     return true;
 }
 
@@ -178,6 +185,7 @@ bool decode_lzss(const uint8_t *source, size_t source_size, std::vector<uint8_t>
             }
         }
     }
+
     return true;
 }
 
@@ -237,6 +245,7 @@ bool SfsArchive::mount(ResourceView resource)
 
     resource_ = resource;
     header_ = header;
+
     return true;
 }
 
@@ -254,6 +263,7 @@ const SfsEntry *SfsArchive::find(std::string_view path) const
     const std::array<uint32_t, 2> hash = hash_path(path);
     const auto iterator = std::lower_bound(entries_.begin(), entries_.end(), hash,
         [](const SfsEntry &entry, const std::array<uint32_t, 2> &value) { return entry.hash_a < value[0] || (entry.hash_a == value[0] && entry.hash_b < value[1]); });
+
     return iterator != entries_.end() && iterator->hash_a == hash[0] && iterator->hash_b == hash[1] ? &*iterator : nullptr;
 }
 
@@ -292,6 +302,7 @@ bool SfsArchive::decode_block(size_t block_index, std::vector<uint8_t> &bytes) c
     if(decoded_size < 0)
         return false;
     bytes.resize((size_t)decoded_size);
+
     return true;
 }
 
@@ -316,6 +327,7 @@ bool SfsArchive::read(const SfsEntry &entry, std::vector<uint8_t> &bytes) const
         position += copy_size;
         remaining -= (uint32_t)copy_size;
     }
+
     return true;
 }
 
@@ -323,6 +335,7 @@ bool SfsArchive::read(const SfsEntry &entry, std::vector<uint8_t> &bytes) const
 bool SfsArchive::read(std::string_view path, std::vector<uint8_t> &bytes) const
 {
     const SfsEntry *entry = find(path);
+
     return entry && read(*entry, bytes);
 }
 
@@ -411,6 +424,7 @@ bool SfsArchive::read_catalog(std::vector<SfsCatalogEntry> &catalog, SfsArchiveM
         return false;
     if(metadata != nullptr)
         *metadata = std::move(decoded_metadata);
+
     return true;
 }
 
@@ -547,6 +561,7 @@ bool build_sfs_archive(const std::vector<SfsCatalogEntry> &catalog, const SfsArc
         if(offset < 0x08 || offset >= 0x0c)
             header_checksum += bytes[offset];
     write_u32(bytes, 0x08, header_checksum);
+
     return true;
 }
 

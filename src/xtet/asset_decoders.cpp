@@ -78,6 +78,7 @@ bool decode_indexed_bitmap(const std::vector<uint8_t> &bytes, IndexedBitmap &bit
         std::copy_n(bytes.data() + pixel_offset + (size_t)source_y * row_stride, width, decoded.pixels.data() + (size_t)y * width);
     }
     bitmap = std::move(decoded);
+
     return true;
 }
 
@@ -134,6 +135,7 @@ bool decode_wave_pcm(const std::vector<uint8_t> &bytes, WavePcm &wave)
     decoded.format = format;
     decoded.samples.assign(sample_data, sample_data + sample_size);
     wave = std::move(decoded);
+
     return true;
 }
 

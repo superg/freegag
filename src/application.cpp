@@ -37,6 +37,7 @@ bool wake_host_event_loop(void *context)
     const auto &state = *(const ApplicationState *)context;
     SDL_Event event{};
     event.type = state.host_event_type;
+
     return SDL_PushEvent(&event);
 }
 
@@ -68,6 +69,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
     case HostApplicationCommand::INITIALIZE_RUNTIME_FLAGS:
         state.flags |= APPLICATION_CURSOR_OUTSIDE | APPLICATION_RUNTIME_ACTIVE | APPLICATION_INACTIVE;
         break;
+
     case HostApplicationCommand::AUTORUN_QUERY_INSTALL_AVAILABLE:
     case HostApplicationCommand::AUTORUN_QUERY_PLAY_AVAILABLE:
         if(query != nullptr)
@@ -76,14 +78,16 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
         }
         break;
+
     case HostApplicationCommand::AUTORUN_PLAY:
         acknowledge_host_event(completion, uint32_t{ 1 });
-        copy_string(state.startup_config, "START.CFG");
+        state.startup_config = "START.CFG";
         state.flags |= APPLICATION_LOCKED;
         clear_runtime_active_flag(state);
         state.pending_runtime_resource_path.clear();
         graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
         break;
+
     case HostApplicationCommand::QUERY_LOAD_DISABLED:
         if(query != nullptr)
         {
@@ -91,6 +95,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
         }
         break;
+
     case HostApplicationCommand::QUERY_SAVE_DISABLED:
     case HostApplicationCommand::QUERY_RESUME_DISABLED:
     case HostApplicationCommand::QUERY_NEW_GAME_DISABLED:
@@ -103,6 +108,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
         }
         break;
+
     case HostApplicationCommand::QUERY_FULLSCREEN_ENABLED:
         if((state.flags & APPLICATION_FULLSCREEN_AVAILABLE) != 0 && query != nullptr)
         {
@@ -110,6 +116,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
         }
         break;
+
     case HostApplicationCommand::QUERY_SOUND_MUTED:
     case HostApplicationCommand::QUERY_SUBTITLES_ENABLED:
         if(query != nullptr)
@@ -119,6 +126,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
         }
         break;
+
     case HostApplicationCommand::QUERY_FULLSCREEN_UNAVAILABLE:
         if(query != nullptr)
         {
@@ -126,10 +134,12 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             resolve_state_field_reference(query_object_name, query_field_name, &script_boolean_value, SCRIPT_VALUE_TYPE_BOOLEAN);
         }
         break;
+
     case HostApplicationCommand::OPEN_LOAD_SCREEN:
     case HostApplicationCommand::OPEN_SAVE_SCREEN:
         request_scripted_save_load_screen(state, command == HostApplicationCommand::OPEN_SAVE_SCREEN ? SaveLoadScreenMode::SAVE : SaveLoadScreenMode::LOAD);
         break;
+
     case HostApplicationCommand::START_NEW_GAME:
     case HostApplicationCommand::RESUME_SAVED_GAME:
     case HostApplicationCommand::TOGGLE_FULLSCREEN:
@@ -141,12 +151,15 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         else
             dispatch_application_action(state, (state.flags & APPLICATION_FULLSCREEN_PREFERENCE) == 0 ? ApplicationAction::ENTER_FULLSCREEN : ApplicationAction::LEAVE_FULLSCREEN);
         break;
+
     case HostApplicationCommand::TOGGLE_MUTE:
         dispatch_application_action(state, ApplicationAction::TOGGLE_MUTE);
         break;
+
     case HostApplicationCommand::TOGGLE_COMMENTS:
         dispatch_application_action(state, ApplicationAction::TOGGLE_COMMENTS);
         break;
+
     case HostApplicationCommand::CAPTURE_STATE_SNAPSHOT:
         if(!state.snapshot)
         {
@@ -165,9 +178,11 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         }
         state.snapshot->flags &= ~APPLICATION_NEW_GAME_DISABLED;
         break;
+
     case HostApplicationCommand::RELEASE_STATE_SNAPSHOT:
         state.snapshot.reset();
         break;
+
     case HostApplicationCommand::QUERY_PREFERENCES_CHANGED:
         if(query != nullptr)
         {
@@ -176,15 +191,19 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             state.flags &= ~APPLICATION_PREFERENCES_CHANGED;
         }
         break;
+
     case HostApplicationCommand::CLOSE_REQUESTED:
         dispatch_application_action(state, ApplicationAction::EXIT);
         break;
+
     case HostApplicationCommand::CREDITS_FINISHED:
         finish_credits_state(state, tree);
         break;
+
     case HostApplicationCommand::STATE_ACTIVATED:
         process_state_activation(state, tree);
         break;
+
     case HostApplicationCommand::COMMAND_COMPLETED:
         suspend_runtime_state();
         if((state.flags & APPLICATION_DISPLAY_RESTORE_PENDING) != 0)
@@ -196,6 +215,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         runtime_command_state = 0;
         resume_runtime_state();
         break;
+
     case HostApplicationCommand::RUNTIME_SHUTDOWN:
         if((state.flags & APPLICATION_EXIT_REQUESTED) == 0)
         {
@@ -210,13 +230,13 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             else if(!mount_runtime_archive(pending_runtime_resource_path))
                 throw std::runtime_error(std::format("unable to mount runtime CDF: {}", pending_runtime_resource_path));
             synchronize_runtime_subtitle_preference(state);
-            construct_runtime_resource(state.startup_config, 0, 0, 0, 0, 0, 0, 0);
+            construct_runtime_resource(state.startup_config.c_str(), 0, 0, 0, 0, 0, 0, 0);
             synchronize_runtime_subtitle_preference(state);
             state.snapshot.reset();
             runtime_command_state = 0;
             break;
         }
-        if(!strings_equal(state.startup_config, "AUTORUN.CFG") && state.script_state != nullptr)
+        if(state.startup_config != "AUTORUN.CFG" && state.script_state != nullptr)
         {
             std::string auto_save_path = (std::filesystem::path(state.game_user_directory) / get_save_file_naming_policy(state).auto_save_file_name).generic_string();
             const bool saved = write_synchronized_cdf_package(auto_save_path.c_str(), nullptr, nullptr, state.script_state);
@@ -228,6 +248,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
         state.shutdown_complete = true;
         runtime_command_state = 0;
         break;
+
     case HostApplicationCommand::RESOLVE_GAME_DATA_PATH:
         if(const auto *path = std::get_if<std::string>(&event.payload))
         {
@@ -236,6 +257,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             return resolved_path.value_or(requested_path).generic_string();
         }
         break;
+
     case HostApplicationCommand::STORAGE_FAILURE:
     case HostApplicationCommand::ANIMATION_FAILURE:
     case HostApplicationCommand::RUNTIME_FAILURE:
@@ -245,9 +267,11 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
             dispatch_application_action(state, ApplicationAction::EXIT);
         }
         break;
+
     default:
         break;
     }
+
     return uint32_t{};
 }
 
@@ -263,6 +287,7 @@ HostEventResult handle_host_event(const HostEvent &event, HostEventCompletion *c
         complete_runtime_keyboard_input_drain();
     else if(const auto *xtet_event = std::get_if<HostXtEtEvent>(&event))
         handle_runtime_xtet_host_event(*xtet_event);
+
     return {};
 }
 
@@ -274,25 +299,32 @@ void set_runtime_script_property(ScriptRuntimeProperty property, RuntimeGenericR
     case ScriptRuntimeProperty::PALETTE_TRANSITION_STEP:
         runtime_palette_transition_step = (uint32_t)(uintptr_t)value;
         break;
+
     case ScriptRuntimeProperty::RECTANGLE_TRANSITION_STEP_SIZE:
         runtime_rectangle_transition_step_size = (uint32_t)(uintptr_t)value;
         break;
+
     case ScriptRuntimeProperty::AVAILABLE_SCENE_TRANSITIONS:
         runtime_available_scene_transitions = (uint32_t)(uintptr_t)value & RUNTIME_SCENE_TRANSITION_AVAILABILITY_MASK;
         break;
+
     case ScriptRuntimeProperty::RESOURCE_PATH:
         select_runtime_resource((const char *)value);
         break;
+
     case ScriptRuntimeProperty::RELEASE_RESOURCE:
         release_runtime_memory_resource((char *)value);
         break;
+
     case ScriptRuntimeProperty::SHARED_VALUE:
         runtime_property_value = (uint32_t)(uintptr_t)value;
         break;
+
     case ScriptRuntimeProperty::RESOURCE_STREAM_RATE_BYTES_PER_MILLISECOND:
         runtime_resource_stream_rate_bytes_per_millisecond = (int32_t)(intptr_t)value;
         set_async_file_host_mode(runtime_resource_host, runtime_resource_stream_rate_bytes_per_millisecond);
         break;
+
     case ScriptRuntimeProperty::BEGIN_SUSPENDED_TRANSITION:
     {
         std::lock_guard lock(runtime_pointer_scene_mutex);
@@ -304,6 +336,7 @@ void set_runtime_script_property(ScriptRuntimeProperty property, RuntimeGenericR
         ++suspended_runtime_state_count;
     }
     break;
+
     case ScriptRuntimeProperty::END_SUSPENDED_TRANSITION:
     {
         std::lock_guard lock(runtime_pointer_scene_mutex);
@@ -316,17 +349,20 @@ void set_runtime_script_property(ScriptRuntimeProperty property, RuntimeGenericR
             --suspended_runtime_state_count;
     }
     break;
+
     case ScriptRuntimeProperty::BEGIN_PROPERTY_STATE:
         if(runtime_state_4_count == 0)
             runtime_scene_control_flags |= RUNTIME_HOST_PROPERTY_STATE_ACTIVE;
         ++runtime_state_4_count;
         break;
+
     case ScriptRuntimeProperty::END_PROPERTY_STATE:
         if(runtime_state_4_count == 1)
             runtime_scene_control_flags &= ~RUNTIME_HOST_PROPERTY_STATE_ACTIVE;
         if(runtime_state_4_count != 0)
             --runtime_state_4_count;
         break;
+
     case ScriptRuntimeProperty::BEGIN_NO_INVENTORY:
         if(no_inventory_runtime_state_count == 0)
         {
@@ -335,19 +371,23 @@ void set_runtime_script_property(ScriptRuntimeProperty property, RuntimeGenericR
         }
         ++no_inventory_runtime_state_count;
         break;
+
     case ScriptRuntimeProperty::END_NO_INVENTORY:
         if(no_inventory_runtime_state_count == 1)
             runtime_scene_control_flags &= ~RUNTIME_HOST_NO_INVENTORY;
         if(no_inventory_runtime_state_count != 0)
             --no_inventory_runtime_state_count;
         break;
+
     case ScriptRuntimeProperty::DESTROY_TREE:
         destroy_runtime_tree_resources(value);
         break;
+
     case ScriptRuntimeProperty::MISSING_SOURCE:
     case ScriptRuntimeProperty::MISSING_SECTION:
         send_application_event(HostApplicationCommand::RUNTIME_FAILURE);
         break;
+
     case ScriptRuntimeProperty::RESOURCE_DATA:
     case ScriptRuntimeProperty::POINTER_X:
     case ScriptRuntimeProperty::POINTER_Y:
@@ -364,15 +404,19 @@ void get_runtime_script_property(ScriptRuntimeProperty property, void **value, v
     case ScriptRuntimeProperty::PALETTE_TRANSITION_STEP:
         *(uint32_t *)result = runtime_palette_transition_step;
         break;
+
     case ScriptRuntimeProperty::RECTANGLE_TRANSITION_STEP_SIZE:
         *(uint32_t *)result = runtime_rectangle_transition_step_size;
         break;
+
     case ScriptRuntimeProperty::AVAILABLE_SCENE_TRANSITIONS:
         *(uint32_t *)result = runtime_available_scene_transitions;
         break;
+
     case ScriptRuntimeProperty::RESOURCE_PATH:
         copy_string((char *)result, runtime_display_context.active_archive_name.c_str());
         break;
+
     case ScriptRuntimeProperty::RESOURCE_DATA:
     {
         void *data;
@@ -384,18 +428,23 @@ void get_runtime_script_property(ScriptRuntimeProperty property, void **value, v
     case ScriptRuntimeProperty::SHARED_VALUE:
         *(uint32_t *)result = runtime_property_value;
         break;
+
     case ScriptRuntimeProperty::POINTER_X:
         *(int32_t *)result = runtime_pointer_x;
         break;
+
     case ScriptRuntimeProperty::POINTER_Y:
         *(int32_t *)result = runtime_pointer_y;
         break;
+
     case ScriptRuntimeProperty::RESOURCE_FRAME:
         *(uint32_t *)result = query_runtime_resource_frame_number(*value);
         break;
+
     case ScriptRuntimeProperty::RESOURCE_STREAM_RATE_BYTES_PER_MILLISECOND:
         *(int32_t *)result = runtime_resource_stream_rate_bytes_per_millisecond;
         break;
+
     case ScriptRuntimeProperty::RELEASE_RESOURCE:
     case ScriptRuntimeProperty::BEGIN_SUSPENDED_TRANSITION:
     case ScriptRuntimeProperty::END_SUSPENDED_TRANSITION:
@@ -472,6 +521,7 @@ bool initialize_graphics_host(std::string_view game_data_directory, int16_t widt
     runtime_media_objects_parent_identity = get_or_create_runtime_named_node("MMediaObjectsList");
     set_runtime_named_node_enabled(runtime_media_objects_parent_identity, 1);
     runtime_scene_control_flags |= RUNTIME_HOST_INITIALIZED;
+
     return true;
 }
 
@@ -505,6 +555,7 @@ uint32_t shutdown_graphics_host()
             }
         }
     }
+
     return result;
 }
 
@@ -600,7 +651,8 @@ void initialize_gag_application(ApplicationState &state, std::string_view game_u
         enable_runtime_subsystem();
     if(!state.low_color_resources)
         set_runtime_resource_variant(1);
-    copy_string(state.startup_config, std::string(startup_script).c_str());
+    state.startup_config = startup_script;
+    graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
 }
 
 
@@ -627,6 +679,7 @@ uint32_t initialize_runtime_media_backend()
         return 0;
     initialize_runtime_sound();
     runtime_media_backend_initialized = true;
+
     return 1;
 }
 
@@ -641,6 +694,7 @@ uint32_t initialize_runtime_generic_backend()
     lock_runtime_mutex_forever(runtime_generic_backend_mutex, runtime_infinite_wait);
     runtime_generic_backend_enabled = 1;
     unlock_runtime_mutex(runtime_generic_backend_mutex);
+
     return 1;
 }
 
@@ -657,6 +711,7 @@ uint32_t shutdown_runtime_generic_backend()
         delete runtime_generic_backend_mutex;
         runtime_generic_backend_mutex = nullptr;
     }
+
     return 1;
 }
 
@@ -683,6 +738,7 @@ uint32_t shutdown_runtime_media_backend()
     runtime_media_backend_mutex = nullptr;
     runtime_media_backend_initialized = false;
     shutdown_runtime_sound();
+
     return 1;
 }
 
@@ -692,6 +748,7 @@ uint32_t initialize_async_file_subsystem()
     if(async_file_enabled)
         return 1;
     async_file_enabled = true;
+
     return 1;
 }
 
@@ -746,7 +803,7 @@ void dispatch_application_action(ApplicationState &state, ApplicationAction acti
     if(action == ApplicationAction::NEW_GAME)
     {
         state.flags |= APPLICATION_RESUME_DISABLED;
-        copy_string(state.startup_config, "NewGame.cfg");
+        state.startup_config = "NewGame.cfg";
         state.flags |= APPLICATION_LOCKED;
         clear_runtime_active_flag(state);
         state.pending_runtime_resource_path.clear();
@@ -758,7 +815,7 @@ void dispatch_application_action(ApplicationState &state, ApplicationAction acti
         state.flags |= APPLICATION_RESUME_DISABLED;
         state.flags |= APPLICATION_LOCKED;
         clear_runtime_active_flag(state);
-        copy_string(state.startup_config, "START.CFG");
+        state.startup_config = "START.CFG";
         state.pending_runtime_resource_path = (std::filesystem::path(state.game_user_directory) / get_save_file_naming_policy(state).auto_save_file_name).generic_string();
         graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
         return;
@@ -815,6 +872,7 @@ bool window_rectangle_is_valid(const PortableRectangle &rectangle, int32_t minim
 {
     const int64_t width = (int64_t)rectangle.right - rectangle.left;
     const int64_t height = (int64_t)rectangle.bottom - rectangle.top;
+
     return width >= minimum_width && height >= minimum_height && is_sdl_presenter_rectangle_visible({ rectangle.left, rectangle.top, rectangle.right, rectangle.bottom });
 }
 
@@ -968,7 +1026,7 @@ void finish_application_state_load(ApplicationState &state, const char *path)
         return;
     state.pending_runtime_resource_path = path;
     state.flags |= APPLICATION_RESUME_DISABLED;
-    copy_string(state.startup_config, "START.CFG");
+    state.startup_config = "START.CFG";
     switch_runtime_scene(nullptr);
     graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
 }
@@ -979,6 +1037,7 @@ bool finish_synchronized_state_operation(int result)
     unlock_runtime_mutex(&runtime_display_context.resource_mutex);
     if(result == CDF_ERROR_STORAGE_FAILURE)
         send_application_event(HostApplicationCommand::STORAGE_FAILURE);
+
     return result == 0;
 }
 
@@ -988,6 +1047,7 @@ bool write_synchronized_cdf_package(const char *path, const char *comment, const
     if((graphics_host_flags & RUNTIME_HOST_INITIALIZED) == 0)
         return false;
     lock_runtime_mutex(&runtime_display_context.resource_mutex);
+
     return finish_synchronized_state_operation(write_comment_cdf_package(path, comment, bitmap, script_state));
 }
 
@@ -1014,6 +1074,7 @@ uint8_t expand_masked_channel(uint32_t pixel, uint32_t mask)
         ++shift;
     }
     const uint32_t value = (pixel >> shift) & mask;
+
     return (uint8_t)((value * 255 + mask / 2) / mask);
 }
 
@@ -1036,6 +1097,7 @@ uint8_t find_nearest_palette_entry(uint8_t red, uint8_t green, uint8_t blue, con
                 break;
         }
     }
+
     return best_index;
 }
 
@@ -1089,6 +1151,7 @@ std::vector<uint8_t> create_indexed_display_bitmap(const DisplayBitmapCaptureSou
                 expand_masked_channel(pixel, source.blue_mask), source.palette_entries);
         }
     }
+
     return bitmap;
 }
 
@@ -1103,6 +1166,7 @@ std::vector<uint8_t> capture_save_game_bitmap(bool half_resolution)
     const DisplayBitmapCaptureSource source{ (uint32_t)scene->width, (uint32_t)scene->height, (uint32_t)scene->sync_secondary_position, scene->rectangle_callback_format.bits_per_pixel,
         scene->rectangle_callback_format.red_mask, scene->rectangle_callback_format.green_mask, scene->rectangle_callback_format.blue_mask, (const uint8_t *)(uintptr_t)scene->callback_first_position,
         display_palette_entries };
+
     return create_indexed_display_bitmap(source, half_resolution);
 }
 
@@ -1130,6 +1194,7 @@ int append_string(char *destination, const char *source)
     int length = 0;
     while(destination[length] != '\0')
         ++length;
+
     return length + copy_string(destination + length, source);
 }
 

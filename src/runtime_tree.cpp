@@ -35,6 +35,7 @@ RuntimeGenericResourceNode *find_runtime_generic_resource(void *identity)
     for(RuntimeGenericResourceNode *node = script_runtime_root->generic_resources; node != nullptr; node = node->next)
         if(node->identity == identity)
             return node;
+
     return nullptr;
 }
 
@@ -76,6 +77,7 @@ uintptr_t dispatch_runtime_tree_section_command(ScriptParserState *parser)
         extract_script_parenthesized_text(parser, creation_text, sizeof(creation_text));
     }
     RuntimeTreeNode *result = dispatch_runtime_tree_section(resource, parser->owner, section_name, creation_text);
+
     return result == parser->owner ? 0 : (uintptr_t)result;
 }
 
@@ -111,6 +113,7 @@ RuntimeTreeNode *create_runtime_tree_command(ScriptParserState *parser)
     {
         resource = find_or_load_runtime_generic_resource(resource_name);
     }
+
     return create_runtime_tree_node(resource, parent_selector, tree_name, nullptr);
 }
 
@@ -160,6 +163,7 @@ uint32_t read_runtime_generic_resource_token(void *identity, char *output, uint3
     if(data[position] != ';')
         ++position;
     resource->current_position = position;
+
     return copied;
 }
 
@@ -193,6 +197,7 @@ RuntimeGenericResourceNode *find_or_load_runtime_generic_resource(const char *re
         last->next = node;
     else
         script_runtime_root->generic_resources = node;
+
     return node;
 }
 
@@ -228,6 +233,7 @@ RuntimeTreeParserContext *find_or_create_runtime_tree_parser_context(RuntimeTree
         else
             owner->parser_contexts = context;
     }
+
     return context;
 }
 
@@ -253,6 +259,7 @@ RuntimeTreeParserContext *find_existing_runtime_tree_parser_context(RuntimeTreeN
     RuntimeTreeParserContext *context = owner->parser_contexts;
     while(context != nullptr && !strings_equal(context->name, name))
         context = context->next;
+
     return context;
 }
 
@@ -273,33 +280,43 @@ RuntimeTreeNode *dispatch_runtime_tree_parser(RuntimeTreeParserContext *context)
         case 1:
             parse_script_object_state(parser);
             break;
+
         case 2:
             parse_runtime_tree_link_0084(parser);
             break;
+
         case 3:
             parse_runtime_tree_link_007c(parser);
             break;
+
         case 4:
             parse_runtime_visual_object(parser);
             break;
+
         case 5:
             parse_runtime_tree_primary_resource_link(parser);
             break;
+
         case 6:
             parse_script_object_container(parser);
             break;
+
         case 7:
             parse_runtime_command_definition(parser);
             break;
+
         case 8:
             parse_runtime_named_node(parser);
             break;
+
         case 9:
             parse_runtime_tree_link_008c(parser);
             break;
+
         case 0x0a:
             create_conditional_runtime_tree(parser);
             break;
+
         case 0x0b:
         {
             int32_t value = parse_script_integer_expression(parser);
@@ -332,6 +349,7 @@ dispatch_property_0b_value:;
         case 0x0c:
             parse_runtime_tree_auxiliary_names(parser);
             break;
+
         case 0x0d:
         {
             char source[0x104];
@@ -378,24 +396,31 @@ dispatch_property_0b_value:;
         case 0x10:
             create_or_update_runtime_fixed_name_node(parser);
             break;
+
         case 0x20:
             parse_script_value_token(parser, script_runtime_root->language, sizeof(script_runtime_root->language));
             break;
+
         case 0x30:
             parse_runtime_tree_secondary_resource_link(parser);
             break;
+
         case 0x40:
             parse_script_value_token(parser, script_runtime_root->inventory_name, 0x20);
             break;
+
         case 0x50:
             apply_runtime_tree_image_flags(parser);
             break;
+
         case 0x60:
             owner->flags |= RUNTIME_TREE_SECTION_FALLBACK_ENABLED;
             break;
+
         case 0x70:
             owner->flags &= ~RUNTIME_TREE_SECTION_FALLBACK_ENABLED;
             break;
+
         case 0x80:
         {
             const int32_t value = parse_script_integer_expression(parser);
@@ -409,6 +434,7 @@ dispatch_property_0b_value:;
             set_runtime_generic_resource_position(context->resource, context->cursor);
             read_runtime_generic_resource_token(context->resource, script_runtime_root->exception_text, 0x80, ';');
             break;
+
         case 0xa0:
         {
             const int32_t value = parse_script_integer_expression(parser);
@@ -422,6 +448,7 @@ dispatch_property_0b_value:;
             set_runtime_generic_resource_position(context->resource, context->cursor);
             read_runtime_generic_resource_token(context->resource, script_runtime_root->default_auxiliary_names, 0x104, ';');
             break;
+
         case 0xc0:
             if(strings_equal(owner->name, context->name_pointer))
             {
@@ -435,16 +462,20 @@ dispatch_property_0b_value:;
                 }
             }
             break;
+
         case 0xd0:
             dispatch_runtime_tree_section_command(parser);
             break;
+
         case 0xe0:
             set_runtime_generic_resource_position(context->resource, context->cursor);
             read_runtime_generic_resource_token(context->resource, context->scratch_text_pointer, 0x104, ';');
             break;
+
         case 0xf0:
             parse_runtime_tree_scene_link(parser);
             break;
+
         default:
             break;
         }
@@ -468,6 +499,7 @@ dispatch_property_0b_value:;
         }
     }
     publish_runtime_tree_global_links(owner);
+
     return owner;
 }
 
@@ -603,6 +635,7 @@ RuntimeTreeNode *find_and_create_runtime_tree_jump(ScriptParserState *parser, co
             break;
     }
     parser->cursor = result == nullptr ? saved_cursor : success_cursor;
+
     return result;
 }
 
@@ -652,6 +685,7 @@ RuntimeTreeNode *dispatch_runtime_tree_section(void *resource_identity, void *no
         remove_runtime_generic_resource(resource_identity);
         return nullptr;
     }
+
     return dispatch_runtime_tree_parser(context);
 }
 
@@ -684,6 +718,7 @@ uint32_t parse_runtime_tree_auxiliary_names(ScriptParserState *parser)
     char name[0x20];
     while(parse_script_value_token(parser, name, sizeof(name)) != SCRIPT_PARSE_END)
         add_runtime_tree_auxiliary_name(parser->owner, name);
+
     return 0;
 }
 
@@ -711,6 +746,7 @@ uint32_t add_default_runtime_tree_auxiliary_names(RuntimeTreeNode *owner)
             add_runtime_tree_auxiliary_name(owner, name);
         }
     }
+
     return result;
 }
 
@@ -991,6 +1027,7 @@ ScriptTextBuffer *serialize_current_runtime_state()
         }
     }
     end_script_text_document(buffer);
+
     return buffer;
 }
 
@@ -1135,6 +1172,7 @@ RuntimeTreeNode *destroy_runtime_tree_node(void *identity, void *replacement_ide
     if(node->next != nullptr)
         node->next->previous = node->previous;
     free_runtime_heap(script_runtime_root->heap, 0, node);
+
     return replacement;
 }
 
@@ -1152,6 +1190,7 @@ RuntimeTreeNode *find_runtime_tree_node(RuntimeTreeNode *root, void *identity)
             return result;
         root = root->next;
     }
+
     return nullptr;
 }
 
@@ -1179,6 +1218,7 @@ void *find_last_runtime_tree_scene_link(RuntimeTreeNode *root)
             child = child->previous;
         }
     }
+
     return root->scene_link_tail;
 }
 
@@ -1200,6 +1240,7 @@ void *find_last_runtime_tree_secondary_resource_link(RuntimeTreeNode *root)
             child = child->previous;
         }
     }
+
     return root->secondary_resource_link_tail;
 }
 
@@ -1221,6 +1262,7 @@ void *find_last_runtime_tree_primary_resource_link(RuntimeTreeNode *root)
             child = child->previous;
         }
     }
+
     return root->primary_resource_link_tail;
 }
 
@@ -1228,6 +1270,7 @@ void *find_last_runtime_tree_primary_resource_link(RuntimeTreeNode *root)
 void *find_last_runtime_scene_link_by_identity(void *identity)
 {
     RuntimeTreeNode *root = find_runtime_tree_node(script_runtime_root->runtime_tree, identity);
+
     return root == nullptr ? nullptr : find_last_runtime_tree_scene_link(root);
 }
 
@@ -1235,6 +1278,7 @@ void *find_last_runtime_scene_link_by_identity(void *identity)
 void *find_last_runtime_primary_resource_link_by_identity(void *identity)
 {
     RuntimeTreeNode *root = find_runtime_tree_node(script_runtime_root->runtime_tree, identity);
+
     return root == nullptr ? nullptr : find_last_runtime_tree_primary_resource_link(root);
 }
 
@@ -1242,6 +1286,7 @@ void *find_last_runtime_primary_resource_link_by_identity(void *identity)
 void *find_last_runtime_secondary_resource_link_by_identity(void *identity)
 {
     RuntimeTreeNode *root = find_runtime_tree_node(script_runtime_root->runtime_tree, identity);
+
     return root == nullptr ? nullptr : find_last_runtime_tree_secondary_resource_link(root);
 }
 
@@ -1293,6 +1338,7 @@ uint32_t parse_runtime_command_definition(ScriptParserState *parser)
     }
 
     ++count;
+
     return count;
 }
 
@@ -1455,6 +1501,7 @@ uint32_t parse_runtime_tree_secondary_resource_link(ScriptParserState *parser)
     node->secondary_resource_link_tail = link;
     if((node->flags & RUNTIME_TREE_RESIDENT) != 0)
         add_runtime_tree_auxiliary_name(node, link->file_name);
+
     return 0;
 }
 
@@ -1641,6 +1688,7 @@ uint32_t parse_runtime_tree_primary_resource_link(ScriptParserState *parser)
         }
     }
     free_runtime_heap(script_runtime_root->heap, 0, link);
+
     return 0;
 }
 
@@ -1660,6 +1708,7 @@ RuntimeTreeNode *find_runtime_tree_tail()
         return nullptr;
     while(node->next != nullptr)
         node = node->next;
+
     return node;
 }
 
@@ -1673,6 +1722,7 @@ RuntimeTreeNode *find_runtime_tree_ancestor_root(void *identity)
         return nullptr;
     while(node->parent != nullptr && node->parent != (RuntimeTreeNode *)-1)
         node = node->parent;
+
     return node;
 }
 
@@ -1682,6 +1732,7 @@ RuntimeTreeSceneLink *find_global_runtime_tree_scene_link_by_name(const void *na
     for(RuntimeTreeSceneLink *link = script_runtime_root->global_scene_links; link != nullptr; link = link->next)
         if(fixed_dword_memory_equal(name, link, 0x20))
             return link;
+
     return nullptr;
 }
 
@@ -1697,6 +1748,7 @@ RuntimeTreeSceneLink *find_runtime_tree_scene_insertion_predecessor(RuntimeTreeN
         if(link != nullptr)
             return link;
     }
+
     return parent->scene_link_tail;
 }
 
@@ -1800,6 +1852,7 @@ RuntimeTreeSecondaryResourceLink *find_global_runtime_tree_secondary_resource_li
     for(RuntimeTreeSecondaryResourceLink *link = script_runtime_root->global_secondary_resource_links; link != nullptr; link = link->next)
         if(fixed_dword_memory_equal(name, link, 0x20))
             return link;
+
     return nullptr;
 }
 
@@ -1815,6 +1868,7 @@ RuntimeTreeSecondaryResourceLink *find_runtime_tree_secondary_resource_insertion
         if(link != nullptr)
             return link;
     }
+
     return parent->secondary_resource_link_tail;
 }
 
@@ -1922,6 +1976,7 @@ RuntimeTreePrimaryResourceLink *find_runtime_tree_primary_resource_insertion_pre
         if(link != nullptr)
             return link;
     }
+
     return parent->primary_resource_link_tail;
 }
 
@@ -2175,6 +2230,7 @@ uint32_t parse_runtime_tree_link_0084(ScriptParserState *parser)
         node->link_0084_tail->next = link;
     }
     node->link_0084_tail = link;
+
     return 0;
 }
 
@@ -2228,6 +2284,7 @@ void *create_or_update_runtime_tree_primary_resource_link(void *tree_identity, c
         link->source_value = (uint32_t)source_value;
     if(image_flags != 0)
         link->image_flags = image_flags;
+
     return link->identity;
 }
 
@@ -2293,6 +2350,7 @@ void *create_or_update_runtime_tree_link_0084(void *tree_identity, const void *n
         link->width = width;
         link->height = height;
     }
+
     return link->identity;
 }
 
@@ -2306,6 +2364,7 @@ RuntimeTreePrimaryResourceLink *find_global_runtime_tree_primary_resource_link_b
             return link;
         link = link->next;
     }
+
     return nullptr;
 }
 
@@ -2327,6 +2386,7 @@ RuntimeTreeLink84 *find_last_runtime_tree_link_0084(RuntimeTreeNode *root)
             child = child->previous;
         }
     }
+
     return root->link_0084_tail;
 }
 
@@ -2342,6 +2402,7 @@ RuntimeTreeLink84 *find_runtime_tree_link_0084_insertion_predecessor(RuntimeTree
         if(link != nullptr)
             return link;
     }
+
     return parent->link_0084_tail;
 }
 
@@ -2484,6 +2545,7 @@ RuntimeTreeLink84 *find_global_runtime_tree_link_0084_by_name(const void *name)
     for(RuntimeTreeLink84 *link = script_runtime_root->global_link_0084_head; link != nullptr; link = link->next)
         if(fixed_dword_memory_equal(name, link, 0x20))
             return link;
+
     return nullptr;
 }
 
@@ -2493,6 +2555,7 @@ RuntimeTreeLink84 *find_global_runtime_tree_link_0084_by_identity(void *identity
     for(RuntimeTreeLink84 *link = script_runtime_root->global_link_0084_head; link != nullptr; link = link->next)
         if(link->identity == identity)
             return link;
+
     return nullptr;
 }
 
@@ -2564,6 +2627,7 @@ uint32_t parse_runtime_tree_link_008c(ScriptParserState *parser)
         node->link_008c_tail->next = link;
     }
     node->link_008c_tail = link;
+
     return 0;
 }
 
@@ -2718,6 +2782,7 @@ uint32_t parse_runtime_tree_link_007c(ScriptParserState *parser)
         node->link_007c_tail->next = link;
     }
     node->link_007c_tail = link;
+
     return 0;
 }
 
@@ -2790,6 +2855,7 @@ uint32_t match_runtime_tree_link_007c_interaction_internal(uintptr_t *state, con
     const uint32_t retained_state_mask = ~(criteria_flags & ~RUNTIME_INTERACTION_PRESERVED_STATE_MASK);
     if((criteria_flags & RUNTIME_INTERACTION_TRANSPARENT) == 0)
         state[14] &= retained_state_mask;
+
     return 1;
 }
 
@@ -2850,6 +2916,7 @@ uint32_t find_runtime_tree_link_007c_opcode_value(void *identity, uint32_t opcod
         }
     } while(result != SCRIPT_PARSE_END);
     link->parser.cursor = saved_cursor;
+
     return result;
 }
 
@@ -2907,6 +2974,7 @@ uint32_t activate_runtime_tree_link_007c(RuntimeTreeLink7C *link)
         }
         return 1;
     }
+
     return 0;
 }
 
@@ -2928,6 +2996,7 @@ RuntimeTreeLink7C *find_last_runtime_tree_link_007c(RuntimeTreeNode *root)
             child = child->previous;
         }
     }
+
     return root->link_007c_tail;
 }
 
@@ -2943,6 +3012,7 @@ RuntimeTreeLink7C *find_runtime_tree_link_007c_insertion_predecessor(RuntimeTree
         if(link != nullptr)
             return link;
     }
+
     return parent->link_007c_tail;
 }
 
@@ -3056,6 +3126,7 @@ ScriptObjectContainer *find_last_script_object_container(RuntimeTreeNode *root)
             child = child->previous;
         }
     }
+
     return root->container_tail;
 }
 
@@ -3071,6 +3142,7 @@ ScriptObjectContainer *find_script_object_container_insertion_predecessor(Runtim
         if(container != nullptr)
             return container;
     }
+
     return parent->container_tail;
 }
 
@@ -3278,6 +3350,7 @@ bool destroy_script_object_container(ScriptObjectContainer *container)
     for(uint32_t index = 0; index < container->slot_count; ++index)
         if(container->slots[index].object != nullptr)
             result &= free_runtime_heap(script_runtime_root->heap, 0, container->slots[index].object);
+
     return result & free_runtime_heap(script_runtime_root->heap, 0, container);
 }
 
@@ -3288,6 +3361,7 @@ static bool script_object_container_state_matches(ScriptObjectContainer *contain
     for(uint32_t index = 0; index < container->slot_count; ++index)
         if((*container->slots[index].active_field_mask & container->slots[index].field_mask) != 0)
             container->current_mask |= 1u << (index & 0x1f);
+
     return container->required_mask == container->current_mask;
 }
 
@@ -3299,6 +3373,7 @@ bool script_object_container_state_matches_by_identity(void *identity)
     for(ScriptObjectContainer *container = script_runtime_root->containers; container != nullptr; container = container->next)
         if(container->identity == identity)
             return script_object_container_state_matches(container);
+
     return true;
 }
 
@@ -3310,6 +3385,7 @@ bool script_object_container_state_matches_by_name(const void *name)
     for(ScriptObjectContainer *container = script_runtime_root->containers; container != nullptr; container = container->next)
         if(fixed_dword_memory_equal(name, container->name, 0x20))
             return script_object_container_state_matches(container);
+
     return true;
 }
 
@@ -3321,6 +3397,7 @@ ScriptObjectContainer *find_script_condition_container_by_name(const void *name)
     for(ScriptObjectContainer *container = script_runtime_root->containers; container != nullptr; container = container->next)
         if(fixed_dword_memory_equal(name, container->name, 0x20))
             return container;
+
     return nullptr;
 }
 
@@ -3342,6 +3419,7 @@ RuntimeTreeLink8C *find_last_runtime_tree_link_008c(RuntimeTreeNode *root)
             child = child->previous;
         }
     }
+
     return root->link_008c_tail;
 }
 
@@ -3357,6 +3435,7 @@ RuntimeTreeLink8C *find_runtime_tree_link_008c_insertion_predecessor(RuntimeTree
         if(link != nullptr)
             return link;
     }
+
     return parent->link_008c_tail;
 }
 
@@ -3460,6 +3539,7 @@ RuntimeTreeLink8C *find_global_runtime_tree_link_008c_by_name(const void *name)
     for(RuntimeTreeLink8C *link = script_runtime_root->global_link_008c_head; link != nullptr; link = link->next)
         if(fixed_dword_memory_equal(name, link, 0x20))
             return link;
+
     return nullptr;
 }
 

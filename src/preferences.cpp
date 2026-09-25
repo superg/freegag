@@ -26,6 +26,7 @@ std::string trim_preference_text(std::string value)
     if(first == std::string::npos)
         return {};
     const size_t last = value.find_last_not_of(" \t\n");
+
     return value.substr(first, last - first + 1);
 }
 
@@ -50,6 +51,7 @@ Preferences parse_preferences(const std::filesystem::path &path)
         if(separator != std::string::npos && !section.empty())
             preferences[{ section, trim_preference_text(line.substr(0, separator)) }] = trim_preference_text(line.substr(separator + 1));
     }
+
     return preferences;
 }
 
@@ -63,6 +65,7 @@ bool read_preference_bool(const Preferences &preferences, const char *key, bool 
         return true;
     if(compare_ascii_case_insensitive(found->second.c_str(), "false") == 0)
         return false;
+
     return default_value;
 }
 
@@ -82,6 +85,7 @@ bool read_preference_number(const Preferences &preferences, const char *section,
     if(errno == ERANGE || end == value || end == nullptr || *end != '\0' || parsed < minimum || parsed > maximum)
         return false;
     *result = parsed;
+
     return true;
 }
 
@@ -109,6 +113,7 @@ ApplicationPreferences load_application_preferences(const std::filesystem::path 
     {
         preferences.window_rectangle = PortableRectangle{ (int32_t)left, (int32_t)top, (int32_t)right, (int32_t)bottom };
     }
+
     return preferences;
 }
 

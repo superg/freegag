@@ -21,6 +21,7 @@ int decode_cdf_block(const void *source, uint32_t source_size, void *destination
     }
     if(input[0] != 8)
         return -2;
+
     return legacy_gzip_decompress(input + 2, source_size - 2, destination, destination_capacity, true);
 }
 
@@ -40,6 +41,7 @@ uint32_t encode_cdf_block(LegacyGzipCompressionSession &compression, const void 
     output[0] = 0;
     output[1] = 0;
     std::memcpy(output + 2, source, source_size);
+
     return source_size + 2;
 }
 

@@ -148,6 +148,7 @@ uint8_t dequeue_runtime_byte()
         }
         leave_runtime_byte_queue_lock();
     }
+
     return value;
 }
 
@@ -186,6 +187,7 @@ DisplaySceneNode *acquire_runtime_text_input_scene(uint32_t index, int32_t x, in
     DisplaySceneNode *scene = acquire_display_scene_node(index, x, y, width, height, flags, owner, descriptor, format);
     if(scene == nullptr)
         release_runtime_text_input_scene_guard();
+
     return scene;
 }
 
@@ -195,6 +197,7 @@ uint32_t begin_runtime_text_input_scene_update(intptr_t identifier)
     const uint32_t result = begin_display_scene_update(identifier);
     if(result != 0)
         release_runtime_text_input_scene_guard();
+
     return result;
 }
 
@@ -203,6 +206,7 @@ uint32_t end_runtime_text_input_scene_update(intptr_t identifier, const DisplayR
 {
     const uint32_t result = end_display_scene_update(identifier, transform, rectangle);
     release_runtime_text_input_scene_guard();
+
     return result;
 }
 
@@ -343,6 +347,7 @@ bool dequeue_runtime_input(RuntimeQueuedInput *input)
         }
         leave_runtime_input_queue_lock();
     }
+
     return dequeued;
 }
 
@@ -367,6 +372,7 @@ bool synchronize_runtime_plan_mode()
             rebuild_runtime_pointer_resources();
         runtime_display_context.flags |= RUNTIME_HOST_PLAN_MODE;
     }
+
     return changed;
 }
 
@@ -394,6 +400,7 @@ bool process_pending_runtime_tree_switch(RuntimeTreeNode *node)
         update_runtime_pointer_region(runtime_scene_x, runtime_scene_y);
         runtime_display_context.flags &= ~RUNTIME_HOST_TREE_SWITCH_PENDING;
     }
+
     return changed;
 }
 
@@ -412,6 +419,7 @@ RuntimeTreeNode *activate_runtime_tree_with_notifications(const char *resource_n
         if((node->flags & RUNTIME_TREE_COMMENT) != 0)
             activate_runtime_tree_node_comment(node);
     }
+
     return node;
 }
 
@@ -434,6 +442,7 @@ uint32_t process_runtime_queued_input(RuntimeCommandLoopState &state)
             return handle_runtime_left_button_down();
         }
     }
+
     return 0;
 }
 
@@ -443,6 +452,7 @@ RuntimeInputText take_runtime_input_text()
     RuntimeInputText input;
     std::memcpy(input.data(), runtime_display_context.input_text, input.size());
     runtime_display_context.input_cursor = 0;
+
     return input;
 }
 
@@ -543,6 +553,7 @@ uint32_t run_pending_runtime_external_command()
         runtime_display_context.external_command_pending = 0;
         runtime_scene_control_flags &= ~RUNTIME_HOST_EXTERNAL_COMMAND_PENDING;
     }
+
     return 0;
 }
 
@@ -1439,6 +1450,7 @@ bool should_send_runtime_script_message(RuntimeCommandLoopState &state, int32_t 
             return false;
         state.fullscreen_toggle_latched = true;
     }
+
     return true;
 }
 
@@ -1553,6 +1565,7 @@ bool update_runtime_target(void *, RuntimeCommandBounds *bounds, int mode)
     }
     if(mode == 0x20000 && (runtime_target_flags & RUNTIME_TARGET_ACTIVE) == 0 && bounds->first == 0)
         return end_display_target() == 0;
+
     return true;
 }
 

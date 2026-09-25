@@ -143,6 +143,7 @@ bool prepare_current_runtime_pointer_input(ApplicationState &state, RuntimeInput
     const bool inside = runtime_pointer_inside(input.x, input.y);
     input.type = inside ? RuntimeInputType::POINTER_MOVE : RuntimeInputType::POINTER_LEAVE;
     set_game_cursor_active(state, inside ? 0 : 1);
+
     return true;
 }
 
@@ -276,7 +277,6 @@ SDL_AppResult initialize_startup(void **appstate, int argc, char *argv[])
 
     *appstate = &application_state;
     initialize_gag_application(application_state, game_user_directory, game_data_directory, startup_cdf, startup_script, gary);
-    graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
 
     return SDL_APP_CONTINUE;
 }

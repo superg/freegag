@@ -86,6 +86,7 @@ bool create_presenter_texture()
     presenter.texture_has_frame = false;
     if(presenter.texture != nullptr)
         SDL_SetTextureScaleMode(presenter.texture, SDL_SCALEMODE_NEAREST);
+
     return presenter.texture != nullptr;
 }
 
@@ -102,12 +103,14 @@ bool upload_and_present(const std::vector<uint32_t> &snapshot)
             std::memcpy((uint8_t *)texture_pixels + (size_t)y * pitch, snapshot.data() + (size_t)y * presenter.width, (size_t)presenter.width * sizeof(uint32_t));
         SDL_UnlockTexture(presenter.texture);
         presenter.texture_has_frame = true;
+
         return SDL_SetRenderDrawColor(presenter.renderer, 0, 0, 0, 0xff) && SDL_RenderClear(presenter.renderer) && SDL_RenderTexture(presenter.renderer, presenter.texture, nullptr, nullptr)
             && SDL_RenderPresent(presenter.renderer);
     };
 
     if(attempt())
         return true;
+
     return create_presenter_texture() && attempt();
 }
 
@@ -116,6 +119,7 @@ bool present_cached_texture()
 {
     if(presenter.renderer == nullptr || presenter.texture == nullptr || !presenter.texture_has_frame)
         return true;
+
     return SDL_SetRenderDrawColor(presenter.renderer, 0, 0, 0, 0xff) && SDL_RenderClear(presenter.renderer) && SDL_RenderTexture(presenter.renderer, presenter.texture, nullptr, nullptr)
         && SDL_RenderPresent(presenter.renderer);
 }
@@ -154,6 +158,7 @@ bool present_next_queued_snapshot()
         presenter.available_snapshots.push_back(snapshot_index);
     }
     presenter.queue_changed.notify_one();
+
     return true;
 }
 
@@ -242,6 +247,7 @@ bool initialize_runtime_graphics()
     if(runtime_display_thread == nullptr)
         return false;
     runtime_scene_control_flags |= RUNTIME_HOST_DISPLAY_READY;
+
     return true;
 }
 
@@ -293,6 +299,7 @@ uint32_t initialize_sdl_presenter(int32_t width, int32_t height, const char *win
     SDL_StartTextInput(presenter.window);
     SDL_SetRenderVSync(presenter.renderer, SDL_RENDERER_VSYNC_DISABLED);
     SDL_SetRenderLogicalPresentation(presenter.renderer, width, height, presenter.integer_scaling ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE : SDL_LOGICAL_PRESENTATION_LETTERBOX);
+
     return 0;
 }
 
@@ -370,6 +377,7 @@ bool set_sdl_presenter_fullscreen(bool fullscreen)
         return false;
     presenter.fullscreen_transition_pending = true;
     presenter.pending_fullscreen = fullscreen;
+
     return true;
 }
 
@@ -380,6 +388,7 @@ bool is_sdl_presenter_fullscreen()
         return false;
     if(presenter.fullscreen_transition_pending)
         return presenter.pending_fullscreen;
+
     return (SDL_GetWindowFlags(presenter.window) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
@@ -403,6 +412,7 @@ bool get_sdl_presenter_window_rectangle(DisplayRectangle *rectangle)
     if(!SDL_GetWindowPosition(presenter.window, &x, &y) || !SDL_GetWindowSize(presenter.window, &width, &height))
         return false;
     *rectangle = { x, y, x + width, y + height };
+
     return true;
 }
 
@@ -411,6 +421,7 @@ bool set_sdl_presenter_window_rectangle(const DisplayRectangle &rectangle)
 {
     if(presenter.window == nullptr || rectangle.right <= rectangle.left || rectangle.bottom <= rectangle.top)
         return false;
+
     return SDL_SetWindowPosition(presenter.window, rectangle.left, rectangle.top) && SDL_SetWindowSize(presenter.window, rectangle.right - rectangle.left, rectangle.bottom - rectangle.top);
 }
 
@@ -426,6 +437,7 @@ bool is_sdl_presenter_rectangle_visible(const DisplayRectangle &rectangle)
     if(rectangle.right <= rectangle.left || rectangle.bottom <= rectangle.top)
         return false;
     const SDL_Rect candidate{ rectangle.left, rectangle.top, rectangle.right - rectangle.left, rectangle.bottom - rectangle.top };
+
     return SDL_GetDisplayForRect(&candidate) != 0;
 }
 
@@ -456,6 +468,7 @@ bool get_sdl_presenter_mouse_position(int32_t *x, int32_t *y)
         return false;
     *x = (int32_t)logical_x;
     *y = (int32_t)logical_y;
+
     return true;
 }
 
@@ -501,6 +514,7 @@ uint32_t begin_display_target(void **pixels, DisplayRectangle *rectangle, uint32
         std::lock_guard lock(display_host_mutex);
         display_palette_flags &= ~DISPLAY_TARGET_LOCKED;
     }
+
     return DISPLAY_TARGET_UNAVAILABLE;
 }
 
@@ -513,6 +527,7 @@ uint32_t end_display_target()
         std::lock_guard lock(display_host_mutex);
         display_palette_flags &= ~DISPLAY_TARGET_LOCKED;
     }
+
     return DISPLAY_TARGET_SUCCESS;
 }
 
@@ -541,6 +556,7 @@ void *create_display_surface(int32_t width, int32_t height)
         teardown_display_palette_surface();
         return nullptr;
     }
+
     return display_palette_pixels;
 }
 
@@ -583,6 +599,7 @@ uint32_t apply_display_palette(const PaletteEntry *palette_entries, uint32_t)
     std::lock_guard lock(display_host_mutex);
     if(palette_entries != nullptr)
         std::memcpy(display_palette_entries, palette_entries, sizeof(display_palette_entries));
+
     return palette_entries != nullptr ? 0xec : 0;
 }
 

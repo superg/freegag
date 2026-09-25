@@ -26,6 +26,7 @@ bool archive_index_ends_with_ascii_case_insensitive(std::string_view text, std::
         if(std::tolower(left) != std::tolower(right))
             return false;
     }
+
     return true;
 }
 
@@ -33,6 +34,7 @@ bool archive_index_ends_with_ascii_case_insensitive(std::string_view text, std::
 std::string archive_index_ascii_case_fold(std::string text)
 {
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char character) { return (char)std::tolower(character); });
+
     return text;
 }
 
@@ -44,6 +46,7 @@ uint64_t archive_index_update_hash(uint64_t hash, const uint8_t *data, size_t si
         hash ^= data[index];
         hash *= kFnvPrime;
     }
+
     return hash;
 }
 
@@ -66,6 +69,7 @@ ArchiveContentIndex::Key ArchiveContentIndex::hash_file(const std::filesystem::p
         hash = archive_index_update_hash(hash, buffer.data(), count);
         position += count;
     }
+
     return { size, hash };
 }
 
@@ -96,6 +100,7 @@ bool archive_index_file_matches(const std::filesystem::path &path, const std::ve
             return false;
         position += count;
     }
+
     return true;
 }
 
@@ -108,6 +113,7 @@ bool archive_index_is_indexable_file(const std::filesystem::directory_entry &ent
     const std::string name = entry.path().filename().generic_string();
     if(archive_index_ends_with_ascii_case_insensitive(name, ".manifest"))
         return false;
+
     return !(name.starts_with(".cdf_archive_tool.") || name.starts_with(".sfs_archive_tool.")) || !archive_index_ends_with_ascii_case_insensitive(name, ".tmp");
 }
 
@@ -115,6 +121,7 @@ bool archive_index_is_indexable_file(const std::filesystem::directory_entry &ent
 size_t ArchiveContentIndex::KeyHash::operator()(const Key &key) const
 {
     const uint64_t mixed = key.hash ^ ((uint64_t)key.size + 0x9e3779b97f4a7c15ull + (key.hash << 6) + (key.hash >> 2));
+
     return (size_t)mixed;
 }
 
@@ -132,6 +139,7 @@ ArchiveContentIndex::ArchiveContentIndex(const std::filesystem::path &directory)
             const std::string right_name = right.filename().generic_string();
             const std::string left_folded = archive_index_ascii_case_fold(left_name);
             const std::string right_folded = archive_index_ascii_case_fold(right_name);
+
             return left_folded == right_folded ? left_name < right_name : left_folded < right_folded;
         });
     for(const std::filesystem::path &path : paths)
@@ -147,6 +155,7 @@ std::optional<std::string> ArchiveContentIndex::find(const std::vector<uint8_t> 
     for(const std::filesystem::path &path : position->second)
         if(archive_index_file_matches(path, content))
             return path.filename().generic_string();
+
     return std::nullopt;
 }
 
@@ -166,6 +175,7 @@ bool archive_bitmap_content(const std::vector<uint8_t> &content)
 bool archive_wave_content(const std::vector<uint8_t> &content)
 {
     static constexpr std::array<uint8_t, 8> signature{ 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' };
+
     return content.size() >= 16 && std::equal(signature.begin(), signature.end(), content.begin() + 8);
 }
 
@@ -173,6 +183,7 @@ bool archive_wave_content(const std::vector<uint8_t> &content)
 std::string make_archive_collision_name(std::string_view logical_name, std::string_view collision_suffix, std::string_view added_extension)
 {
     const std::filesystem::path logical_path(logical_name);
+
     return logical_path.stem().generic_string() + "." + std::string(collision_suffix) + logical_path.extension().generic_string() + std::string(added_extension);
 }
 

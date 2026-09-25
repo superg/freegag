@@ -43,6 +43,7 @@ uint8_t classify_runtime_media_data(const void *data, size_t size)
         return 1;
     if(size >= 1 && ((const uint8_t *)data)[0] == 'W')
         return 2;
+
     return 0;
 }
 
@@ -135,5 +136,6 @@ int main()
         std::cerr << exception.what() << '\n';
         return 1;
     }
+
     return 0;
 }

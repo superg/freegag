@@ -84,6 +84,7 @@ inline std::vector<Match> find_matches(std::span<const uint8_t> pixels, uint32_t
         }
         matches[position] = best;
     }
+
     return matches;
 }
 
@@ -247,6 +248,7 @@ inline std::vector<uint8_t> encode_lines(std::span<const uint8_t> pixels, uint32
             output[count_offset + 1] = (uint8_t)(packets >> 8);
         }
     }
+
     return output;
 }
 

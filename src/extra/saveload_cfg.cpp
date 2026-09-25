@@ -73,6 +73,7 @@ std::pair<void *, uint32_t> synthesize_saveload_cfg(RuntimeHeap *heap)
     if(data == nullptr)
         return {};
     std::memcpy(data, saveload_cfg_data, size);
+
     return { data, size };
 }
 
