@@ -268,7 +268,7 @@ SDL_AppResult initialize_startup(void **appstate, int argc, char *argv[])
 
     const bool gary = arguments.force_gary || strings_equal_case_insensitive(startup_cdf, gary_archive_file_name);
 
-    std::string startup_script("Start.cfg");
+    std::string startup_script("START.CFG");
     if(arguments.startup_mode == Arguments::StartupMode::AUTORUN)
         startup_script = "AUTORUN.CFG";
     else if(arguments.startup_mode == Arguments::StartupMode::GAGBOY)
