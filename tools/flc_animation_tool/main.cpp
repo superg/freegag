@@ -20,7 +20,6 @@
 #include <utility>
 #include <vector>
 #include "custom_codec.h"
-#include "portable_path.h"
 
 
 
@@ -320,33 +319,25 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path)
 {
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
     if(!stream)
-        throw std::runtime_error("could not open file: " + path.string());
+        throw std::runtime_error("could not open file: " + path.generic_string());
     const std::streampos end = stream.tellg();
     if(end < 0 || (uint64_t)end > std::numeric_limits<uint32_t>::max())
-        throw std::runtime_error("file exceeds the animation format limit: " + path.string());
+        throw std::runtime_error("file exceeds the animation format limit: " + path.generic_string());
     std::vector<uint8_t> result((size_t)end);
     stream.seekg(0);
     if(!result.empty())
         stream.read((char *)result.data(), (std::streamsize)result.size());
     if(!stream)
-        throw std::runtime_error("could not read file: " + path.string());
+        throw std::runtime_error("could not read file: " + path.generic_string());
     return result;
 }
 
 
 std::filesystem::path resolve_input_path(const std::filesystem::path &requested, std::string_view description)
 {
-    std::filesystem::path resolved;
-    if(!freegag::resolve_existing_host_path_case_insensitive(requested, &resolved) || !std::filesystem::is_regular_file(resolved))
-        throw std::runtime_error("could not open " + std::string(description) + ": " + requested.string());
-    return resolved;
-}
-
-
-bool exists_case_insensitive(const std::filesystem::path &path)
-{
-    std::filesystem::path resolved;
-    return freegag::resolve_existing_host_path_case_insensitive(path, &resolved);
+    if(!std::filesystem::is_regular_file(requested))
+        throw std::runtime_error("could not open " + std::string(description) + ": " + requested.generic_string());
+    return requested;
 }
 
 
@@ -372,7 +363,7 @@ void validate_component_path(std::string_view text, std::string_view description
 {
     if(text.empty() || text.find('\0') != std::string_view::npos)
         throw std::runtime_error("invalid " + std::string(description) + ": " + std::string(text));
-    const std::filesystem::path path = freegag::normalize_host_path(std::filesystem::path(text));
+    const std::filesystem::path path(text);
     const std::filesystem::path filename = path.filename();
     if(filename.empty() || filename == "." || filename == "..")
         throw std::runtime_error("invalid " + std::string(description) + ": " + std::string(text));
@@ -989,7 +980,7 @@ Animation decode_animation(const std::vector<uint8_t> &data, std::string output_
 {
     Animation result;
     result.output_name = std::move(output_name);
-    const std::string component_base = std::filesystem::path(result.output_name).stem().string();
+    const std::string component_base = std::filesystem::path(result.output_name).stem().generic_string();
     validate_flat_name(component_base, "component basename");
     result.video_path = component_base;
     result.header = decode_header(data);
@@ -3512,13 +3503,13 @@ Animation decode_manifest(const std::string &text, std::string output_name)
 
 void write_new_file(const std::filesystem::path &destination, const std::vector<uint8_t> &data)
 {
-    if(exists_case_insensitive(destination))
-        throw std::runtime_error("destination already exists: " + destination.string());
+    if(std::filesystem::exists(destination))
+        throw std::runtime_error("destination already exists: " + destination.generic_string());
     std::filesystem::path temporary;
     for(uint32_t index = 0; index < 10000; ++index)
     {
         temporary = destination.parent_path() / (".flc_animation_tool." + std::to_string(index) + ".tmp");
-        if(!exists_case_insensitive(temporary))
+        if(!std::filesystem::exists(temporary))
             break;
         temporary.clear();
     }
@@ -3528,18 +3519,18 @@ void write_new_file(const std::filesystem::path &destination, const std::vector<
     {
         std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
         if(!output)
-            throw std::runtime_error("could not create temporary output: " + temporary.string());
+            throw std::runtime_error("could not create temporary output: " + temporary.generic_string());
         if(!data.empty())
             output.write((const char *)data.data(), (std::streamsize)data.size());
         output.close();
         if(!output)
-            throw std::runtime_error("could not finish temporary output: " + temporary.string());
-        if(exists_case_insensitive(destination))
-            throw std::runtime_error("destination already exists: " + destination.string());
+            throw std::runtime_error("could not finish temporary output: " + temporary.generic_string());
+        if(std::filesystem::exists(destination))
+            throw std::runtime_error("destination already exists: " + destination.generic_string());
         std::error_code error;
         std::filesystem::rename(temporary, destination, error);
         if(error)
-            throw std::runtime_error("could not publish output: " + destination.string());
+            throw std::runtime_error("could not publish output: " + destination.generic_string());
     }
     catch(...)
     {
@@ -3558,7 +3549,7 @@ void write_new_file(const std::filesystem::path &destination, const std::string 
 
 bool supported_extension(const std::filesystem::path &path)
 {
-    std::string extension = path.extension().string();
+    std::string extension = path.extension().generic_string();
     std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character) { return (char)std::tolower(character); });
     return extension == ".flc" || extension == ".flz" || extension == ".mov" || extension == ".mvz" || extension == ".rmv";
 }
@@ -3572,8 +3563,8 @@ std::string make_bitmap_name(std::string_view component_base, size_t frame_numbe
 
 std::filesystem::path resolve_manifest_component_path(const std::filesystem::path &manifest_directory, std::string_view configured_path)
 {
-    const std::filesystem::path normalized = freegag::normalize_host_path(std::filesystem::path(configured_path));
-    return normalized.is_absolute() ? normalized : manifest_directory / normalized;
+    const std::filesystem::path path(configured_path);
+    return path.is_absolute() ? path : manifest_directory / path;
 }
 
 
@@ -3583,9 +3574,9 @@ void extract_animation(const std::filesystem::path &requested)
     if(!supported_extension(source))
         throw std::runtime_error("supported animation extensions are .FLC, .FLZ, .MOV, .MVZ, and .RMV");
     const std::vector<uint8_t> source_data = read_file(source);
-    Animation animation = decode_animation(source_data, source.filename().string());
+    Animation animation = decode_animation(source_data, source.filename().generic_string());
     restore_authoring_palette_indices(animation, source_data);
-    const std::string component_base = source.stem().string();
+    const std::string component_base = source.stem().generic_string();
     validate_flat_name(component_base, "component basename");
     const std::vector<uint32_t> frame_numbers = encoded_frame_numbers(animation);
     assign_bitmap_names(animation, component_base, frame_numbers);
@@ -3615,8 +3606,8 @@ void extract_animation(const std::filesystem::path &requested)
     if(animation.audio_path)
         destinations.emplace_back(*animation.audio_path);
     for(const std::filesystem::path &destination : destinations)
-        if(exists_case_insensitive(destination))
-            throw std::runtime_error("destination already exists: " + destination.string());
+        if(std::filesystem::exists(destination))
+            throw std::runtime_error("destination already exists: " + destination.generic_string());
 
     for(const Frame &frame : animation.frames)
         if(!frame.bitmap_name.empty())
@@ -3638,7 +3629,7 @@ bool pcm_formats_equal(const PcmFormat &left, const PcmFormat &right)
 void build_animation(const std::filesystem::path &requested)
 {
     const std::filesystem::path manifest_path = resolve_input_path(requested, "animation manifest");
-    const std::string manifest_name = manifest_path.filename().string();
+    const std::string manifest_name = manifest_path.filename().generic_string();
     constexpr std::string_view suffix = ".manifest";
     if(!ends_with_ascii_case_insensitive(manifest_name, suffix) || manifest_name.size() == suffix.size())
         throw std::runtime_error("animation manifest filename must end in .manifest");
@@ -3654,12 +3645,11 @@ void build_animation(const std::filesystem::path &requested)
     if(animation.audio_path)
     {
         const std::filesystem::path requested_wave_path = resolve_manifest_component_path(directory, *animation.audio_path);
-        std::filesystem::path wave_path;
-        if(!freegag::resolve_existing_host_path_case_insensitive(requested_wave_path, &wave_path))
-            throw std::runtime_error("could not open WAV component: " + requested_wave_path.string());
-        if(!std::filesystem::is_regular_file(wave_path))
-            throw std::runtime_error("WAV component is not a regular file: " + wave_path.string());
-        auto [wave_format, pcm] = decode_wave(read_file(wave_path));
+        if(!std::filesystem::exists(requested_wave_path))
+            throw std::runtime_error("could not open WAV component: " + requested_wave_path.generic_string());
+        if(!std::filesystem::is_regular_file(requested_wave_path))
+            throw std::runtime_error("WAV component is not a regular file: " + requested_wave_path.generic_string());
+        auto [wave_format, pcm] = decode_wave(read_file(requested_wave_path));
         animation.audio_format = wave_format;
         animation.audio = std::move(pcm);
     }
@@ -3669,16 +3659,15 @@ void build_animation(const std::filesystem::path &requested)
     {
         const std::string configured_bitmap = make_bitmap_name(animation.video_path, frame_index + 1);
         const std::filesystem::path requested_bitmap_path = resolve_manifest_component_path(directory, configured_bitmap);
-        std::filesystem::path resolved;
-        if(!freegag::resolve_existing_host_path_case_insensitive(requested_bitmap_path, &resolved))
+        if(!std::filesystem::exists(requested_bitmap_path))
             continue;
-        if(!std::filesystem::is_regular_file(resolved))
-            throw std::runtime_error("BMP component is not a regular file: " + resolved.string());
-        component_paths[frame_index] = std::move(resolved);
+        if(!std::filesystem::is_regular_file(requested_bitmap_path))
+            throw std::runtime_error("BMP component is not a regular file: " + requested_bitmap_path.generic_string());
+        component_paths[frame_index] = requested_bitmap_path;
         frame_numbers.push_back((uint32_t)(frame_index + 1));
     }
     if(frame_numbers.empty() || frame_numbers.front() != 1)
-        throw std::runtime_error("missing first-frame BMP component: " + resolve_manifest_component_path(directory, make_bitmap_name(animation.video_path, 1)).string());
+        throw std::runtime_error("missing first-frame BMP component: " + resolve_manifest_component_path(directory, make_bitmap_name(animation.video_path, 1)).generic_string());
     const size_t assigned_component_count = assign_bitmap_names(animation, animation.video_path, frame_numbers);
     if(assigned_component_count != frame_numbers.size())
         throw std::runtime_error("internal BMP component count mismatch");
@@ -3708,7 +3697,7 @@ void verify_animation(const std::filesystem::path &requested)
 {
     const std::filesystem::path source = resolve_input_path(requested, "animation");
     const std::vector<uint8_t> source_data = read_file(source);
-    Animation animation = decode_animation(source_data, source.filename().string());
+    Animation animation = decode_animation(source_data, source.filename().generic_string());
     restore_authoring_palette_indices(animation, source_data);
     const std::vector<uint32_t> frame_numbers = encoded_frame_numbers(animation);
     Animation reconstructed = decode_manifest(encode_manifest(animation), animation.output_name);
@@ -3725,7 +3714,7 @@ void verify_animation(const std::filesystem::path &requested)
         const size_t body_begin = std::min(kHeaderSize, compared_size);
         const auto body_difference = std::mismatch(rebuilt.begin() + (std::ptrdiff_t)body_begin, rebuilt.begin() + (std::ptrdiff_t)compared_size, source_data.begin() + (std::ptrdiff_t)body_begin);
         const size_t body_offset = body_difference.first == rebuilt.begin() + (std::ptrdiff_t)compared_size ? compared_size : (size_t)(body_difference.first - rebuilt.begin());
-        throw std::runtime_error(source.string() + ": animation is not canonically reproducible (first difference at byte " + std::to_string(offset) + ": rebuilt "
+        throw std::runtime_error(source.generic_string() + ": animation is not canonically reproducible (first difference at byte " + std::to_string(offset) + ": rebuilt "
                                  + (offset < rebuilt.size() ? std::to_string(rebuilt[offset]) : std::string("EOF")) + ", source "
                                  + (offset < source_data.size() ? std::to_string(source_data[offset]) : std::string("EOF")) + "; sizes " + std::to_string(rebuilt.size()) + " and "
                                  + std::to_string(source_data.size()) + ", first body difference " + std::to_string(body_offset) + ")");

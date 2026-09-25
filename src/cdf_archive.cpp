@@ -1,13 +1,13 @@
 #include "cdf_archive.h"
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <new>
 #include <vector>
 #include "cdf_format.h"
 #include "media.h"
-#include "portable_path.h"
 #include "portable_string.h"
 #include "resource.h"
 #include "shared_binary_file.h"
@@ -194,38 +194,23 @@ CdfArchive *open_cdf_archive(const char *path, intptr_t alternate_stream)
 }
 
 
-const char *get_cdf_entry_name_by_index(CdfArchive *archive, uint32_t index)
+bool find_cdf_entry(CdfArchive *archive, const char *name, CdfEntryInfo *result)
 {
-    if(archive == nullptr)
-        return nullptr;
-    return archive->entries[index]->name;
-}
-
-
-uint8_t get_cdf_entry_flags(CdfArchive *archive, const char *name)
-{
-    if(archive == nullptr)
-        return 0;
-
-    for(uint32_t index = 0; index < archive->entry_count; ++index)
-        if(compare_ascii_case_insensitive(archive->entries[index]->name, name) == 0)
-            return archive->entries[index]->flags;
-    return 0;
-}
-
-
-uint32_t get_cdf_entry_size(CdfArchive *archive, uint8_t selector, const char *name)
-{
-    if(archive == nullptr)
-        return 0;
+    if(archive == nullptr || name == nullptr || result == nullptr)
+        return false;
 
     for(uint32_t index = 0; index < archive->entry_count; ++index)
     {
         CdfEntry *entry = archive->entries[index];
-        if((selector == 0 || entry->flags == selector) && compare_ascii_case_insensitive(entry->name, name) == 0)
-            return entry->uncompressed_size;
+        if(compare_ascii_case_insensitive(entry->name, name) == 0)
+        {
+            result->index = (uint16_t)index;
+            result->flags = entry->flags;
+            result->size = entry->uncompressed_size;
+            return true;
+        }
     }
-    return 0;
+    return false;
 }
 
 
@@ -302,24 +287,13 @@ int read_compressed_cdf_entry(CdfArchive *archive, uint16_t entry_index, void *d
 }
 
 
-int read_cdf_entry(CdfArchive *archive, uint8_t selector, const char *name, void *destination)
+int read_cdf_entry(CdfArchive *archive, const CdfEntryInfo &entry, void *destination)
 {
-    if(archive == nullptr)
+    if(archive == nullptr || entry.index >= archive->entry_count)
         return 0;
 
-    uint16_t index = 0;
-    while(index < archive->entry_count)
-    {
-        CdfEntry *entry = archive->entries[index];
-        if((selector == 0 || entry->flags == selector) && compare_ascii_case_insensitive(entry->name, name) == 0)
-        {
-            if((entry->flags & CDF_ENTRY_COMPRESSED) == 0)
-                return read_uncompressed_cdf_entry(archive, index, destination);
-            return read_compressed_cdf_entry(archive, index, destination);
-        }
-        index = (uint16_t)(index + 1);
-    }
-    return 0;
+    return (archive->entries[entry.index]->flags & CDF_ENTRY_COMPRESSED) == 0 ? read_uncompressed_cdf_entry(archive, entry.index, destination)
+                                                                              : read_compressed_cdf_entry(archive, entry.index, destination);
 }
 
 
@@ -616,7 +590,7 @@ uint32_t append_cdf_writer_entry(CdfArchive *archive, const char *name, const vo
         return 0;
     CdfEntry *entry = archive->entries[archive->write_entry_index];
     std::memcpy(entry->name, name, std::strlen(name) + 1);
-    entry->flags = classify_runtime_media_data(data);
+    entry->flags = classify_runtime_media_data(data, size);
     entry->uncompressed_size = size;
     entry->file_offset = archive_output_position(archive);
     uint32_t result;
@@ -644,9 +618,7 @@ CdfArchive *create_cdf_writer(const char *path, uint32_t capacity)
     if(archive == nullptr)
         return nullptr;
     cdf_last_error = CDF_ERROR_FILE_OPEN_FAILED;
-    std::filesystem::path output_path;
-    if(!resolve_existing_host_path_case_insensitive(path, &output_path))
-        output_path = normalize_host_path(path);
+    const std::filesystem::path output_path(path);
     archive->output.open(output_path, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
     if(!archive->output)
     {
@@ -686,21 +658,15 @@ uint32_t get_cdf_error(CdfArchive *archive)
 }
 
 
-void *open_cdf_entry_async_record(CdfArchive *archive, AsyncFileHost *host, const char *name)
+void *open_cdf_entry_async_record(CdfArchive *archive, AsyncFileHost *host, const CdfEntryInfo &entry)
 {
-    if(archive == nullptr)
+    if(archive == nullptr || entry.index >= archive->entry_count)
         return nullptr;
-    for(uint32_t index = 0; index < archive->entry_count; ++index)
-    {
-        CdfEntry *entry = archive->entries[index];
-        if(compare_ascii_case_insensitive(entry->name, name) != 0)
-            continue;
-        const uint32_t end = entry->file_offset + entry->uncompressed_size;
-        if(archive->entry_stream_source_record != nullptr)
-            return duplicate_async_file_record(archive->entry_stream_source_record, entry->file_offset, end, 0);
-        return archive->shared_file == nullptr ? nullptr : open_async_file_record(host, archive->shared_file, entry->file_offset, end, 0);
-    }
-    return nullptr;
+    const CdfEntry *archive_entry = archive->entries[entry.index];
+    const uint32_t end = archive_entry->file_offset + archive_entry->uncompressed_size;
+    if(archive->entry_stream_source_record != nullptr)
+        return duplicate_async_file_record(archive->entry_stream_source_record, archive_entry->file_offset, end, 0);
+    return archive->shared_file == nullptr ? nullptr : open_async_file_record(host, archive->shared_file, archive_entry->file_offset, end, 0);
 }
 
 

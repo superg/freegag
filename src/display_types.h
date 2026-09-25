@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <thread>
 #include "runtime_input.h"
 #include "runtime_services.h"
@@ -156,7 +157,8 @@ enum DisplayTraversalResult : int
 struct RuntimeCommandLoopState
 {
     uint8_t resource_archive_state;
-    char resource_directory[0x104];
+    std::string game_data_directory;
+    std::string active_archive_name;
     void *display_scene_host;
     DisplayPixelFormatDescriptor display_pixel_format;
     intptr_t input_alternate_scene_identifier;
@@ -180,6 +182,7 @@ struct RuntimeCommandLoopState
     RuntimeQueuedInput queued_inputs[0x20];
     uint32_t queued_input_read_index;
     uint32_t queued_input_write_index;
+    bool fullscreen_toggle_latched;
     uint32_t byte_available;
     uint8_t byte_queue[0x20];
     uint32_t byte_read_index;

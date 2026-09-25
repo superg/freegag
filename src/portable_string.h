@@ -1,12 +1,21 @@
 #pragma once
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <string_view>
 
 
 
 namespace freegag
 {
+
+inline bool strings_equal_case_insensitive(std::string_view left, std::string_view right)
+{
+    return std::equal(left.cbegin(), left.cend(), right.cbegin(), right.cend(),
+        [](char left_character, char right_character) { return std::tolower((unsigned char)left_character) == std::tolower((unsigned char)right_character); });
+}
+
 
 inline int compare_ascii_case_insensitive(const char *left, const char *right)
 {

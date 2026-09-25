@@ -8,7 +8,6 @@
 #include <stdint.h>
 #include <string>
 #include <vector>
-#include "../../src/portable_path.h"
 
 
 
@@ -114,10 +113,7 @@ struct ResourceDataEntry
 
 std::vector<uint8_t> extract_sfs(const std::string &source)
 {
-    std::filesystem::path resolved_source;
-    if(!freegag::resolve_existing_host_path_case_insensitive(source, &resolved_source))
-        throw std::runtime_error("could not open input DLL");
-    std::ifstream ifs(resolved_source, std::ios::binary);
+    std::ifstream ifs(source, std::ios::binary);
     if(!ifs)
         throw std::runtime_error("could not open input DLL");
 
@@ -300,7 +296,7 @@ int main(int argc, char **argv)
 
     try
     {
-        extract(std::filesystem::path(argv[1]).stem().string() + ".SFS", argv[1]);
+        extract(std::filesystem::path(argv[1]).stem().generic_string() + ".SFS", argv[1]);
 
         return 0;
     }

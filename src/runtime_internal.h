@@ -77,14 +77,6 @@ inline void *&display_palette_pixels = display_presenter_host_state.pixels;
 inline std::recursive_mutex &display_host_mutex = display_presenter_host_state.mutex;
 inline PaletteEntry (&display_palette_entries)[0x100] = display_presenter_host_state.palette_entries;
 
-struct DesktopPresentationState
-{
-    bool fullscreen;
-};
-
-inline DesktopPresentationState desktop_presentation_state;
-inline bool desktop_fullscreen_toggle_latched;
-
 inline bool script_random_seeded;
 
 
@@ -144,7 +136,6 @@ inline ScriptRuntimeRoot *script_runtime_root;
 bool strings_equal(const char *left, const char *right);
 
 inline RuntimeCommandLoopState runtime_display_context{};
-inline char runtime_graphics_resource_directory[0x104]{};
 inline ScriptRuntimeRoot graphics_script_runtime_root{};
 inline RuntimeSceneSlot *runtime_scene_slots = graphics_script_runtime_root.command_definitions;
 inline RuntimePointerRegion *&runtime_pointer_regions = graphics_script_runtime_root.global_pointer_regions;
@@ -234,7 +225,6 @@ inline bool async_file_enabled;
 inline AsyncFileHost *async_file_hosts;
 inline RuntimeMutex async_file_global_mutex;
 bool strings_equal(const char *left, const char *right);
-void copy_directory_from_path(char *destination, const char *source);
 inline void enter_runtime_byte_queue_lock()
 {
     lock_runtime_mutex(&runtime_display_context.byte_queue_mutex);

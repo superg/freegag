@@ -1,10 +1,12 @@
 #include "resource.h"
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <mutex>
 #include <vector>
 #include "host_events.h"
-#include "portable_path.h"
+#include "host_file.h"
 #include "runtime_internal.h"
 
 
@@ -81,7 +83,6 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
     if(type == 1)
     {
         const uint32_t scene_flags = plan.scene_flags & ~1U;
-        update_runtime_resource_host(path, 0);
         void *data = nullptr;
         uint32_t data_size = 0;
         int32_t storage = 0;
@@ -170,7 +171,6 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
     }
     else if(type == 2)
     {
-        update_runtime_resource_host(path, 0);
         void *data = nullptr;
         uint32_t data_size = 0;
         int32_t storage = 0;
@@ -212,7 +212,6 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
     }
     else if(type == 3)
     {
-        update_runtime_resource_host(path, 0);
         void *data = nullptr;
         uint32_t data_size = 0;
         int32_t storage = 0;
@@ -315,14 +314,12 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
     }
     else if(type == 4 && (flags & RUNTIME_RESOURCE_NATURAL_MOUSE) == 0)
     {
-        update_runtime_resource_host(path, 0);
         result = find_or_load_runtime_generic_resource(path);
         if(result != nullptr && (flags & RUNTIME_RESOURCE_ONE_STEP) == 0)
             rebuild_runtime_tree_resources(activate_runtime_tree_with_notifications(path, "CFG", nullptr, nullptr));
     }
     else if(type == 0 || (type == 4 && (flags & RUNTIME_RESOURCE_NATURAL_MOUSE) != 0))
     {
-        update_runtime_resource_host(path, 0);
         void *data = nullptr;
         uint32_t size = 0;
         int32_t storage = 0;
@@ -352,25 +349,6 @@ void *construct_runtime_resource(char *path, uint32_t scene_identifier, int32_t 
             }
         }
     }
-    else if(type == 5)
-    {
-        update_runtime_resource_host(path, 1);
-        char full_path[260];
-        build_runtime_resource_path(full_path, path);
-        result = open_cdf_archive(full_path, runtime_resource_archive_alternate_stream);
-        if(result != nullptr)
-        {
-            runtime_resource_archive = (CdfArchive *)result;
-            copy_string(runtime_graphics_resource_directory, path);
-            runtime_display_context.flags |= RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN;
-            if((flags & RUNTIME_RESOURCE_ONE_STEP) == 0)
-            {
-                result = activate_runtime_tree_with_notifications("Start.cfg", "CFG", nullptr, nullptr);
-                rebuild_runtime_tree_resources(result);
-            }
-        }
-    }
-
     if(resource != nullptr)
     {
         lock_runtime_mutex(&runtime_resource_mutex);
@@ -508,25 +486,49 @@ uint16_t query_runtime_resource_frame_number(void *identity)
 }
 
 
-void select_runtime_resource(char *path)
+bool replace_runtime_archive(const std::filesystem::path &path, bool retain_requested_name)
 {
-    if(path == nullptr)
-        return;
-    HostEventResult event_result = send_application_event(HostApplicationCommand::VALIDATE_RESOURCE_PATH, std::string(path));
-    auto *validated_path = std::get_if<std::string>(&event_result);
-    if(validated_path == nullptr)
-        return;
+    const std::optional<std::filesystem::path> resolved_path = resolve_host_regular_file(path);
 
     lock_runtime_mutex(&runtime_resource_mutex);
     if((runtime_scene_control_flags & RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN) != 0)
-    {
         close_cdf_archive(runtime_resource_archive);
-        runtime_resource_archive = nullptr;
-        runtime_scene_control_flags &= ~RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN;
-        runtime_graphics_resource_directory[0] = '\0';
+    runtime_resource_archive = nullptr;
+    runtime_resource_archive_state = 0;
+    runtime_scene_control_flags &= ~RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN;
+    runtime_display_context.active_archive_name.clear();
+
+    const std::string archive_path = resolved_path.has_value() ? resolved_path->generic_string() : std::string{};
+    runtime_resource_archive = resolved_path.has_value() ? open_cdf_archive(archive_path.c_str(), runtime_resource_archive_alternate_stream) : nullptr;
+    if(runtime_resource_archive != nullptr)
+    {
+        runtime_scene_control_flags |= RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN;
+        runtime_display_context.active_archive_name = resolved_path->filename().generic_string();
     }
+    else if(retain_requested_name)
+        runtime_display_context.active_archive_name = path.filename().generic_string();
+    const bool mounted = runtime_resource_archive != nullptr;
     unlock_runtime_mutex(&runtime_resource_mutex);
-    construct_runtime_resource(validated_path->data(), 0, 0, 0, 0, 0, 0, 0x200);
+    return mounted;
+}
+
+
+bool mount_runtime_archive(const std::filesystem::path &path)
+{
+    return replace_runtime_archive(path, false);
+}
+
+
+void select_runtime_resource(const char *path)
+{
+    if(path == nullptr || path[0] == '\0')
+        return;
+
+    std::filesystem::path requested_path(path);
+    if(requested_path.is_relative())
+        requested_path = std::filesystem::path(runtime_display_context.game_data_directory) / requested_path;
+    if(!replace_runtime_archive(requested_path, true))
+        std::cerr << "warning: unable to mount optional runtime CDF: " << requested_path.generic_string() << "; continuing with loose resources\n";
 }
 
 
@@ -1407,9 +1409,8 @@ void reset_runtime_session()
     if((runtime_display_context.flags & RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN) != 0)
         close_cdf_archive(runtime_display_context.active_archive);
     runtime_display_context.active_archive = nullptr;
+    runtime_display_context.active_archive_name.clear();
     runtime_display_context.flags &= ~RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN;
-    destroy_async_file_host(runtime_display_context.async_file_host);
-    runtime_display_context.async_file_host = nullptr;
     operate_display_surface(0, 0, runtime_display_context.width, runtime_display_context.height, 2);
 
     RuntimeNamedNode *media_objects = get_or_create_runtime_named_node("MMediaObjectsList");
@@ -1424,6 +1425,7 @@ void reset_runtime_session()
     runtime_rectangle_transition_step_size = RUNTIME_DEFAULT_RECTANGLE_TRANSITION_STEP_SIZE;
     runtime_available_scene_transitions = RUNTIME_DEFAULT_AVAILABLE_SCENE_TRANSITIONS;
     runtime_resource_stream_rate_bytes_per_millisecond = RUNTIME_DEFAULT_RESOURCE_STREAM_RATE_BYTES_PER_MILLISECOND;
+    set_async_file_host_mode(runtime_resource_host, runtime_resource_stream_rate_bytes_per_millisecond);
 }
 
 
@@ -1606,248 +1608,97 @@ void update_runtime_scene_position(void *identity, int32_t x, int32_t y)
 }
 
 
-void build_runtime_resource_path(char *destination, const char *source)
+std::filesystem::path get_loose_runtime_resource_path(const char *path)
 {
-    char directory[0x80];
-    char file_name[0x80];
-    copy_directory_from_path(directory, source);
-    copy_file_name_from_path(file_name, source);
-    copy_string(destination, directory[0] != '\0' ? directory : runtime_display_context.resource_directory);
-    append_string(destination, file_name);
-}
-
-
-void update_runtime_resource_host(const char *path, int32_t reset)
-{
-    char drive_prefix[32];
-    char directory[260];
-    directory[0] = '\0';
-    lock_runtime_mutex(&runtime_resource_mutex);
-    if(runtime_resource_host != nullptr)
-    {
-        if(reset != 0)
-        {
-            bool destroy_host = true;
-            if(path != nullptr)
-            {
-                copy_directory_from_path(directory, path);
-                if(directory[0] == '\0' || strings_equal(directory, runtime_display_context.resource_directory))
-                    destroy_host = false;
-            }
-            if(destroy_host)
-            {
-                destroy_async_file_host(runtime_resource_host);
-                runtime_resource_host = nullptr;
-            }
-            if((runtime_scene_control_flags & RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN) != 0)
-            {
-                close_cdf_archive(runtime_resource_archive);
-                runtime_scene_control_flags &= ~RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN;
-                runtime_resource_archive = nullptr;
-                runtime_resource_archive_state = 0;
-            }
-        }
-    }
-    if(runtime_resource_host == nullptr && path != nullptr)
-    {
-        copy_directory_from_path(directory, path);
-        if(directory[0] != '\0')
-            copy_string(runtime_display_context.resource_directory, directory);
-        const char *root = extract_runtime_drive_prefix(drive_prefix, runtime_display_context.resource_directory) == 1 ? drive_prefix : nullptr;
-        runtime_resource_host = create_async_file_host(root, 0x100000, runtime_resource_stream_rate_bytes_per_millisecond);
-    }
-    else
-    {
-        set_async_file_host_mode(runtime_resource_host, runtime_resource_stream_rate_bytes_per_millisecond);
-    }
-    unlock_runtime_mutex(&runtime_resource_mutex);
+    return std::filesystem::path(runtime_display_context.game_data_directory) / path;
 }
 
 
 uint32_t detect_runtime_resource_type(const char *path)
 {
-    static constexpr uint8_t configuration_signature[5]{ '[', 'C', 'F', 'G', ']' };
-    static constexpr uint8_t wave_signature[8]{ 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' };
-    static constexpr uint8_t cdf_signature[6]{ 'C', 'D', 'F', '9', '6', 'a' };
-    uint32_t type = RUNTIME_MEDIA_DATA_UNKNOWN;
-    int32_t retry;
-    do
+    lock_runtime_mutex(&runtime_resource_mutex);
+    RuntimeResourceCacheEntry *entry = find_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, path);
+    if(entry != nullptr)
     {
-        retry = 0;
-        lock_runtime_mutex(&runtime_resource_mutex);
-        RuntimeResourceCacheEntry *entry = find_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, path);
-        if(entry != nullptr)
-        {
-            type = entry->flags_and_references >> 16;
-        }
-        else if((runtime_scene_control_flags & RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN) == 0)
-        {
-            update_runtime_resource_host(path, 0);
-            char full_path[128];
-            build_runtime_resource_path(full_path, path);
-            std::filesystem::path resolved_path;
-            std::ifstream file;
-            if(resolve_existing_host_path_case_insensitive(full_path, &resolved_path))
-                file.open(resolved_path, std::ios::binary);
-            if(!file)
-            {
-                retry = 0;
-            }
-            else
-            {
-                uint8_t header[16];
-                file.read((char *)header, sizeof(header));
-                if(file.gcount() == sizeof(header))
-                {
-                    int16_t animation_marker;
-                    std::memcpy(&animation_marker, header + 4, sizeof(animation_marker));
-                    if(animation_marker == (int16_t)0xaf12)
-                        type = RUNTIME_MEDIA_DATA_ANIMATION;
-                    uint16_t bitmap_marker;
-                    std::memcpy(&bitmap_marker, header, sizeof(bitmap_marker));
-                    if(bitmap_marker == 0x4d42)
-                        type = RUNTIME_MEDIA_DATA_BITMAP;
-                    if(fixed_dword_memory_equal(header, configuration_signature, sizeof(configuration_signature)))
-                        type = RUNTIME_MEDIA_DATA_CONFIGURATION;
-                    if(fixed_dword_memory_equal(header + 8, wave_signature, sizeof(wave_signature)))
-                        type = RUNTIME_MEDIA_DATA_WAVE;
-                    if(fixed_dword_memory_equal(header, cdf_signature, sizeof(cdf_signature)))
-                        type = RUNTIME_MEDIA_DATA_ARCHIVE;
-                }
-            }
-        }
-        else if((runtime_scene_control_flags & RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN) == RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN)
-        {
-            type = get_cdf_entry_flags(runtime_resource_archive, path) & ~CDF_ENTRY_COMPRESSED;
-            if(type == 0)
-                type = get_synthesized_resource_type(path);
-        }
+        const uint32_t type = entry->flags_and_references >> 16;
         unlock_runtime_mutex(&runtime_resource_mutex);
-    } while(retry != 0);
+        return type;
+    }
+
+    if((runtime_scene_control_flags & RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN) != 0)
+    {
+        CdfEntryInfo archive_entry;
+        if(find_cdf_entry(runtime_resource_archive, path, &archive_entry))
+        {
+            const uint32_t type = archive_entry.flags & ~CDF_ENTRY_COMPRESSED;
+            unlock_runtime_mutex(&runtime_resource_mutex);
+            return type;
+        }
+    }
+
+    uint32_t type = RUNTIME_MEDIA_DATA_UNKNOWN;
+    const std::optional<std::filesystem::path> loose_path = resolve_host_regular_file(get_loose_runtime_resource_path(path));
+    if(loose_path.has_value())
+    {
+        std::ifstream file(*loose_path, std::ios::binary);
+        if(file)
+        {
+            uint8_t header[16]{};
+            file.read((char *)header, sizeof(header));
+            const uint32_t loose_type = classify_runtime_media_data(header, (size_t)file.gcount());
+            unlock_runtime_mutex(&runtime_resource_mutex);
+            return loose_type;
+        }
+    }
+    if(type == RUNTIME_MEDIA_DATA_UNKNOWN)
+        type = get_synthesized_resource_type(path);
+    unlock_runtime_mutex(&runtime_resource_mutex);
     return type;
 }
 
 
-void *open_runtime_cdf_entry_stream(CdfArchive *archive, const char *name)
+void *open_runtime_cdf_entry_stream(CdfArchive *archive, const CdfEntryInfo &entry)
 {
-    return open_cdf_entry_async_record(archive, runtime_resource_host, name);
+    return open_cdf_entry_async_record(archive, runtime_resource_host, entry);
 }
 
 
 void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_t *storage, uint32_t flags)
 {
     static constexpr char loading_scene[] = "m_DEF_LOAD";
-    static constexpr uint8_t configuration_signature[5]{ '[', 'C', 'F', 'G', ']' };
-    static constexpr uint8_t wave_signature[8]{ 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' };
-    static constexpr uint8_t cdf_signature[6]{ 'C', 'D', 'F', '9', '6', 'a' };
+    char name[128];
+    copy_file_name_from_path(name, path);
     uint32_t resource_size = 0;
     void *resource_data = nullptr;
     int32_t resource_storage = 0;
-    while(true)
+    lock_runtime_mutex(&runtime_resource_mutex);
+    RuntimeResourceCacheEntry *entry = find_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, name);
+    if(entry != nullptr)
     {
-        int32_t retry = 0;
-        char name[128];
-        char full_path[128];
-        copy_file_name_from_path(name, path);
-        lock_runtime_mutex(&runtime_resource_mutex);
-        RuntimeResourceCacheEntry *entry = find_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, name);
-        if(entry != nullptr)
+        resource_size = entry->size;
+        resource_data = entry->data;
+        resource_storage = 0x01000000;
+        ++entry->flags_and_references;
+    }
+    else
+    {
+        CdfEntryInfo archive_entry;
+        const bool archive_entry_found = (runtime_scene_control_flags & RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN) != 0 && find_cdf_entry(runtime_resource_archive, path, &archive_entry);
+        if(archive_entry_found)
         {
-            resource_size = entry->size;
-            resource_data = entry->data;
-            resource_storage = 0x01000000;
-            ++entry->flags_and_references;
-        }
-        else if((runtime_scene_control_flags & RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN) == 0)
-        {
-            build_runtime_resource_path(full_path, path);
-            AsyncFileRecord *record = open_async_file_record(runtime_resource_host, full_path, 0, 0, 0);
-            if(record == nullptr)
+            resource_size = archive_entry.size;
+            if((archive_entry.flags & CDF_ENTRY_COMPRESSED) == 0 && (flags & RUNTIME_RESOURCE_HOST_MEMORY) == 0)
             {
-                retry = 0;
-            }
-            else
-            {
-                resource_size = get_async_file_size(record);
-                if(resource_size < 0x100000 || (flags & RUNTIME_RESOURCE_HOST_MEMORY) != 0)
-                {
-                    activate_default_comment_scene(loading_scene);
-                    resource_data = allocate_runtime_heap(runtime_resource_heap, 0, resource_size);
-                    if(resource_data != nullptr)
-                    {
-                        uint32_t resource_type = RUNTIME_MEDIA_DATA_UNKNOWN;
-                        if(read_async_file_record(record, resource_data, resource_size, &resource_type, 0) == 0)
-                        {
-                            resource_size = 0;
-                            void *failed_data = resource_data;
-                            resource_data = nullptr;
-                            free_runtime_heap(runtime_resource_heap, 0, failed_data);
-                            send_application_event(HostApplicationCommand::STORAGE_FAILURE, std::string(full_path));
-                            retry = 0;
-                        }
-                        else
-                        {
-                            resource_storage = 0x01000000;
-                        }
-                        if(resource_data != nullptr)
-                        {
-                            RuntimeResourceCacheEntry *new_entry = nullptr;
-                            deactivate_default_comment_scene(loading_scene);
-                            reset_runtime_byte_queue();
-                            reset_runtime_input_queue();
-                            new_entry = get_or_create_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, name);
-                            if(new_entry != nullptr)
-                            {
-                                new_entry->size = resource_size;
-                                new_entry->data = resource_data;
-                                const auto *bytes = (const uint8_t *)resource_data;
-                                int16_t animation_marker;
-                                std::memcpy(&animation_marker, bytes + 4, sizeof(animation_marker));
-                                if(animation_marker == (int16_t)0xaf12)
-                                    resource_type = RUNTIME_MEDIA_DATA_ANIMATION;
-                                uint16_t bitmap_marker;
-                                std::memcpy(&bitmap_marker, bytes, sizeof(bitmap_marker));
-                                if(bitmap_marker == 0x4d42)
-                                    resource_type = RUNTIME_MEDIA_DATA_BITMAP;
-                                if(fixed_dword_memory_equal(bytes, configuration_signature, sizeof(configuration_signature)))
-                                    resource_type = RUNTIME_MEDIA_DATA_CONFIGURATION;
-                                if(fixed_dword_memory_equal(bytes + 8, wave_signature, sizeof(wave_signature)))
-                                    resource_type = RUNTIME_MEDIA_DATA_WAVE;
-                                if(fixed_dword_memory_equal(bytes, cdf_signature, sizeof(cdf_signature)))
-                                    resource_type = RUNTIME_MEDIA_DATA_ARCHIVE;
-                                new_entry->flags_and_references = (resource_type << 16) | 1;
-                            }
-                            goto resource_loaded;
-                        }
-                    }
-                    deactivate_default_comment_scene(loading_scene);
-                    reset_runtime_byte_queue();
-                    reset_runtime_input_queue();
-                }
-                else
-                {
-                    resource_storage = 0x02000000;
-                    resource_data = record;
-                }
-            }
-        }
-        else if((runtime_scene_control_flags & RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN) == RUNTIME_HOST_RESOURCE_ARCHIVE_OPEN)
-        {
-            const uint8_t selector = get_cdf_entry_flags(runtime_resource_archive, path);
-            const uint32_t archive_size = get_cdf_entry_size(runtime_resource_archive, selector, path);
-            if((selector & CDF_ENTRY_COMPRESSED) == 0 && (flags & RUNTIME_RESOURCE_HOST_MEMORY) == 0)
-            {
-                resource_size = archive_size;
                 if(resource_size != 0)
                 {
-                    resource_data = open_runtime_cdf_entry_stream(runtime_resource_archive, path);
-                    resource_storage = 0x02000000;
+                    resource_data = open_runtime_cdf_entry_stream(runtime_resource_archive, archive_entry);
+                    if(resource_data != nullptr)
+                        resource_storage = 0x02000000;
                 }
             }
             else
             {
                 activate_default_comment_scene(loading_scene);
-                resource_size = archive_size;
                 if(resource_size != 0)
                 {
                     resource_data = allocate_runtime_heap(runtime_resource_heap, 0, resource_size);
@@ -1855,18 +1706,15 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
                     {
                         resource_size = 0;
                     }
-                    else if(read_cdf_entry(runtime_resource_archive, selector, path, resource_data) == 0)
+                    else if(read_cdf_entry(runtime_resource_archive, archive_entry, resource_data) == 0)
                     {
                         resource_size = 0;
                         free_runtime_heap(runtime_resource_heap, 0, resource_data);
                         send_application_event(HostApplicationCommand::STORAGE_FAILURE, std::string(path));
-                        retry = 0;
                         resource_data = nullptr;
                     }
                     else
-                    {
                         resource_storage = 0x01000000;
-                    }
                 }
                 deactivate_default_comment_scene(loading_scene);
                 reset_runtime_byte_queue();
@@ -1878,11 +1726,58 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
                     {
                         new_entry->size = resource_size;
                         new_entry->data = resource_data;
-                        new_entry->flags_and_references = ((uint32_t)(selector & ~CDF_ENTRY_COMPRESSED) << 16) | 1;
+                        new_entry->flags_and_references = ((uint32_t)(archive_entry.flags & ~CDF_ENTRY_COMPRESSED) << 16) | 1;
                     }
                 }
             }
-            if(archive_size == 0)
+        }
+        else
+        {
+            const std::optional<std::filesystem::path> resolved_loose_path = resolve_host_regular_file(get_loose_runtime_resource_path(path));
+            const std::string loose_path = resolved_loose_path.has_value() ? resolved_loose_path->generic_string() : std::string{};
+            AsyncFileRecord *record = resolved_loose_path.has_value() ? open_async_file_record(runtime_resource_host, loose_path.c_str(), 0, 0, 0) : nullptr;
+            if(record != nullptr)
+            {
+                resource_size = get_async_file_size(record);
+                if(resource_size < 0x100000 || (flags & RUNTIME_RESOURCE_HOST_MEMORY) != 0)
+                {
+                    activate_default_comment_scene(loading_scene);
+                    resource_data = allocate_runtime_heap(runtime_resource_heap, 0, resource_size);
+                    if(resource_data != nullptr)
+                    {
+                        uint32_t bytes_read = 0;
+                        if(read_async_file_record(record, resource_data, resource_size, &bytes_read, 0) == 0)
+                        {
+                            resource_size = 0;
+                            void *failed_data = resource_data;
+                            resource_data = nullptr;
+                            free_runtime_heap(runtime_resource_heap, 0, failed_data);
+                            send_application_event(HostApplicationCommand::STORAGE_FAILURE, loose_path);
+                        }
+                        else
+                        {
+                            resource_storage = 0x01000000;
+                            RuntimeResourceCacheEntry *new_entry = get_or_create_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, name);
+                            if(new_entry != nullptr)
+                            {
+                                new_entry->size = resource_size;
+                                new_entry->data = resource_data;
+                                new_entry->flags_and_references = (classify_runtime_media_data(resource_data, resource_size) << 16) | 1;
+                            }
+                        }
+                    }
+                    close_async_file_record(record);
+                    deactivate_default_comment_scene(loading_scene);
+                    reset_runtime_byte_queue();
+                    reset_runtime_input_queue();
+                }
+                else
+                {
+                    resource_storage = 0x02000000;
+                    resource_data = record;
+                }
+            }
+            else
             {
                 const auto [synthesized_data, synthesized_size] = synthesize_resource(runtime_resource_heap, path);
                 if(synthesized_size != 0)
@@ -1900,23 +1795,17 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
                 }
             }
         }
-resource_loaded:
-        if(retry == 0 && resource_data != nullptr && resource_storage == 0x02000000)
-        {
-            if(runtime_resource_streamed_count == 0)
-                set_script_runtime_flags(SCRIPT_RUNTIME_STREAMING_ACTIVE, 1);
-            ++runtime_resource_streamed_count;
-        }
-        unlock_runtime_mutex(&runtime_resource_mutex);
-        if(retry == 0)
-        {
-            *data = resource_data;
-            *storage = resource_storage;
-            *size = resource_size;
-            return;
-        }
-        runtime_sleep(5);
     }
+    if(resource_data != nullptr && resource_storage == 0x02000000)
+    {
+        if(runtime_resource_streamed_count == 0)
+            set_script_runtime_flags(SCRIPT_RUNTIME_STREAMING_ACTIVE, 1);
+        ++runtime_resource_streamed_count;
+    }
+    unlock_runtime_mutex(&runtime_resource_mutex);
+    *data = resource_data;
+    *storage = resource_storage;
+    *size = resource_size;
 }
 
 
@@ -1970,28 +1859,6 @@ uint32_t release_runtime_streamed_resource(AsyncFileRecord *record)
     }
     unlock_runtime_mutex(&runtime_resource_mutex);
     return result;
-}
-
-
-uint32_t extract_runtime_drive_prefix(char *destination, const char *source)
-{
-    uint32_t index = 0;
-    do
-    {
-        char value = source[index];
-        if(value == '\0' || value == ':' || value == '\\' || value == '/')
-            break;
-        destination[index] = value;
-        ++index;
-    } while(index < 0x0c);
-    if(source[index] == ':')
-    {
-        destination[index] = ':';
-        destination[index + 1] = source[index + 1];
-        destination[index + 2] = '\0';
-        return 1;
-    }
-    return 0;
 }
 
 
@@ -2329,9 +2196,8 @@ void run_async_file_worker(AsyncFileHost *host)
 }
 
 
-AsyncFileHost *create_async_file_host(const char *root, uint32_t requested_bytes, int32_t mode)
+AsyncFileHost *create_async_file_host(uint32_t requested_bytes, int32_t mode)
 {
-    (void)root;
     if(!async_file_enabled)
         return nullptr;
     AsyncFileHost *host = new (std::nothrow) AsyncFileHost{};

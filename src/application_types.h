@@ -111,10 +111,10 @@ struct ApplicationState
     uint32_t host_event_type;
     ScriptTextBuffer *script_state;
     char startup_config[0x104];
-    std::string user_data_directory;
-    std::string game_data_directory;
+    std::string game_user_directory;
     std::string startup_cdf;
     std::string pending_runtime_resource_path;
+    std::optional<PortableRectangle> window_rectangle;
     std::optional<ApplicationSnapshot> snapshot;
     uint32_t flags;
 };

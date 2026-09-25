@@ -71,6 +71,8 @@ add_executable(freegag
   "extra/synthesized_resources.h"
   "game_host.cpp"
   "game_host.h"
+  "host_file.cpp"
+  "host_file.h"
   "host_events.cpp"
   "host_events.h"
   "main.cpp"
@@ -78,7 +80,8 @@ add_executable(freegag
   "media.h"
   "media_types.h"
   "pcm_format.h"
-  "portable_path.h"
+  "preferences.cpp"
+  "preferences.h"
   "resource.cpp"
   "resource.h"
   "resource_types.h"
@@ -110,6 +113,35 @@ target_link_libraries(freegag PRIVATE
   SDL3::SDL3-static
   freegag_legacy_gzip
 )
+
+if(BUILD_TESTING)
+  add_executable(freegag_preferences_tests
+    "preferences.cpp"
+    "preferences.h"
+    "tests/preferences_tests.cpp"
+  )
+  target_include_directories(freegag_preferences_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME freegag_preferences COMMAND freegag_preferences_tests)
+
+  add_executable(freegag_host_file_tests
+    "host_file.cpp"
+    "host_file.h"
+    "tests/host_file_tests.cpp"
+  )
+  target_include_directories(freegag_host_file_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME freegag_host_file COMMAND freegag_host_file_tests)
+
+  add_executable(freegag_cdf_archive_tests
+    "cdf_archive.cpp"
+    "cdf_archive.h"
+    "shared_binary_file.cpp"
+    "shared_binary_file.h"
+    "tests/cdf_archive_tests.cpp"
+  )
+  target_include_directories(freegag_cdf_archive_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(freegag_cdf_archive_tests PRIVATE SDL3::Headers freegag_legacy_gzip)
+  add_test(NAME freegag_cdf_archive COMMAND freegag_cdf_archive_tests)
+endif()
 
 install(TARGETS freegag DESTINATION ".")
 

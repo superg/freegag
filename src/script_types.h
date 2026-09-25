@@ -264,6 +264,7 @@ struct RuntimeResourceCacheEntry
     uint32_t flags_and_references;
     RuntimeResourceCacheEntry *next;
     RuntimeResourceCacheEntry *previous;
+    char full_name[0x104];
 };
 
 struct RuntimeExpandedListResource

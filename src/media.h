@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include "runtime_types.h"
 
 
@@ -29,7 +30,7 @@ void decode_runtime_animation_mvz(RuntimeMediaBackend *backend, bool packet_coun
 RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t unused, void *data, uint32_t extension_bytes, uint32_t storage);
 RuntimeMediaBackend *acquire_runtime_media_backend(void *identity);
 uint32_t get_runtime_media_backend_type(void *identity);
-uint8_t classify_runtime_media_data(const void *data);
+uint8_t classify_runtime_media_data(const void *data, size_t size);
 void *get_locked_runtime_media_extension(void *identity);
 uint32_t destroy_runtime_media_backend(void *identity);
 

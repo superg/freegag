@@ -13,7 +13,6 @@
 #include <string_view>
 #include <vector>
 #include "archive_content_index.h"
-#include "portable_path.h"
 #include "sfs_archive.h"
 
 
@@ -88,21 +87,9 @@ void validate_output_name(std::string_view name)
 
 std::filesystem::path resolve_input_path(const std::filesystem::path &requested, std::string_view description)
 {
-    std::filesystem::path resolved;
-    if(!freegag::resolve_existing_host_path_case_insensitive(requested, &resolved) || !std::filesystem::is_regular_file(resolved))
-        throw std::runtime_error("could not open " + std::string(description) + ": " + requested.string());
-    return resolved;
-}
-
-
-bool exists_case_insensitive(const std::filesystem::path &path, std::filesystem::path *resolved = nullptr)
-{
-    std::filesystem::path match;
-    if(!freegag::resolve_existing_host_path_case_insensitive(path, &match))
-        return false;
-    if(resolved != nullptr)
-        *resolved = std::move(match);
-    return true;
+    if(!std::filesystem::is_regular_file(requested))
+        throw std::runtime_error("could not open " + std::string(description) + ": " + requested.generic_string());
+    return requested;
 }
 
 class TemporaryOutput
@@ -114,7 +101,7 @@ public:
         for(uint32_t index = 0; index != 10000; ++index)
         {
             temporary_ = destination_.parent_path() / (".sfs_archive_tool." + std::to_string(index) + ".tmp");
-            if(!exists_case_insensitive(temporary_))
+            if(!std::filesystem::exists(temporary_))
                 break;
             temporary_.clear();
         }
@@ -122,7 +109,7 @@ public:
             throw std::runtime_error("could not allocate a temporary output filename");
         stream_.open(temporary_, std::ios::binary | std::ios::trunc);
         if(!stream_)
-            throw std::runtime_error("could not create temporary file: " + temporary_.string());
+            throw std::runtime_error("could not create temporary file: " + temporary_.generic_string());
     }
 
 
@@ -147,14 +134,14 @@ public:
     {
         stream_.flush();
         if(!stream_)
-            throw std::runtime_error("could not finish temporary file: " + temporary_.string());
+            throw std::runtime_error("could not finish temporary file: " + temporary_.generic_string());
         stream_.close();
-        if(exists_case_insensitive(destination_))
-            throw std::runtime_error("destination already exists: " + destination_.string());
+        if(std::filesystem::exists(destination_))
+            throw std::runtime_error("destination already exists: " + destination_.generic_string());
         std::error_code error;
         std::filesystem::rename(temporary_, destination_, error);
         if(error)
-            throw std::runtime_error("could not publish destination: " + destination_.string());
+            throw std::runtime_error("could not publish destination: " + destination_.generic_string());
         published_ = true;
     }
 
@@ -177,15 +164,15 @@ std::vector<uint8_t> read_file(const std::filesystem::path &path, std::string_vi
 {
     const uintmax_t wide_size = std::filesystem::file_size(path);
     if(wide_size > std::numeric_limits<uint32_t>::max())
-        throw std::runtime_error(std::string(description) + " exceeds the SFS 32-bit size limit: " + path.string());
+        throw std::runtime_error(std::string(description) + " exceeds the SFS 32-bit size limit: " + path.generic_string());
     std::vector<uint8_t> result((size_t)wide_size);
     std::ifstream stream(path, std::ios::binary);
     if(!stream)
-        throw std::runtime_error("could not read " + std::string(description) + ": " + path.string());
+        throw std::runtime_error("could not read " + std::string(description) + ": " + path.generic_string());
     if(!result.empty())
         stream.read((char *)result.data(), (std::streamsize)result.size());
     if(!stream && !result.empty())
-        throw std::runtime_error("could not read " + std::string(description) + ": " + path.string());
+        throw std::runtime_error("could not read " + std::string(description) + ": " + path.generic_string());
     return result;
 }
 
@@ -310,7 +297,7 @@ ArchiveManifest read_manifest(const std::filesystem::path &path)
 {
     std::ifstream stream(path);
     if(!stream)
-        throw std::runtime_error("could not open manifest: " + path.string());
+        throw std::runtime_error("could not open manifest: " + path.generic_string());
     ArchiveManifest manifest;
     std::string line;
     uint32_t line_number = 0;
@@ -391,8 +378,7 @@ std::string extract_resource(const std::filesystem::path &directory, freegag::Ar
 
     const std::string extraction_name = std::string(name) + std::string(added_extension);
     const std::filesystem::path destination = directory / extraction_name;
-    std::filesystem::path existing;
-    if(!exists_case_insensitive(destination, &existing))
+    if(!std::filesystem::exists(destination))
     {
         write_new_file(destination, content);
         content_index.add(destination, content);
@@ -402,8 +388,8 @@ std::string extract_resource(const std::filesystem::path &directory, freegag::Ar
     const std::string physical_name = freegag::make_archive_collision_name(name, collision_suffix, added_extension);
     validate_output_name(physical_name);
     const std::filesystem::path candidate = directory / physical_name;
-    if(exists_case_insensitive(candidate, &existing))
-        throw std::runtime_error("resource destination contains different content: " + existing.string());
+    if(std::filesystem::exists(candidate))
+        throw std::runtime_error("resource destination contains different content: " + candidate.generic_string());
     write_new_file(candidate, content);
     content_index.add(candidate, content);
     return physical_name;
@@ -415,12 +401,12 @@ void extract_archive(const std::filesystem::path &requested_archive, const std::
     const std::filesystem::path archive_path = resolve_input_path(requested_archive, "SFS archive");
     const std::string collision_suffix(requested_suffix.value_or("1"));
     validate_output_name(collision_suffix);
-    const std::string manifest_stem = requested_suffix ? collision_suffix : archive_path.stem().string();
+    const std::string manifest_stem = requested_suffix ? collision_suffix : archive_path.stem().generic_string();
     const std::filesystem::path output_directory = std::filesystem::current_path();
     const std::filesystem::path manifest_path = output_directory / (manifest_stem + ".manifest");
-    validate_output_name(manifest_path.filename().string());
-    if(exists_case_insensitive(manifest_path))
-        throw std::runtime_error("manifest destination already exists: " + manifest_path.string());
+    validate_output_name(manifest_path.filename().generic_string());
+    if(std::filesystem::exists(manifest_path))
+        throw std::runtime_error("manifest destination already exists: " + manifest_path.generic_string());
 
     const std::vector<uint8_t> archive_bytes = read_file(archive_path, "SFS archive");
     xtet::SfsArchive archive;
@@ -445,7 +431,7 @@ void extract_archive(const std::filesystem::path &requested_archive, const std::
         if(entry.name == "." || entry.name == "...")
             continue;
         validate_resource_name(entry.name);
-        if(names_equal(entry.name, manifest_path.filename().string()))
+        if(names_equal(entry.name, manifest_path.filename().generic_string()))
             throw std::runtime_error("resource filename collides with the manifest: " + entry.name);
         const std::string added_extension = freegag::archive_bitmap_content(entry.content) && !ends_with_ascii_case_insensitive(entry.name, ".BMP") ? ".BMP" : "";
         physical_names[index] = extract_resource(output_directory, content_index, entry.name, collision_suffix, added_extension, entry.content);
@@ -461,7 +447,7 @@ void extract_archive(const std::filesystem::path &requested_archive, const std::
 void build_archive(const std::filesystem::path &requested_manifest)
 {
     const std::filesystem::path manifest_path = resolve_input_path(requested_manifest, "manifest");
-    const std::string manifest_name = manifest_path.filename().string();
+    const std::string manifest_name = manifest_path.filename().generic_string();
     constexpr std::string_view suffix = ".manifest";
     if(!ends_with_ascii_case_insensitive(manifest_name, suffix) || manifest_name.size() == suffix.size())
         throw std::runtime_error("manifest filename must end in .manifest");
@@ -470,8 +456,8 @@ void build_archive(const std::filesystem::path &requested_manifest)
     validate_output_name(archive_name);
 
     const std::filesystem::path destination = std::filesystem::current_path() / archive_name;
-    if(exists_case_insensitive(destination))
-        throw std::runtime_error("archive destination already exists: " + destination.string());
+    if(std::filesystem::exists(destination))
+        throw std::runtime_error("archive destination already exists: " + destination.generic_string());
     const ArchiveManifest manifest = read_manifest(manifest_path);
     std::vector<uint8_t> archive_bytes;
     if(!xtet::build_sfs_archive(manifest.catalog, manifest.metadata, archive_bytes))

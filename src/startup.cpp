@@ -2,7 +2,6 @@
 #include <SDL3/SDL.h>
 #define SDL_MAIN_NOIMPL
 #include <SDL3/SDL_main.h>
-#include <algorithm>
 #include <exception>
 #include <filesystem>
 #include <format>
@@ -12,7 +11,8 @@
 #include <string_view>
 #include "game_host.h"
 #include "host_events.h"
-#include "portable_path.h"
+#include "host_file.h"
+#include "portable_string.h"
 #include "runtime_internal.h"
 
 
@@ -31,6 +31,7 @@ struct Arguments
         GAGBOY
     };
 
+    bool force_gary{};
     std::string cdf_path;
     StartupMode startup_mode{};
 
@@ -39,6 +40,7 @@ struct Arguments
         os << "Usage: freegag [options]\n";
         os << "\nOptions:\n";
         os << "  --cdf <path>, --cdf=<path>  use the specified CDF archive\n";
+        os << "  --gary                      force GAG+ (Gary) behavior\n";
         os << "  --autorun                   start the original autorun frontend\n";
         os << "  --gagboy                    start GAGBoy directly\n";
         os << "  --help, -h                  print usage\n";
@@ -58,6 +60,8 @@ struct Arguments
 
             if(key == "--help" || key == "-h")
                 help = true;
+            else if(key == "--gary")
+                force_gary = true;
             else if(key == "--autorun")
                 startup_mode = StartupMode::AUTORUN;
             else if(key == "--gagboy")
@@ -101,23 +105,15 @@ struct Arguments
 };
 
 
-bool startup_archive_exists(const std::filesystem::path &directory, std::string_view file_name)
-{
-    std::filesystem::path resolved_path;
-    std::error_code error;
-    return !directory.empty() && resolve_existing_host_path_case_insensitive(directory / file_name, &resolved_path) && std::filesystem::is_regular_file(resolved_path, error);
-}
-
-
 bool select_startup_archive(std::string &startup_cdf, const std::filesystem::path &directory)
 {
     bool selected = false;
 
     if(startup_cdf.empty())
     {
-        for(const std::string_view file_name : { "GARY.CDF", "GAG01.CDF" })
+        for(const std::string_view file_name : { gary_archive_file_name, gag01_archive_file_name })
         {
-            if(startup_archive_exists(directory, file_name))
+            if(host_file_exists(directory, file_name))
             {
                 startup_cdf = file_name;
                 selected = true;
@@ -125,8 +121,10 @@ bool select_startup_archive(std::string &startup_cdf, const std::filesystem::pat
             }
         }
     }
-    else
-        selected = startup_archive_exists(directory, startup_cdf);
+    else if(host_file_exists(directory, startup_cdf))
+    {
+        selected = true;
+    }
 
     return selected;
 }
@@ -144,7 +142,7 @@ bool prepare_current_runtime_pointer_input(ApplicationState &state, RuntimeInput
         return false;
     const bool inside = runtime_pointer_inside(input.x, input.y);
     input.type = inside ? RuntimeInputType::POINTER_MOVE : RuntimeInputType::POINTER_LEAVE;
-    set_game_cursor_active(&state, inside ? 0 : 1);
+    set_game_cursor_active(state, inside ? 0 : 1);
     return true;
 }
 
@@ -162,7 +160,7 @@ void dispatch_sdl_runtime_input(ApplicationState &state, SDL_Event event)
         input.y = (int32_t)event.motion.y;
         const bool inside = runtime_pointer_inside(input.x, input.y);
         input.type = inside ? RuntimeInputType::POINTER_MOVE : RuntimeInputType::POINTER_LEAVE;
-        set_game_cursor_active(&state, inside ? 0 : 1);
+        set_game_cursor_active(state, inside ? 0 : 1);
     }
     else if(event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP)
     {
@@ -172,14 +170,12 @@ void dispatch_sdl_runtime_input(ApplicationState &state, SDL_Event event)
         input.y = (int32_t)event.button.y;
         if(!runtime_pointer_inside(input.x, input.y))
             return;
-        set_game_cursor_active(&state, 0);
-        if(input.button == SDL_BUTTON_LEFT && input.type == RuntimeInputType::BUTTON_DOWN)
-            desktop_fullscreen_toggle_latched = false;
+        set_game_cursor_active(state, 0);
     }
     else if(event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
     {
         input.type = RuntimeInputType::POINTER_LEAVE;
-        set_game_cursor_active(&state, 1);
+        set_game_cursor_active(state, 1);
     }
     else if(event.type == SDL_EVENT_WINDOW_MOUSE_ENTER)
     {
@@ -205,14 +201,12 @@ void dispatch_sdl_runtime_input(ApplicationState &state, SDL_Event event)
 }
 
 
-SDL_AppResult startup_result(const ApplicationState *state)
+SDL_AppResult startup_result(const ApplicationState &state)
 {
-    if(state == nullptr)
-        return SDL_APP_FAILURE;
-    if(!state->shutdown_complete)
+    if(!state.shutdown_complete)
         return SDL_APP_CONTINUE;
 
-    return (state->flags & APPLICATION_FATAL_ERROR) != 0 ? SDL_APP_FAILURE : SDL_APP_SUCCESS;
+    return (state.flags & APPLICATION_FATAL_ERROR) != 0 ? SDL_APP_FAILURE : SDL_APP_SUCCESS;
 }
 
 
@@ -251,7 +245,7 @@ SDL_AppResult initialize_startup(void **appstate, int argc, char *argv[])
     std::string game_data_directory;
     std::string startup_cdf;
     {
-        const std::filesystem::path cdf_path = normalize_host_path(arguments.cdf_path);
+        const std::filesystem::path cdf_path(arguments.cdf_path);
 
         startup_cdf = cdf_path.filename().generic_string();
         if(!startup_cdf.empty())
@@ -259,8 +253,8 @@ SDL_AppResult initialize_startup(void **appstate, int argc, char *argv[])
 
         if(game_data_directory.empty())
         {
-            if(select_startup_archive(startup_cdf, "."))
-                game_data_directory = ".";
+            if(select_startup_archive(startup_cdf, game_user_directory))
+                game_data_directory = game_user_directory;
             else
             {
                 const char *base_path = SDL_GetBasePath();
@@ -272,8 +266,7 @@ SDL_AppResult initialize_startup(void **appstate, int argc, char *argv[])
         }
     }
 
-    if(startup_cdf.empty())
-        throw std::runtime_error("unable to find GARY.CDF or GAG01.CDF in the working directory or executable directory");
+    const bool gary = arguments.force_gary || strings_equal_case_insensitive(startup_cdf, gary_archive_file_name);
 
     std::string startup_script("Start.cfg");
     if(arguments.startup_mode == Arguments::StartupMode::AUTORUN)
@@ -282,7 +275,7 @@ SDL_AppResult initialize_startup(void **appstate, int argc, char *argv[])
         startup_script = "GAGBOY.CFG";
 
     *appstate = &application_state;
-    initialize_gag_application(application_state, game_user_directory, game_data_directory, startup_cdf, startup_script);
+    initialize_gag_application(application_state, game_user_directory, game_data_directory, startup_cdf, startup_script, gary);
     graphics_host_flags |= RUNTIME_HOST_COMMAND_STOP_REQUESTED;
 
     return SDL_APP_CONTINUE;
@@ -291,20 +284,23 @@ SDL_AppResult initialize_startup(void **appstate, int argc, char *argv[])
 
 SDL_AppResult iterate_startup(void *appstate)
 {
+    if(appstate == nullptr)
+        return SDL_APP_FAILURE;
+
     service_sdl_presenter();
     finish_runtime_keyboard_input_drain();
 
-    return startup_result((ApplicationState *)appstate);
+    return startup_result(*(ApplicationState *)appstate);
 }
 
 
 SDL_AppResult dispatch_startup_event(void *appstate, SDL_Event *event)
 {
-    auto *state = (ApplicationState *)appstate;
-    if(state == nullptr || event == nullptr)
+    if(appstate == nullptr || event == nullptr)
         return SDL_APP_FAILURE;
+    auto &state = *(ApplicationState *)appstate;
 
-    if(event->type == state->host_event_type)
+    if(event->type == state.host_event_type)
         drain_host_events();
     else if(event->type == SDL_EVENT_QUIT || event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
         dispatch_application_action(state, ApplicationAction::EXIT);
@@ -318,13 +314,13 @@ SDL_AppResult dispatch_startup_event(void *appstate, SDL_Event *event)
     {
         request_sdl_presenter_repaint();
         RuntimeInputEvent input;
-        if(prepare_current_runtime_pointer_input(*state, input))
+        if(prepare_current_runtime_pointer_input(state, input))
             handle_runtime_input_event(input);
     }
     else if(event->type == SDL_EVENT_WINDOW_EXPOSED)
         request_sdl_presenter_repaint();
     else
-        dispatch_sdl_runtime_input(*state, *event);
+        dispatch_sdl_runtime_input(state, *event);
 
     return startup_result(state);
 }

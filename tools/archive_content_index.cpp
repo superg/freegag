@@ -53,7 +53,7 @@ ArchiveContentIndex::Key ArchiveContentIndex::hash_file(const std::filesystem::p
     const uintmax_t size = std::filesystem::file_size(path);
     std::ifstream stream(path, std::ios::binary);
     if(!stream)
-        throw std::runtime_error("could not index existing resource: " + path.string());
+        throw std::runtime_error("could not index existing resource: " + path.generic_string());
     std::array<uint8_t, 0x10000> buffer{};
     uint64_t hash = kFnvOffset;
     uintmax_t position = 0;
@@ -62,7 +62,7 @@ ArchiveContentIndex::Key ArchiveContentIndex::hash_file(const std::filesystem::p
         const size_t count = (size_t)std::min<uintmax_t>(buffer.size(), size - position);
         stream.read((char *)buffer.data(), (std::streamsize)count);
         if(!stream)
-            throw std::runtime_error("could not index existing resource: " + path.string());
+            throw std::runtime_error("could not index existing resource: " + path.generic_string());
         hash = archive_index_update_hash(hash, buffer.data(), count);
         position += count;
     }
@@ -83,7 +83,7 @@ bool archive_index_file_matches(const std::filesystem::path &path, const std::ve
         return false;
     std::ifstream stream(path, std::ios::binary);
     if(!stream)
-        throw std::runtime_error("could not compare existing resource: " + path.string());
+        throw std::runtime_error("could not compare existing resource: " + path.generic_string());
     std::array<uint8_t, 0x10000> buffer{};
     size_t position = 0;
     while(position < expected.size())
@@ -91,7 +91,7 @@ bool archive_index_file_matches(const std::filesystem::path &path, const std::ve
         const size_t count = std::min(buffer.size(), expected.size() - position);
         stream.read((char *)buffer.data(), (std::streamsize)count);
         if(!stream)
-            throw std::runtime_error("could not compare existing resource: " + path.string());
+            throw std::runtime_error("could not compare existing resource: " + path.generic_string());
         if(!std::equal(buffer.begin(), buffer.begin() + (std::ptrdiff_t)count, expected.begin() + (std::ptrdiff_t)position))
             return false;
         position += count;
@@ -105,7 +105,7 @@ bool archive_index_is_indexable_file(const std::filesystem::directory_entry &ent
     const std::filesystem::file_status status = entry.symlink_status();
     if(!std::filesystem::is_regular_file(status))
         return false;
-    const std::string name = entry.path().filename().string();
+    const std::string name = entry.path().filename().generic_string();
     if(archive_index_ends_with_ascii_case_insensitive(name, ".manifest"))
         return false;
     return !(name.starts_with(".cdf_archive_tool.") || name.starts_with(".sfs_archive_tool.")) || !archive_index_ends_with_ascii_case_insensitive(name, ".tmp");
@@ -128,8 +128,8 @@ ArchiveContentIndex::ArchiveContentIndex(const std::filesystem::path &directory)
     std::sort(paths.begin(), paths.end(),
         [](const std::filesystem::path &left, const std::filesystem::path &right)
         {
-            const std::string left_name = left.filename().string();
-            const std::string right_name = right.filename().string();
+            const std::string left_name = left.filename().generic_string();
+            const std::string right_name = right.filename().generic_string();
             const std::string left_folded = archive_index_ascii_case_fold(left_name);
             const std::string right_folded = archive_index_ascii_case_fold(right_name);
             return left_folded == right_folded ? left_name < right_name : left_folded < right_folded;
@@ -146,7 +146,7 @@ std::optional<std::string> ArchiveContentIndex::find(const std::vector<uint8_t> 
         return std::nullopt;
     for(const std::filesystem::path &path : position->second)
         if(archive_index_file_matches(path, content))
-            return path.filename().string();
+            return path.filename().generic_string();
     return std::nullopt;
 }
 
@@ -173,7 +173,7 @@ bool archive_wave_content(const std::vector<uint8_t> &content)
 std::string make_archive_collision_name(std::string_view logical_name, std::string_view collision_suffix, std::string_view added_extension)
 {
     const std::filesystem::path logical_path(logical_name);
-    return logical_path.stem().string() + "." + std::string(collision_suffix) + logical_path.extension().string() + std::string(added_extension);
+    return logical_path.stem().generic_string() + "." + std::string(collision_suffix) + logical_path.extension().generic_string() + std::string(added_extension);
 }
 
 }

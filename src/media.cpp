@@ -194,20 +194,23 @@ uint32_t get_runtime_media_backend_type(void *identity)
 }
 
 
-uint8_t classify_runtime_media_data(const void *data)
+uint8_t classify_runtime_media_data(const void *data, size_t size)
 {
     const auto *bytes = (const uint8_t *)data;
-    uint16_t signature;
-    std::memcpy(&signature, bytes + 4, sizeof(signature));
-    if(signature == 0xaf12)
-        return RUNTIME_MEDIA_DATA_ANIMATION;
-    if(bytes[0] == 'B' && bytes[1] == 'M')
+    if(size >= 6)
+    {
+        uint16_t signature;
+        std::memcpy(&signature, bytes + 4, sizeof(signature));
+        if(signature == 0xaf12)
+            return RUNTIME_MEDIA_DATA_ANIMATION;
+    }
+    if(size >= 2 && bytes[0] == 'B' && bytes[1] == 'M')
         return RUNTIME_MEDIA_DATA_BITMAP;
-    static constexpr uint8_t wave_format_signature[7]{ 'W', 'A', 'V', 'E', 'f', 'm', 't' };
-    if(std::memcmp(bytes + 8, wave_format_signature, sizeof(wave_format_signature)) == 0)
+    static constexpr uint8_t wave_format_signature[8]{ 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' };
+    if(size >= 16 && std::memcmp(bytes + 8, wave_format_signature, sizeof(wave_format_signature)) == 0)
         return RUNTIME_MEDIA_DATA_WAVE;
     static constexpr uint8_t configuration_signature[5]{ '[', 'C', 'F', 'G', ']' };
-    return std::memcmp(bytes, configuration_signature, sizeof(configuration_signature)) == 0 ? RUNTIME_MEDIA_DATA_CONFIGURATION : RUNTIME_MEDIA_DATA_UNKNOWN;
+    return size >= sizeof(configuration_signature) && std::memcmp(bytes, configuration_signature, sizeof(configuration_signature)) == 0 ? RUNTIME_MEDIA_DATA_CONFIGURATION : RUNTIME_MEDIA_DATA_UNKNOWN;
 }
 
 

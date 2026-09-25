@@ -20,6 +20,10 @@ static_assert(offsetof(RuntimePointerRegion, owner_identity) == offsetof(Runtime
 static_assert(offsetof(RuntimePointerRegion, state_object) == offsetof(RuntimeTreeLink84, owner_object));
 static_assert(offsetof(RuntimePointerRegion, primary_resource) == offsetof(RuntimeTreeLink84, primary_resource));
 static_assert(sizeof(RuntimePointerRegion) == sizeof(RuntimeTreeLink84));
+static_assert(offsetof(RuntimeResourceCacheEntry, data) == offsetof(RuntimeNamedNode, identity));
+static_assert(offsetof(RuntimeResourceCacheEntry, size) == offsetof(RuntimeNamedNode, flags));
+static_assert(offsetof(RuntimeResourceCacheEntry, flags_and_references) == offsetof(RuntimeNamedNode, visible_entry_count));
+static_assert(offsetof(RuntimeResourceCacheEntry, next) == offsetof(RuntimeNamedNode, next));
 
 void remove_runtime_generic_resource(void *identity)
 {
@@ -76,7 +80,8 @@ RuntimeResourceCacheEntry *find_runtime_resource_cache_entry(void *parent_identi
             auto *sentinel = parent->cache_entry_sentinel;
             while(entry != nullptr)
             {
-                if(compare_ascii_case_insensitive(entry->name, name) == 0)
+                const char *entry_name = entry->full_name[0] != '\0' ? entry->full_name : entry->name;
+                if(std::strcmp(entry_name, name) == 0)
                     return entry;
                 if(entry == sentinel)
                     return nullptr;
@@ -173,7 +178,9 @@ RuntimeResourceCacheEntry *get_or_create_runtime_resource_cache_entry(void *pare
     if(entry != nullptr)
         return entry;
     entry = (RuntimeResourceCacheEntry *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry));
-    std::memcpy(entry->name, name, sizeof(entry->name));
+    const size_t name_length = std::min(std::strlen(name), sizeof(entry->name) - 1);
+    std::memcpy(entry->name, name, name_length);
+    copy_string(entry->full_name, name);
     append_runtime_named_child(parent, entry);
     return entry;
 }

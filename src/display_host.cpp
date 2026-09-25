@@ -303,6 +303,12 @@ void set_sdl_presenter_integer_scaling(bool enabled)
 }
 
 
+bool is_sdl_presenter_integer_scaling()
+{
+    return presenter.integer_scaling;
+}
+
+
 bool show_sdl_presenter()
 {
     return presenter.window != nullptr && SDL_ShowWindow(presenter.window);
@@ -365,6 +371,16 @@ bool set_sdl_presenter_fullscreen(bool fullscreen)
     presenter.fullscreen_transition_pending = true;
     presenter.pending_fullscreen = fullscreen;
     return true;
+}
+
+
+bool is_sdl_presenter_fullscreen()
+{
+    if(presenter.window == nullptr)
+        return false;
+    if(presenter.fullscreen_transition_pending)
+        return presenter.pending_fullscreen;
+    return (SDL_GetWindowFlags(presenter.window) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
 

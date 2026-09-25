@@ -91,9 +91,10 @@ def resolve_path(value: str, working_directory: Path) -> Path:
     return path.resolve()
 
 
-def run_extract(tool: Path, source: Path, suffix: str, working_directory: Path) -> None:
-    print(f"{tool.name}: extract {source} {suffix}", flush=True)
-    subprocess.run([str(tool), "extract", str(source), suffix], cwd=working_directory, check=True)
+def run_extract(tool: Path, source: Path, suffix: str, working_directory: Path, options: tuple[str, ...] = ()) -> None:
+    arguments = [str(tool), "extract", *options, str(source), suffix]
+    print(f"{tool.name}: {shlex.join(arguments[1:])}", flush=True)
+    subprocess.run(arguments, cwd=working_directory, check=True)
 
 
 def cdf_collision_suffix(archive: Path, build_name: str) -> str:
@@ -544,7 +545,7 @@ def decompose(config_path: Path, working_directory: Path) -> None:
 
     for build in builds:
         for archive in build.cdf_archives:
-            run_extract(cdf_archive_tool, archive, cdf_collision_suffix(archive, build.name), output_directory)
+            run_extract(cdf_archive_tool, archive, cdf_collision_suffix(archive, build.name), output_directory, ("--add-format-extensions",))
     for build in builds:
         run_extract(sfs_archive_tool, build.sfs_archive, f"XTETDLL.{build.name}", xtet_directory)
 

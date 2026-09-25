@@ -302,7 +302,7 @@ void enqueue_runtime_input(RuntimeQueuedInputType type, uint32_t packed_position
     bool input_enabled = (graphics_host_flags & RUNTIME_HOST_INPUT_READY) == RUNTIME_HOST_INPUT_READY;
     // A borderless transition temporarily clears the queue-enable bit while the capture child remains interactive. Retain the physical release, but not resize-generated moves that would
     // change the active game region before that release is applied.
-    if(desktop_presentation_state.fullscreen && (graphics_host_flags & RUNTIME_HOST_MESSAGE_QUEUE_ENABLED) != 0 && type == RuntimeQueuedInputType::LEFT_BUTTON_UP)
+    if(is_sdl_presenter_fullscreen() && (graphics_host_flags & RUNTIME_HOST_MESSAGE_QUEUE_ENABLED) != 0 && type == RuntimeQueuedInputType::LEFT_BUTTON_UP)
         input_enabled = true;
     if(input_enabled)
     {
@@ -416,7 +416,7 @@ RuntimeTreeNode *activate_runtime_tree_with_notifications(const char *resource_n
 }
 
 
-uint32_t process_runtime_queued_input()
+uint32_t process_runtime_queued_input(RuntimeCommandLoopState &state)
 {
     RuntimeQueuedInput input;
     if(dequeue_runtime_input(&input) && (runtime_display_context.flags & RUNTIME_HOST_PROPERTY_STATE_ACTIVE) == 0)
@@ -426,6 +426,7 @@ uint32_t process_runtime_queued_input()
         case RuntimeQueuedInputType::POINTER_MOVE:
             return update_runtime_pointer_region((int32_t)(input.packed_position & 0xffff), (int32_t)(input.packed_position >> 16));
         case RuntimeQueuedInputType::LEFT_BUTTON_DOWN:
+            state.fullscreen_toggle_latched = false;
             return handle_runtime_right_button_down();
         case RuntimeQueuedInputType::LEFT_BUTTON_UP:
             return handle_runtime_left_button_up();
@@ -858,7 +859,7 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
                 }
                 payload = HostStateFieldQuery{ first, second };
             }
-            if(should_send_runtime_script_message(command))
+            if(should_send_runtime_script_message(*state, command))
             {
                 HostEventResult event_result = send_application_event((uint32_t)command, std::move(payload));
                 if(const auto *value = std::get_if<uint32_t>(&event_result))
@@ -1429,15 +1430,14 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
 }
 
 
-bool should_send_runtime_script_message(int32_t command)
+bool should_send_runtime_script_message(RuntimeCommandLoopState &state, int32_t command)
 {
-    // The transition can acknowledge its host-event caller before the UI thread finishes the callback. Suppress another synchronous 2010 send from that same physical press at the sending
-    // boundary, where it cannot block waiting for the still-busy UI thread.
+    // suppress repeated synchronous fullscreen messages from the same physical press
     if(command == (int32_t)HostApplicationCommand::TOGGLE_FULLSCREEN)
     {
-        if(desktop_fullscreen_toggle_latched)
+        if(state.fullscreen_toggle_latched)
             return false;
-        desktop_fullscreen_toggle_latched = true;
+        state.fullscreen_toggle_latched = true;
     }
     return true;
 }
@@ -1456,7 +1456,7 @@ void execute_script_commands(void *parameter)
             return;
         process_available_runtime_generic_children(state->script_clock);
         process_runtime_text_input(state);
-        process_runtime_queued_input();
+        process_runtime_queued_input(*state);
         run_runtime_command_loop(state);
         if((state->flags & RUNTIME_COMMAND_SCRIPT_EXECUTION_ENABLED) == 0)
         {
@@ -1477,7 +1477,7 @@ void execute_script_commands(void *parameter)
                 {
                     process_available_runtime_generic_children(state->script_clock);
                     process_runtime_text_input(state);
-                    if(run_pending_runtime_external_command() != 0 || process_runtime_queued_input() != 0 || run_runtime_command_loop(state) != 0)
+                    if(run_pending_runtime_external_command() != 0 || process_runtime_queued_input(*state) != 0 || run_runtime_command_loop(state) != 0)
                         break;
 
                     ScriptParserState *parser = nullptr;

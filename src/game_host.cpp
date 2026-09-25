@@ -185,7 +185,6 @@ bool load_and_initialize_runtime_game_dll(const char *path)
     if((runtime_scene_control_flags & RUNTIME_HOST_EMBEDDED_GAME_ACTIVE) == 0)
     {
         result = true;
-        update_runtime_resource_host(path, 0);
         static constexpr char loading_scene[] = "m_DEF_LOAD";
         activate_default_comment_scene(loading_scene);
         runtime_game_input_handler = xtet::dispatch_game_input;
