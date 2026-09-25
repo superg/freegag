@@ -3,7 +3,6 @@
 #include <filesystem>
 #include <format>
 #include <mutex>
-#include <new>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -484,12 +483,6 @@ bool initialize_graphics_host(std::string_view game_data_directory, int16_t widt
         initialized = initialize_runtime_generic_backend() != 0;
     if(initialized)
     {
-        runtime_resource_heap = create_runtime_heap(0, 0, 0);
-        initialized = runtime_resource_heap != nullptr;
-    }
-
-    if(initialized)
-    {
         runtime_game_host_context.width = (uint16_t)(width + 3) & 0xfffc;
         runtime_game_host_context.height = (uint16_t)height;
     }
@@ -511,10 +504,6 @@ bool initialize_graphics_host(std::string_view game_data_directory, int16_t widt
     graphics_script_runtime_root.self = &graphics_script_runtime_root;
     graphics_script_runtime_root.set_property = set_runtime_script_property;
     graphics_script_runtime_root.get_property = get_runtime_script_property;
-    graphics_script_runtime_root.heap = create_runtime_heap(0, 0, 0);
-    if(graphics_script_runtime_root.heap == nullptr)
-        return false;
-
     set_script_runtime_root_if_valid(&graphics_script_runtime_root);
     runtime_resource_cache_parent_identity = get_or_create_runtime_named_node("OpenMemoryFilesList");
     set_runtime_named_node_enabled(runtime_resource_cache_parent_identity, 1);
@@ -529,31 +518,19 @@ bool initialize_graphics_host(std::string_view game_data_directory, int16_t widt
 uint32_t shutdown_graphics_host()
 {
     const uint32_t display_result = shutdown_runtime_display();
-    uint32_t result = 0;
-    if(display_result != 0)
+    const uint32_t media_result = shutdown_runtime_media_backend();
+    const uint32_t generic_result = shutdown_runtime_generic_backend();
+    const uint32_t async_result = shutdown_async_file_subsystem();
+    const uint32_t result = display_result & media_result & generic_result & async_result;
+    shutdown_sdl_presenter();
+    if(result != 0)
     {
-        const uint32_t generic_result = shutdown_runtime_generic_backend();
-        const uint32_t async_result = shutdown_async_file_subsystem();
-        const uint32_t media_result = shutdown_runtime_media_backend();
-        const uint32_t subsystem_result = display_result & generic_result & async_result & media_result;
-        shutdown_sdl_presenter();
-        if(subsystem_result != 0)
-        {
-            const uint32_t resource_heap_result = destroy_runtime_heap(runtime_resource_heap);
-            const uint32_t script_heap_result = destroy_runtime_heap(graphics_script_runtime_root.heap);
-            runtime_resource_heap = nullptr;
-            graphics_script_runtime_root.heap = nullptr;
-            result = subsystem_result & resource_heap_result & script_heap_result;
-            if(result != 0)
-            {
-                runtime_display_context = {};
-                std::memset(runtime_transition_palette, 0, sizeof(runtime_transition_palette));
-                std::memset(runtime_session_reset_storage, 0, sizeof(runtime_session_reset_storage));
-                runtime_game_host_context = {};
-                graphics_script_runtime_root = {};
-                script_runtime_root = nullptr;
-            }
-        }
+        runtime_display_context = {};
+        std::memset(runtime_transition_palette, 0, sizeof(runtime_transition_palette));
+        std::memset(runtime_session_reset_storage, 0, sizeof(runtime_session_reset_storage));
+        runtime_game_host_context = {};
+        graphics_script_runtime_root = {};
+        script_runtime_root = nullptr;
     }
 
     return result;
@@ -671,12 +648,8 @@ uint32_t initialize_runtime_media_backend()
 {
     if(runtime_media_backend_initialized)
         return 1;
-    runtime_media_backend_heap = create_runtime_heap(0, 0, 0);
-    if(runtime_media_backend_heap == nullptr)
-        return 0;
-    runtime_media_backend_mutex = new (std::nothrow) RuntimeMutex;
-    if(runtime_media_backend_mutex == nullptr)
-        return 0;
+    runtime_media_backend_mutex_owner.emplace();
+    runtime_media_backend_mutex = &*runtime_media_backend_mutex_owner;
     initialize_runtime_sound();
     runtime_media_backend_initialized = true;
 
@@ -688,9 +661,8 @@ uint32_t initialize_runtime_generic_backend()
 {
     if(runtime_generic_backend_enabled != 0)
         return 1;
-    runtime_generic_backend_mutex = new (std::nothrow) RuntimeMutex;
-    if(runtime_generic_backend_mutex == nullptr)
-        return 0;
+    runtime_generic_backend_mutex_owner.emplace();
+    runtime_generic_backend_mutex = &*runtime_generic_backend_mutex_owner;
     lock_runtime_mutex_forever(runtime_generic_backend_mutex, runtime_infinite_wait);
     runtime_generic_backend_enabled = 1;
     unlock_runtime_mutex(runtime_generic_backend_mutex);
@@ -708,8 +680,8 @@ uint32_t shutdown_runtime_generic_backend()
         unlock_runtime_mutex(runtime_generic_backend_mutex);
         while(runtime_generic_backend_head != nullptr)
             destroy_runtime_generic_backend(runtime_generic_backend_head);
-        delete runtime_generic_backend_mutex;
         runtime_generic_backend_mutex = nullptr;
+        runtime_generic_backend_mutex_owner.reset();
     }
 
     return 1;
@@ -720,22 +692,20 @@ uint32_t shutdown_runtime_media_backend()
 {
     if(!runtime_media_backend_initialized)
     {
-        destroy_runtime_heap(runtime_media_backend_heap);
-        runtime_media_backend_heap = nullptr;
-        delete runtime_media_backend_mutex;
         runtime_media_backend_mutex = nullptr;
+        runtime_media_backend_mutex_owner.reset();
         return 1;
     }
+    stop_runtime_media_workers();
+    drain_runtime_resource_destructions();
     RuntimeMediaBackend *backend = acquire_runtime_media_backend(runtime_media_backend_head);
     if(backend != nullptr)
     {
         release_runtime_media_backend_lock(backend);
         return 0;
     }
-    destroy_runtime_heap(runtime_media_backend_heap);
-    runtime_media_backend_heap = nullptr;
-    delete runtime_media_backend_mutex;
     runtime_media_backend_mutex = nullptr;
+    runtime_media_backend_mutex_owner.reset();
     runtime_media_backend_initialized = false;
     shutdown_runtime_sound();
 
@@ -932,7 +902,7 @@ void set_game_cursor_active(ApplicationState &state, int active)
 
 void finish_credits_state(ApplicationState &state, RuntimeTreeNode *tree)
 {
-    if(tree->parent == nullptr && (state.flags & APPLICATION_CREDITS_ACTIVE) != 0 && strings_equal("CREDITS", tree->name))
+    if(tree->parent == nullptr && (state.flags & APPLICATION_CREDITS_ACTIVE) != 0 && tree->name == "CREDITS")
     {
         state.flags &= ~APPLICATION_CREDITS_ACTIVE;
         graphics_host_flags &= ~RUNTIME_HOST_CREDITS_ACTIVE;
@@ -985,7 +955,7 @@ void process_state_activation(ApplicationState &state, RuntimeTreeNode *tree)
             }
         }
     }
-    if(strings_equal("CREDITS", tree->name))
+    if(tree->name == "CREDITS")
     {
         graphics_host_flags |= RUNTIME_HOST_CREDITS_ACTIVE;
         state.flags |= APPLICATION_CREDITS_ACTIVE;

@@ -1,7 +1,10 @@
 #pragma once
 
+#include <memory>
+#include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 #include "runtime_input.h"
 #include "runtime_services.h"
 #include "runtime_tree_types.h"
@@ -198,8 +201,6 @@ struct RuntimeCommandLoopState
     RuntimeMutex queued_input_mutex;
     RuntimeMutex resource_mutex;
     RuntimeMutex path_mutex;
-    RuntimeHeap *resource_heap;
-    std::jthread *script_thread;
     void *media_objects_parent_identity;
     uint32_t resource_wait_count;
     uint32_t accumulated_tree_flags;
@@ -232,6 +233,8 @@ struct RuntimeCommandLoopState
     void *runtime_tree_identity;
     RuntimeTreeLink7C *active_script_link;
     RuntimePointerRegion *active_pointer_region;
+    std::vector<std::unique_ptr<RuntimeResourceObject>> resource_objects;
+    std::optional<std::jthread> script_thread;
 };
 struct RuntimeCommandBounds
 {
@@ -279,6 +282,7 @@ struct DisplaySceneCallbackNode
     uint32_t flags;
     void *context;
     int (*callback)(DisplayTraversalState *state);
+    std::vector<uint8_t> owned_context;
 };
 
 struct DisplayTraversalState
@@ -330,6 +334,8 @@ struct DisplaySceneNode
     uint32_t palette_mapping[256];
     DisplaySceneStorage storage;
     intptr_t indexed_backing;
+    std::vector<std::unique_ptr<uint8_t[]>> owned_buffers;
+    std::vector<std::unique_ptr<DisplaySceneCallbackNode>> owned_callbacks;
 };
 
 

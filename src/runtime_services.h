@@ -8,9 +8,9 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
-#include <new>
 #include <thread>
-#include <unordered_map>
+#include <utility>
+#include <vector>
 
 
 
@@ -139,117 +139,21 @@ inline void set_runtime_event(RuntimeManualResetEvent *event)
     event->set();
 }
 
-class RuntimeHeap
+template<typename T, typename... Arguments>
+T *add_owned_object(std::vector<std::unique_ptr<T>> &objects, Arguments &&...arguments)
 {
-public:
-    ~RuntimeHeap()
-    {
-        release_all();
-    }
+    auto object = std::make_unique<T>(std::forward<Arguments>(arguments)...);
+    T *result = object.get();
+    objects.push_back(std::move(object));
 
-
-    void *allocate(size_t size, bool zeroed = false)
-    {
-        if(size == 0)
-            size = 1;
-        std::unique_ptr<uint8_t[]> storage(zeroed ? new (std::nothrow) uint8_t[size]{} : new (std::nothrow) uint8_t[size]);
-        if(storage == nullptr)
-            return nullptr;
-        void *memory = storage.get();
-        std::lock_guard lock(mutex_);
-        allocations_.emplace(memory, Allocation{ std::move(storage), size });
-
-        return memory;
-    }
-
-
-    void *reallocate(void *memory, size_t size, bool zeroed = false)
-    {
-        if(memory == nullptr)
-            return allocate(size, zeroed);
-        std::lock_guard lock(mutex_);
-        const auto found = allocations_.find(memory);
-        if(found == allocations_.end())
-            return nullptr;
-        if(size == 0)
-            size = 1;
-        std::unique_ptr<uint8_t[]> replacement(zeroed ? new (std::nothrow) uint8_t[size]{} : new (std::nothrow) uint8_t[size]);
-        if(replacement == nullptr)
-            return nullptr;
-        std::memcpy(replacement.get(), found->second.storage.get(), std::min(size, found->second.size));
-        allocations_.erase(found);
-        void *result = replacement.get();
-        allocations_.emplace(result, Allocation{ std::move(replacement), size });
-
-        return result;
-    }
-
-
-    bool release(void *memory)
-    {
-        if(memory == nullptr)
-            return true;
-        std::lock_guard lock(mutex_);
-
-        return allocations_.erase(memory) != 0;
-    }
-
-
-    void release_all()
-    {
-        std::lock_guard lock(mutex_);
-        allocations_.clear();
-    }
-
-private:
-    struct Allocation
-    {
-        std::unique_ptr<uint8_t[]> storage;
-        size_t size{};
-    };
-
-    std::recursive_mutex mutex_;
-    std::unordered_map<void *, Allocation> allocations_;
-};
-
-inline constexpr uint32_t runtime_heap_zero_memory = 0x8;
-inline RuntimeHeap runtime_process_heap_storage;
-
-inline RuntimeHeap *runtime_process_heap()
-{
-    return &runtime_process_heap_storage;
+    return result;
 }
 
 
-inline RuntimeHeap *create_runtime_heap(uint32_t, size_t, size_t)
+template<typename T>
+bool remove_owned_object(std::vector<std::unique_ptr<T>> &objects, const T *object)
 {
-    return new (std::nothrow) RuntimeHeap;
-}
-
-
-inline bool destroy_runtime_heap(RuntimeHeap *heap)
-{
-    delete heap;
-
-    return true;
-}
-
-
-inline void *allocate_runtime_heap(RuntimeHeap *heap, uint32_t flags, size_t bytes)
-{
-    return heap == nullptr ? nullptr : heap->allocate(bytes, (flags & runtime_heap_zero_memory) != 0);
-}
-
-
-inline void *reallocate_runtime_heap(RuntimeHeap *heap, uint32_t flags, void *memory, size_t bytes)
-{
-    return heap == nullptr ? nullptr : heap->reallocate(memory, bytes, (flags & runtime_heap_zero_memory) != 0);
-}
-
-
-inline bool free_runtime_heap(RuntimeHeap *heap, uint32_t, void *memory)
-{
-    return heap != nullptr && heap->release(memory);
+    return std::erase_if(objects, [object](const std::unique_ptr<T> &candidate) { return candidate.get() == object; }) != 0;
 }
 
 }

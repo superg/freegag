@@ -1,6 +1,8 @@
 #pragma once
 
+#include <optional>
 #include <thread>
+#include <vector>
 #include "pcm_format.h"
 #include "resource_types.h"
 
@@ -77,7 +79,6 @@ struct RuntimeMediaBackend
     uint32_t indexed_height;
     uint16_t indexed_origin_x;
     uint16_t indexed_origin_y;
-    bool owns_indexed_pixels;
     uint32_t media_flags;
     uint32_t error_state;
     uint32_t scale_x;
@@ -104,10 +105,11 @@ struct RuntimeMediaBackend
     uint32_t frame_duration;
     int32_t (*animation_callback)(RuntimeMediaBackend *backend);
     uint32_t sound_handle;
-    uint32_t allocation_1_active;
     AsyncFileRecord *stream_record;
-    uint32_t allocation_2_active;
-    std::jthread *worker_thread;
+    std::optional<std::jthread> worker_thread;
+    std::vector<uint8_t> owned_indexed_pixels;
+    std::vector<uint8_t> owned_audio_buffer;
+    std::vector<uint8_t> owned_frame_buffer;
 };
 
 

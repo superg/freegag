@@ -1,6 +1,8 @@
 #include "media.h"
 #include <chrono>
-#include <new>
+#include <exception>
+#include <iostream>
+#include <mutex>
 #include <thread>
 #include "host_events.h"
 #include "runtime_internal.h"
@@ -10,13 +12,10 @@
 namespace freegag
 {
 
-RuntimeMediaBackend *create_runtime_bitmap_backend(uint32_t, uint32_t extension_bytes, void *bitmap_data)
+RuntimeMediaBackend *create_runtime_bitmap_backend(void *bitmap_data)
 {
-    auto *backend = (RuntimeMediaBackend *)allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, sizeof(RuntimeMediaBackend) + extension_bytes);
-    if(backend == nullptr)
-        return nullptr;
-    if(extension_bytes != 0)
-        backend->extension_data = backend + 1;
+    auto owned_backend = std::make_unique<RuntimeMediaBackend>();
+    RuntimeMediaBackend *backend = owned_backend.get();
     backend->type = 0xac;
     backend->identity = backend;
     backend->source_data = bitmap_data;
@@ -30,7 +29,8 @@ RuntimeMediaBackend *create_runtime_bitmap_backend(uint32_t, uint32_t extension_
     backend->format_data = &backend->bitmap_format;
     backend->palette_version = 0x0300;
     backend->media_flags |= RUNTIME_MEDIA_RESOURCE_PENDING;
-    lock_runtime_mutex_forever(runtime_media_backend_mutex, runtime_infinite_wait);
+    std::lock_guard media_lock(*runtime_media_backend_mutex);
+    runtime_bitmap_backend_owners.push_back(std::move(owned_backend));
     if(runtime_media_backend_head == nullptr)
     {
         runtime_media_backend_head = backend;
@@ -43,24 +43,21 @@ RuntimeMediaBackend *create_runtime_bitmap_backend(uint32_t, uint32_t extension_
     }
     backend->next = nullptr;
     runtime_media_backend_tail = backend;
-    unlock_runtime_mutex(runtime_media_backend_mutex);
 
     return backend;
 }
 
 
-RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, uint32_t extension_bytes, uint32_t storage)
+RuntimeAnimationBackend *create_runtime_animation_backend(void *data, uint32_t storage)
 {
+    std::unique_ptr<RuntimeAnimationBackend> owned_backend;
     RuntimeAnimationBackend *backend = nullptr;
     if(storage == 0x01000000)
     {
-        backend = (RuntimeAnimationBackend *)allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, sizeof(RuntimeAnimationBackend) + extension_bytes);
-        if(backend == nullptr)
-            return nullptr;
+        owned_backend = std::make_unique<RuntimeAnimationBackend>();
+        backend = owned_backend.get();
         backend->base.stream_record = (AsyncFileRecord *)data;
         backend->base.format_data = &backend->header;
-        if(extension_bytes != 0)
-            backend->base.extension_data = backend + 1;
         std::memcpy(&backend->header, data, sizeof(backend->header));
         const uint16_t signature = backend->header.signature;
         if(signature == 0xaf11)
@@ -92,14 +89,11 @@ RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, 
         RuntimeAnimationFileHeader header;
         uint32_t bytes_read;
         read_async_file_record(record, &header, sizeof(header), &bytes_read, 0);
-        backend = (RuntimeAnimationBackend *)allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, sizeof(RuntimeAnimationBackend) + extension_bytes);
-        if(backend == nullptr)
-            return nullptr;
+        owned_backend = std::make_unique<RuntimeAnimationBackend>();
+        backend = owned_backend.get();
         backend->base.format_data = &backend->header;
         backend->base.frame_header = &backend->streamed_headers.frame;
         backend->base.chunk_header = &backend->streamed_headers.chunk;
-        if(extension_bytes != 0)
-            backend->base.extension_data = backend + 1;
         backend->base.stream_record = record;
         backend->header = header;
         const uint16_t signature = backend->header.signature;
@@ -127,7 +121,8 @@ RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, 
     backend->base.palette_version = 0x0300;
     backend->base.scale_x = 1;
     backend->base.scale_y = 1;
-    lock_runtime_mutex_forever(runtime_media_backend_mutex, runtime_infinite_wait);
+    std::lock_guard media_lock(*runtime_media_backend_mutex);
+    runtime_animation_backend_owners.push_back(std::move(owned_backend));
     if(runtime_media_backend_head == nullptr)
     {
         runtime_media_backend_head = &backend->base;
@@ -140,9 +135,27 @@ RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t, void *data, 
     }
     backend->base.next = nullptr;
     runtime_media_backend_tail = &backend->base;
-    unlock_runtime_mutex(runtime_media_backend_mutex);
 
     return backend;
+}
+
+
+void stop_runtime_media_workers()
+{
+    if(!runtime_media_backend_initialized)
+        return;
+    {
+        std::lock_guard media_lock(*runtime_media_backend_mutex);
+        for(RuntimeMediaBackend *backend = runtime_media_backend_head; backend != nullptr; backend = backend->next)
+            if(backend->type == 0xaa)
+                backend->media_flags |= RUNTIME_MEDIA_STOP_REQUESTED;
+    }
+    for(const std::unique_ptr<RuntimeAnimationBackend> &animation : runtime_animation_backend_owners)
+    {
+        std::optional<std::jthread> &worker = animation->base.worker_thread;
+        if(worker.has_value() && worker->joinable())
+            worker->join();
+    }
 }
 
 
@@ -262,15 +275,12 @@ uint32_t configure_runtime_bitmap_backend(void *identity, const DisplaySceneDesc
 
 uint32_t configure_runtime_animation_backend(void *identity, const DisplaySceneDescriptor *descriptor, const void *comparison_palette, uint32_t flags, RuntimeAnimationCallback callback)
 {
-    lock_runtime_mutex_forever(runtime_media_backend_mutex, runtime_infinite_wait);
+    std::lock_guard media_lock(*runtime_media_backend_mutex);
     RuntimeMediaBackend *backend = runtime_media_backend_head;
     while(backend != nullptr && backend->identity != identity)
         backend = backend->next;
     if(backend == nullptr)
-    {
-        unlock_runtime_mutex(runtime_media_backend_mutex);
         return 0;
-    }
     if(comparison_palette == nullptr)
         comparison_palette = &backend->palette_version;
     backend->comparison_palette = comparison_palette;
@@ -295,13 +305,8 @@ uint32_t configure_runtime_animation_backend(void *identity, const DisplaySceneD
             backend->indexed_stride = resource != nullptr ? resource->output_width : descriptor->width;
             backend->indexed_origin_x = 0;
             backend->indexed_origin_y = 0;
-            backend->indexed_pixels = (uint8_t *)allocate_runtime_heap(runtime_media_backend_heap, runtime_heap_zero_memory, (size_t)backend->indexed_stride * backend->indexed_height);
-            backend->owns_indexed_pixels = backend->indexed_pixels != nullptr;
-        }
-        if(backend->indexed_pixels == nullptr)
-        {
-            unlock_runtime_mutex(runtime_media_backend_mutex);
-            return 0;
+            backend->owned_indexed_pixels.resize((size_t)backend->indexed_stride * backend->indexed_height);
+            backend->indexed_pixels = backend->owned_indexed_pixels.data();
         }
     }
     backend->dirty_left = 32000;
@@ -309,15 +314,24 @@ uint32_t configure_runtime_animation_backend(void *identity, const DisplaySceneD
     backend->dirty_right = 0;
     backend->dirty_bottom = 0;
     backend->media_flags |= flags;
-    backend->worker_thread = new (std::nothrow) std::jthread([backend] { run_runtime_animation_thread(backend); });
-    if(backend->worker_thread == nullptr)
-    {
-        backend->media_flags |= RUNTIME_MEDIA_STOP_REQUESTED;
-        unlock_runtime_mutex(runtime_media_backend_mutex);
-        return 0;
-    }
-    unlock_runtime_mutex(runtime_media_backend_mutex);
-
+    backend->worker_thread.emplace(
+        [backend]
+        {
+            try
+            {
+                run_runtime_animation_thread(backend);
+            }
+            catch(const std::exception &exception)
+            {
+                std::cerr << "animation worker failed: " << exception.what() << '\n';
+                post_application_event(HostApplicationCommand::RUNTIME_FAILURE);
+            }
+            catch(...)
+            {
+                std::cerr << "animation worker failed with an unknown exception\n";
+                post_application_event(HostApplicationCommand::RUNTIME_FAILURE);
+            }
+        });
     return 1;
 }
 
@@ -586,20 +600,10 @@ bool acquire_runtime_animation_frame(RuntimeAnimationBackend *animation)
             payload_size = 0;
         if(payload_size != 0)
         {
-            if(backend.allocation_2_active < payload_size)
+            if(backend.owned_frame_buffer.size() < payload_size)
             {
-                void *buffer = nullptr;
-                if(backend.allocation_2_active == 0)
-                    buffer = allocate_runtime_heap(runtime_media_backend_heap, 0, payload_size);
-                else
-                    buffer = reallocate_runtime_heap(runtime_media_backend_heap, 0, backend.frame_buffer, payload_size);
-                if(buffer == nullptr)
-                {
-                    fail_runtime_animation(&backend, 2);
-                    return false;
-                }
-                backend.allocation_2_active = payload_size;
-                backend.frame_buffer = buffer;
+                backend.owned_frame_buffer.resize(payload_size);
+                backend.frame_buffer = backend.owned_frame_buffer.data();
             }
             uint32_t bytes_read = 0;
             read_async_file_record(backend.stream_record, backend.frame_buffer, payload_size, &bytes_read, 1);
@@ -857,21 +861,10 @@ void process_runtime_animation_audio_chunks(RuntimeAnimationBackend *animation)
                 }
                 else if(storage == 0x2000000)
                 {
-                    if(backend.allocation_1_active < payload_size)
+                    if(backend.owned_audio_buffer.size() < payload_size)
                     {
-                        void *buffer = backend.allocation_1_active == 0 ? allocate_runtime_heap(runtime_media_backend_heap, 0, payload_size)
-                                                                        : reallocate_runtime_heap(runtime_media_backend_heap, 0, backend.audio_buffer, payload_size);
-                        if(buffer == nullptr)
-                        {
-                            available = false;
-                            destroy_runtime_sound_handle(backend.sound_handle);
-                            backend.sound_handle = 0;
-                        }
-                        else
-                        {
-                            backend.audio_buffer = buffer;
-                            backend.allocation_1_active = payload_size;
-                        }
+                        backend.owned_audio_buffer.resize(payload_size);
+                        backend.audio_buffer = backend.owned_audio_buffer.data();
                     }
                     if(available)
                         std::memcpy(backend.audio_buffer, animation->source_cursor, payload_size);
@@ -1304,20 +1297,16 @@ uint32_t destroy_runtime_media_backend(void *identity)
         unlock_runtime_mutex(runtime_media_backend_mutex);
         if(backend->type == 0xaa)
         {
-            if(backend->worker_thread != nullptr)
-            {
+            if(backend->worker_thread.has_value() && backend->worker_thread->joinable())
                 backend->worker_thread->join();
-                delete backend->worker_thread;
-                backend->worker_thread = nullptr;
-            }
-            if(backend->indexed_pixels != nullptr && backend->owns_indexed_pixels)
-                result = result != 0 && free_runtime_heap(runtime_media_backend_heap, 0, backend->indexed_pixels);
-            if(backend->allocation_1_active != 0)
-                result = free_runtime_heap(runtime_media_backend_heap, 0, backend->audio_buffer) & 1;
-            if(backend->allocation_2_active != 0)
-                result = result != 0 && free_runtime_heap(runtime_media_backend_heap, 0, backend->frame_buffer);
         }
-        result = result != 0 && free_runtime_heap(runtime_media_backend_heap, 0, backend);
+        {
+            std::lock_guard media_lock(*runtime_media_backend_mutex);
+            if(backend->type == 0xaa)
+                result = remove_owned_object(runtime_animation_backend_owners, (RuntimeAnimationBackend *)backend);
+            else
+                result = remove_owned_object(runtime_bitmap_backend_owners, backend);
+        }
     }
 
     return result;

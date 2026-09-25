@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+#include <vector>
 #include "application_types.h"
 #include "runtime_services.h"
 
@@ -114,6 +116,7 @@ struct ScriptTextBuffer
     uint32_t length;
     uint32_t capacity;
     char *data;
+    std::vector<char> storage;
 };
 
 struct RuntimeTreeNode;
@@ -265,6 +268,7 @@ struct RuntimeResourceCacheEntry
     RuntimeResourceCacheEntry *next;
     RuntimeResourceCacheEntry *previous;
     char full_name[0x104];
+    std::vector<uint8_t> owned_data;
 };
 
 struct RuntimeExpandedListResource
@@ -305,7 +309,7 @@ struct RuntimeTreeAuxiliaryNode;
 
 struct RuntimeTreeNode
 {
-    char name[0x20];
+    std::string name;
     void *identity;
     RuntimeTreeNode *parent;
     uint32_t flags;

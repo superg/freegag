@@ -6,9 +6,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <stddef.h>
 #include <stdexcept>
 #include <string>
+#include <vector>
 #include "application.h"
 #include "audio.h"
 #include "cdf_archive.h"
@@ -104,6 +106,11 @@ struct DisplaySceneHostState
     uint32_t scene_count;
     DisplaySceneNode *root;
     DisplaySceneNode *head;
+    std::vector<std::unique_ptr<DisplaySceneNode>> owned_nodes;
+    std::optional<RuntimeMutex> owned_lock_mutex;
+    std::optional<RuntimeManualResetEvent> owned_lock_gate_event;
+    std::optional<RuntimeManualResetEvent> owned_lock_release_event;
+    std::optional<std::jthread> owned_worker_thread;
 };
 
 
@@ -179,7 +186,7 @@ inline void release_runtime_text_input_scene_guard()
     }
 }
 inline char &runtime_display_reset_byte = runtime_display_context.input_text[0];
-inline std::jthread *&runtime_display_thread = runtime_display_context.script_thread;
+inline std::optional<std::jthread> &runtime_display_thread = runtime_display_context.script_thread;
 inline intptr_t &runtime_display_scene_identifier = runtime_display_context.input_alternate_scene_identifier;
 inline void *&runtime_display_host = runtime_display_context.display_scene_host;
 inline uint32_t &runtime_resource_count = runtime_display_context.resource_wait_count;
@@ -192,16 +199,32 @@ inline intptr_t &runtime_resource_archive_alternate_stream = runtime_display_con
 inline int32_t &runtime_resource_stream_rate_bytes_per_millisecond = runtime_display_context.resource_stream_rate_bytes_per_millisecond;
 inline uint8_t &runtime_resource_archive_state = runtime_display_context.resource_archive_state;
 inline void *&runtime_resource_cache_parent_identity = runtime_display_context.resource_cache_parent_identity;
-inline RuntimeHeap *&runtime_resource_heap = runtime_display_context.resource_heap;
 inline uint32_t &runtime_resource_streamed_count = runtime_display_context.resource_count;
-inline RuntimeHeap *runtime_media_backend_heap;
-inline RuntimeMutex *runtime_media_backend_mutex;
-inline bool runtime_media_backend_initialized;
-inline RuntimeMediaBackend *runtime_media_backend_head;
-inline RuntimeMediaBackend *runtime_media_backend_tail;
+
+struct RuntimeMediaState
+{
+    RuntimeMutex *mutex;
+    RuntimeMediaBackend *head;
+    RuntimeMediaBackend *tail;
+    bool initialized;
+    std::optional<RuntimeMutex> owned_mutex;
+    std::vector<std::unique_ptr<RuntimeMediaBackend>> bitmap_backends;
+    std::vector<std::unique_ptr<RuntimeAnimationBackend>> animation_backends;
+};
+
+inline RuntimeMediaState runtime_media_state;
+inline RuntimeMutex *&runtime_media_backend_mutex = runtime_media_state.mutex;
+inline RuntimeMediaBackend *&runtime_media_backend_head = runtime_media_state.head;
+inline RuntimeMediaBackend *&runtime_media_backend_tail = runtime_media_state.tail;
+inline bool &runtime_media_backend_initialized = runtime_media_state.initialized;
+inline std::optional<RuntimeMutex> &runtime_media_backend_mutex_owner = runtime_media_state.owned_mutex;
+inline std::vector<std::unique_ptr<RuntimeMediaBackend>> &runtime_bitmap_backend_owners = runtime_media_state.bitmap_backends;
+inline std::vector<std::unique_ptr<RuntimeAnimationBackend>> &runtime_animation_backend_owners = runtime_media_state.animation_backends;
 inline uint32_t runtime_animation_control_flags;
 inline RuntimeMutex *runtime_generic_backend_mutex;
+inline std::optional<RuntimeMutex> runtime_generic_backend_mutex_owner;
 inline RuntimeGenericBackend *runtime_generic_backend_head;
+inline std::vector<std::unique_ptr<RuntimeGenericBackend>> runtime_generic_backend_owners;
 inline uint32_t runtime_generic_backend_enabled;
 inline RuntimeMutex &runtime_game_dll_mutex = runtime_display_context.resource_mutex;
 inline RuntimeGameInputHandler &runtime_game_input_handler = runtime_display_context.game_input_handler;

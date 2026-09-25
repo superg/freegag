@@ -90,7 +90,7 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
         load_runtime_resource(path, &data, &data_size, &storage, 0x20000000);
         if(data != nullptr)
         {
-            RuntimeMediaBackend *backend = create_runtime_bitmap_backend(0, 0, data);
+            RuntimeMediaBackend *backend = create_runtime_bitmap_backend(data);
             if(backend != nullptr && backend->error_state == 0)
             {
                 const auto *format = (const int32_t *)backend->format_data;
@@ -103,58 +103,55 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
                     if(height == 0)
                         height = source_height >> 1;
                 }
-                resource = (RuntimeResourceObject *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject));
-                if(resource != nullptr)
+                resource = add_owned_object(runtime_display_context.resource_objects);
+                backend->extension_data = resource;
+                resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_BITMAP;
+                resource->backend = backend;
+                resource->data = data;
+                const uint32_t high_flags = flags & ~RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK;
+                resource->backend_flags = backend->media_flags | high_flags;
+                resource->x = x;
+                resource->y = y;
+                resource->previous_x = x;
+                resource->previous_y = y;
+                resource->requested_width = width;
+                resource->requested_height = height;
+                resource->output_width = source_width;
+                resource->output_height = source_height;
+                resource->scene_role = plan.scene_role;
+                const DisplayPixelFormatDescriptor *scene_format = plan.scene_role == RuntimeResourceSceneRole::XRGB_COMPOSITION ? &default_display_pixel_format : &indexed_source_pixel_format;
+                resource->scene_identifier =
+                    (intptr_t)acquire_display_scene_node(scene_identifier, x, y, source_width, source_height, scene_flags, (intptr_t)resource, &resource->scene_descriptor, scene_format);
+                if(resource->scene_identifier != 0)
                 {
-                    backend->extension_data = resource;
-                    resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_BITMAP;
-                    resource->backend = backend;
-                    resource->data = data;
-                    const uint32_t high_flags = flags & ~RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK;
-                    resource->backend_flags = backend->media_flags | high_flags;
-                    resource->x = x;
-                    resource->y = y;
-                    resource->previous_x = x;
-                    resource->previous_y = y;
-                    resource->requested_width = width;
-                    resource->requested_height = height;
-                    resource->output_width = source_width;
-                    resource->output_height = source_height;
-                    resource->scene_role = plan.scene_role;
-                    const DisplayPixelFormatDescriptor *scene_format = plan.scene_role == RuntimeResourceSceneRole::XRGB_COMPOSITION ? &default_display_pixel_format : &indexed_source_pixel_format;
-                    resource->scene_identifier =
-                        (intptr_t)acquire_display_scene_node(scene_identifier, x, y, source_width, source_height, scene_flags, (intptr_t)resource, &resource->scene_descriptor, scene_format);
-                    if(resource->scene_identifier != 0)
+                    resource->callback_position = resource->scene_descriptor.pixels;
+                    DisplayRectangle source_rectangle{ 0, 0, (int32_t)source_width, (int32_t)source_height };
+                    if((flags & (RUNTIME_RESOURCE_HALF_SIZE | RUNTIME_RESOURCE_HIDDEN)) == 0)
+                        ++runtime_resource_count;
+                    if((flags & RUNTIME_RESOURCE_PRIMARY) != 0)
                     {
-                        resource->callback_position = resource->scene_descriptor.pixels;
-                        DisplayRectangle source_rectangle{ 0, 0, (int32_t)source_width, (int32_t)source_height };
-                        if((flags & (RUNTIME_RESOURCE_HALF_SIZE | RUNTIME_RESOURCE_HIDDEN)) == 0)
-                            ++runtime_resource_count;
-                        if((flags & RUNTIME_RESOURCE_PRIMARY) != 0)
+                        configure_runtime_bitmap_backend(backend, &resource->scene_descriptor, nullptr, high_flags | RUNTIME_MEDIA_NO_PALETTE | RUNTIME_MEDIA_SKIP_PRESENTATION);
+                        begin_display_scene_update(resource->scene_identifier);
+                        finalize_runtime_media_backend(backend);
+                        configure_runtime_resource_palette(resource);
+                        end_display_scene_update(resource->scene_identifier, nullptr, nullptr);
+                        current_runtime_resource = resource;
+                    }
+                    else
+                    {
+                        configure_runtime_bitmap_backend(backend, &resource->scene_descriptor, runtime_game_host_context.palette_entries,
+                            high_flags | RUNTIME_MEDIA_NO_PALETTE | RUNTIME_MEDIA_SKIP_PRESENTATION);
+                        if((flags & RUNTIME_RESOURCE_DEFERRED_LOAD) == 0)
                         {
-                            configure_runtime_bitmap_backend(backend, &resource->scene_descriptor, nullptr, high_flags | RUNTIME_MEDIA_NO_PALETTE | RUNTIME_MEDIA_SKIP_PRESENTATION);
                             begin_display_scene_update(resource->scene_identifier);
                             finalize_runtime_media_backend(backend);
                             configure_runtime_resource_palette(resource);
-                            end_display_scene_update(resource->scene_identifier, nullptr, nullptr);
-                            current_runtime_resource = resource;
+                            const DisplayRectangleTransform transform = display_rectangle_transform(resource->scene_descriptor);
+                            end_display_scene_update(resource->scene_identifier, &transform, &source_rectangle);
                         }
-                        else
-                        {
-                            configure_runtime_bitmap_backend(backend, &resource->scene_descriptor, runtime_game_host_context.palette_entries,
-                                high_flags | RUNTIME_MEDIA_NO_PALETTE | RUNTIME_MEDIA_SKIP_PRESENTATION);
-                            if((flags & RUNTIME_RESOURCE_DEFERRED_LOAD) == 0)
-                            {
-                                begin_display_scene_update(resource->scene_identifier);
-                                finalize_runtime_media_backend(backend);
-                                configure_runtime_resource_palette(resource);
-                                const DisplayRectangleTransform transform = display_rectangle_transform(resource->scene_descriptor);
-                                end_display_scene_update(resource->scene_identifier, &transform, &source_rectangle);
-                            }
-                        }
-                        constructed = true;
-                        result = resource;
                     }
+                    constructed = true;
+                    result = resource;
                 }
             }
             if(!constructed)
@@ -164,7 +161,7 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
                 if(resource != nullptr)
                 {
                     release_runtime_memory_resource(path);
-                    free_runtime_heap(runtime_process_heap(), 0, resource);
+                    remove_owned_object(runtime_display_context.resource_objects, resource);
                 }
                 resource = nullptr;
             }
@@ -186,21 +183,18 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
                 constexpr char wave_data_chunk_id[4]{ 'd', 'a', 't', 'a' };
                 while(!fixed_dword_memory_equal(wave->identifier, wave_data_chunk_id, sizeof(wave_data_chunk_id)))
                     wave = (RuntimeRiffChunk *)((uint8_t *)wave + 1);
-                resource = (RuntimeResourceObject *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject));
-                if(resource != nullptr)
-                {
-                    resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_SOUND;
-                    resource->backend = (void *)(uintptr_t)sound;
-                    resource->data = data;
-                    pause_runtime_sound(sound, 1);
-                    queue_runtime_sound_data(sound, wave->data, wave->size, 1);
-                    set_runtime_sound_loop_value(sound, (flags & RUNTIME_RESOURCE_LOOP) != 0 ? RUNTIME_SOUND_LOOP_INFINITE : (scale_or_loop == 0 ? 1 : scale_or_loop));
-                    set_runtime_sound_playback_marker(sound, RUNTIME_SOUND_PLAYBACK_MARKER_PRESET);
-                    if((flags & RUNTIME_RESOURCE_ONE_STEP) == 0)
-                        resume_runtime_sound(sound, 1);
-                    constructed = true;
-                    result = resource;
-                }
+                resource = add_owned_object(runtime_display_context.resource_objects);
+                resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_SOUND;
+                resource->backend = (void *)(uintptr_t)sound;
+                resource->data = data;
+                pause_runtime_sound(sound, 1);
+                queue_runtime_sound_data(sound, wave->data, wave->size, 1);
+                set_runtime_sound_loop_value(sound, (flags & RUNTIME_RESOURCE_LOOP) != 0 ? RUNTIME_SOUND_LOOP_INFINITE : (scale_or_loop == 0 ? 1 : scale_or_loop));
+                set_runtime_sound_playback_marker(sound, RUNTIME_SOUND_PLAYBACK_MARKER_PRESET);
+                if((flags & RUNTIME_RESOURCE_ONE_STEP) == 0)
+                    resume_runtime_sound(sound, 1);
+                constructed = true;
+                result = resource;
             }
             if(!constructed)
             {
@@ -219,7 +213,7 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
         load_runtime_resource(path, &data, &data_size, &storage, 0);
         if(data != nullptr)
         {
-            RuntimeAnimationBackend *backend = create_runtime_animation_backend(0, data, 0, storage);
+            RuntimeAnimationBackend *backend = create_runtime_animation_backend(data, storage);
             if(backend != nullptr && backend->base.error_state == 0)
             {
                 if(scale_or_loop != 0)
@@ -246,54 +240,50 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
                 }
                 const uint32_t output_width = half_size ? source_width : source_width * width;
                 const uint32_t output_height = half_size ? source_height : source_height * height;
-                resource = (RuntimeResourceObject *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject));
-                if(resource != nullptr)
+                resource = add_owned_object(runtime_display_context.resource_objects);
+                backend->base.extension_data = resource;
+                resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_ANIMATION;
+                const uint32_t high_flags = flags & ~RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK;
+                resource->backend = backend;
+                resource->data = data;
+                resource->backend_flags = backend->base.media_flags | high_flags;
+                resource->x = x;
+                resource->y = y;
+                resource->previous_x = x;
+                resource->previous_y = y;
+                resource->frame_limit = scale_or_loop == 0 ? RUNTIME_RESOURCE_FRAME_LIMIT_UNBOUNDED : scale_or_loop - 1;
+                resource->frames_remaining = resource->frame_limit;
+                resource->requested_width = width;
+                resource->requested_height = height;
+                resource->output_width = output_width;
+                resource->output_height = output_height;
+                resource->scene_role = plan.scene_role;
+                const DisplayPixelFormatDescriptor *scene_format = resource->scene_role == RuntimeResourceSceneRole::XRGB_COMPOSITION ? &default_display_pixel_format : &indexed_source_pixel_format;
+                resource->scene_identifier =
+                    (intptr_t)acquire_display_scene_node(scene_identifier, x, y, output_width, output_height, plan.scene_flags, (intptr_t)resource, &resource->scene_descriptor, scene_format);
+                if(resource->scene_identifier != 0)
                 {
-                    backend->base.extension_data = resource;
-                    resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_ANIMATION;
-                    const uint32_t high_flags = flags & ~RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK;
-                    resource->backend = backend;
-                    resource->data = data;
-                    resource->backend_flags = backend->base.media_flags | high_flags;
-                    resource->x = x;
-                    resource->y = y;
-                    resource->previous_x = x;
-                    resource->previous_y = y;
-                    resource->frame_limit = scale_or_loop == 0 ? RUNTIME_RESOURCE_FRAME_LIMIT_UNBOUNDED : scale_or_loop - 1;
-                    resource->frames_remaining = resource->frame_limit;
-                    resource->requested_width = width;
-                    resource->requested_height = height;
-                    resource->output_width = output_width;
-                    resource->output_height = output_height;
-                    resource->scene_role = plan.scene_role;
-                    const DisplayPixelFormatDescriptor *scene_format =
-                        resource->scene_role == RuntimeResourceSceneRole::XRGB_COMPOSITION ? &default_display_pixel_format : &indexed_source_pixel_format;
-                    resource->scene_identifier =
-                        (intptr_t)acquire_display_scene_node(scene_identifier, x, y, output_width, output_height, plan.scene_flags, (intptr_t)resource, &resource->scene_descriptor, scene_format);
-                    if(resource->scene_identifier != 0)
+                    resource->callback_position = resource->scene_descriptor.pixels;
+                    if((flags & RUNTIME_RESOURCE_PRIMARY) != 0)
                     {
-                        resource->callback_position = resource->scene_descriptor.pixels;
-                        if((flags & RUNTIME_RESOURCE_PRIMARY) != 0)
-                        {
-                            // A std::jthread starts immediately, so release the construction-time pause before configuration creates the worker. Compute the primary wait target first because that
-                            // worker may publish its first frame as soon as it starts.
-                            const uint32_t count = runtime_resource_count + 1;
-                            finalize_runtime_media_backend(backend);
-                            configure_runtime_animation_backend(backend, &resource->scene_descriptor, nullptr, high_flags | RUNTIME_MEDIA_NO_PALETTE | RUNTIME_MEDIA_ONE_STEP,
-                                update_runtime_resource_animation_backend);
-                            wait_for_runtime_resource_count(count);
-                            current_runtime_resource = resource;
-                        }
-                        else
-                        {
-                            // Explicitly stopped resources retain their initial pause until a script starts them; immediate resources must release it before their worker exists.
-                            if((flags & RUNTIME_RESOURCE_DEFERRED_LOAD) == 0)
-                                finalize_runtime_media_backend(backend);
-                            configure_runtime_animation_backend(backend, &resource->scene_descriptor, nullptr, high_flags | RUNTIME_MEDIA_NO_PALETTE, update_runtime_resource_animation_backend);
-                        }
-                        constructed = true;
-                        result = resource;
+                        // A std::jthread starts immediately, so release the construction-time pause before configuration creates the worker. Compute the primary wait target first because that
+                        // worker may publish its first frame as soon as it starts.
+                        const uint32_t count = runtime_resource_count + 1;
+                        finalize_runtime_media_backend(backend);
+                        configure_runtime_animation_backend(backend, &resource->scene_descriptor, nullptr, high_flags | RUNTIME_MEDIA_NO_PALETTE | RUNTIME_MEDIA_ONE_STEP,
+                            update_runtime_resource_animation_backend);
+                        wait_for_runtime_resource_count(count);
+                        current_runtime_resource = resource;
                     }
+                    else
+                    {
+                        // Explicitly stopped resources retain their initial pause until a script starts them; immediate resources must release it before their worker exists.
+                        if((flags & RUNTIME_RESOURCE_DEFERRED_LOAD) == 0)
+                            finalize_runtime_media_backend(backend);
+                        configure_runtime_animation_backend(backend, &resource->scene_descriptor, nullptr, high_flags | RUNTIME_MEDIA_NO_PALETTE, update_runtime_resource_animation_backend);
+                    }
+                    constructed = true;
+                    result = resource;
                 }
             }
             if(!constructed)
@@ -307,7 +297,7 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
                         release_runtime_memory_resource(path);
                     else if(storage_flags == RUNTIME_MEDIA_STREAM_BACKED)
                         release_runtime_streamed_resource((AsyncFileRecord *)resource->data);
-                    free_runtime_heap(runtime_process_heap(), 0, resource);
+                    remove_owned_object(runtime_display_context.resource_objects, resource);
                 }
                 resource = nullptr;
             }
@@ -331,15 +321,12 @@ void *construct_runtime_resource(const char *path, uint32_t scene_identifier, in
             result = backend;
             if(backend != nullptr)
             {
-                resource = (RuntimeResourceObject *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeResourceObject));
-                if(resource != nullptr)
-                {
-                    resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_GENERIC;
-                    resource->backend = backend;
-                    resource->data = data;
-                    constructed = true;
-                    result = resource;
-                }
+                resource = add_owned_object(runtime_display_context.resource_objects);
+                resource->type_flags = (flags & RUNTIME_RESOURCE_TYPE_LOW_FLAGS_MASK) | RUNTIME_RESOURCE_TYPE_GENERIC;
+                resource->backend = backend;
+                resource->data = data;
+                constructed = true;
+                result = resource;
             }
             if(!constructed)
             {
@@ -624,7 +611,7 @@ uint32_t destroy_runtime_resource(void *identity)
         current_runtime_resource = nullptr;
     lock_runtime_mutex(&runtime_named_lock_mutex);
     remove_runtime_named_child_by_identity(runtime_named_lock_parent_identity, identity);
-    result = result != 0 && free_runtime_heap(runtime_process_heap(), 0, record);
+    result = result != 0 && remove_owned_object(runtime_display_context.resource_objects, record);
     unlock_runtime_mutex(&runtime_named_lock_mutex);
 
     return result;
@@ -1512,53 +1499,35 @@ void reset_runtime_display_state()
 
 uint32_t shutdown_runtime_display()
 {
-    uint32_t result = 0;
-    if((graphics_host_flags & RUNTIME_HOST_DISPLAY_READY) == RUNTIME_HOST_DISPLAY_READY)
+    begin_sdl_presenter_shutdown();
+    graphics_host_flags |= RUNTIME_HOST_SHUTDOWN_REQUESTED;
+    if(runtime_display_thread.has_value())
     {
-        begin_sdl_presenter_shutdown();
-        auto *media_objects = (RuntimeNamedNode *)get_or_create_runtime_named_node("MMediaObjectsList");
-        auto *open_memory_files = (RuntimeNamedNode *)get_or_create_runtime_named_node("OpenMemoryFilesList");
-        if(open_memory_files->status == 0 && media_objects->status == 0)
-        {
-            graphics_host_flags |= RUNTIME_HOST_SHUTDOWN_REQUESTED;
+        if(runtime_display_thread->joinable())
             runtime_display_thread->join();
-            delete runtime_display_thread;
-            runtime_display_thread = nullptr;
-            result = 1;
-        }
-        uint32_t cleaned = 0;
-        if(result != 0)
-        {
-            cleaned = release_display_scene_node(runtime_display_scene_identifier, 0) == 0;
-            cleaned &= shutdown_display_scene_host() == 0;
-            teardown_display_palette_surface();
-        }
-        result = 0;
-        if(cleaned != 0)
-        {
-            runtime_display_context.display_pixel_format = {};
-            runtime_display_scene_identifier = 0;
-            runtime_display_host = nullptr;
-            graphics_host_flags &= ~RUNTIME_HOST_DISPLAY_READY;
-            return cleaned;
-        }
+        runtime_display_thread.reset();
     }
-    else if((graphics_host_flags & RUNTIME_HOST_MESSAGE_QUEUE_ENABLED) == 0)
+    stop_runtime_media_workers();
+    drain_runtime_resource_destructions();
+
+    uint32_t result = 1;
+    if(runtime_resource_cache_parent_identity != nullptr)
+        result &= ((RuntimeNamedNode *)runtime_resource_cache_parent_identity)->status == 0;
+    if(runtime_media_objects_parent_identity != nullptr)
+        result &= ((RuntimeNamedNode *)runtime_media_objects_parent_identity)->status == 0;
+    if(runtime_display_scene_identifier != 0)
     {
-        result = 1;
-        if(runtime_display_scene_identifier != 0)
-        {
-            result &= release_display_scene_node(runtime_display_scene_identifier, 0) == DISPLAY_OPERATION_SUCCESS;
-            runtime_display_scene_identifier = 0;
-        }
-        if(runtime_display_host != nullptr)
-        {
-            result &= shutdown_display_scene_host() == DISPLAY_OPERATION_SUCCESS;
-            runtime_display_host = nullptr;
-        }
-        teardown_display_palette_surface();
-        runtime_display_context.display_pixel_format = {};
+        result &= release_display_scene_node(runtime_display_scene_identifier, 0) == DISPLAY_OPERATION_SUCCESS;
+        runtime_display_scene_identifier = 0;
     }
+    if(runtime_display_host != nullptr)
+    {
+        result &= shutdown_display_scene_host() == DISPLAY_OPERATION_SUCCESS;
+        runtime_display_host = nullptr;
+    }
+    teardown_display_palette_surface();
+    runtime_display_context.display_pixel_format = {};
+    graphics_host_flags &= ~RUNTIME_HOST_DISPLAY_READY;
 
     return result;
 }
@@ -1685,7 +1654,7 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
     uint32_t resource_size = 0;
     void *resource_data = nullptr;
     int32_t resource_storage = 0;
-    lock_runtime_mutex(&runtime_resource_mutex);
+    std::lock_guard resource_lock(runtime_resource_mutex);
     RuntimeResourceCacheEntry *entry = find_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, name);
     if(entry != nullptr)
     {
@@ -1715,34 +1684,26 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
                 activate_default_comment_scene(loading_scene);
                 if(resource_size != 0)
                 {
-                    resource_data = allocate_runtime_heap(runtime_resource_heap, 0, resource_size);
-                    if(resource_data == nullptr)
+                    std::vector<uint8_t> loaded_data(resource_size);
+                    if(read_cdf_entry(runtime_resource_archive, archive_entry, loaded_data.data()) == 0)
                     {
                         resource_size = 0;
-                    }
-                    else if(read_cdf_entry(runtime_resource_archive, archive_entry, resource_data) == 0)
-                    {
-                        resource_size = 0;
-                        free_runtime_heap(runtime_resource_heap, 0, resource_data);
                         send_application_event(HostApplicationCommand::STORAGE_FAILURE, std::string(path));
-                        resource_data = nullptr;
                     }
                     else
+                    {
+                        RuntimeResourceCacheEntry *new_entry = get_or_create_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, name);
+                        new_entry->owned_data = std::move(loaded_data);
+                        new_entry->size = resource_size;
+                        new_entry->data = new_entry->owned_data.data();
+                        new_entry->flags_and_references = ((uint32_t)(archive_entry.flags & ~CDF_ENTRY_COMPRESSED) << 16) | 1;
+                        resource_data = new_entry->data;
                         resource_storage = 0x01000000;
+                    }
                 }
                 deactivate_default_comment_scene(loading_scene);
                 reset_runtime_byte_queue();
                 reset_runtime_input_queue();
-                if(resource_data != nullptr)
-                {
-                    RuntimeResourceCacheEntry *new_entry = get_or_create_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, name);
-                    if(new_entry != nullptr)
-                    {
-                        new_entry->size = resource_size;
-                        new_entry->data = resource_data;
-                        new_entry->flags_and_references = ((uint32_t)(archive_entry.flags & ~CDF_ENTRY_COMPRESSED) << 16) | 1;
-                    }
-                }
             }
         }
         else
@@ -1756,29 +1717,22 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
                 if(resource_size < 0x100000 || (flags & RUNTIME_RESOURCE_HOST_MEMORY) != 0)
                 {
                     activate_default_comment_scene(loading_scene);
-                    resource_data = allocate_runtime_heap(runtime_resource_heap, 0, resource_size);
-                    if(resource_data != nullptr)
+                    std::vector<uint8_t> loaded_data(resource_size);
+                    uint32_t bytes_read = 0;
+                    if(read_async_file_record(record, loaded_data.data(), resource_size, &bytes_read, 0) == 0)
                     {
-                        uint32_t bytes_read = 0;
-                        if(read_async_file_record(record, resource_data, resource_size, &bytes_read, 0) == 0)
-                        {
-                            resource_size = 0;
-                            void *failed_data = resource_data;
-                            resource_data = nullptr;
-                            free_runtime_heap(runtime_resource_heap, 0, failed_data);
-                            send_application_event(HostApplicationCommand::STORAGE_FAILURE, loose_path);
-                        }
-                        else
-                        {
-                            resource_storage = 0x01000000;
-                            RuntimeResourceCacheEntry *new_entry = get_or_create_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, name);
-                            if(new_entry != nullptr)
-                            {
-                                new_entry->size = resource_size;
-                                new_entry->data = resource_data;
-                                new_entry->flags_and_references = (classify_runtime_media_data(resource_data, resource_size) << 16) | 1;
-                            }
-                        }
+                        resource_size = 0;
+                        send_application_event(HostApplicationCommand::STORAGE_FAILURE, loose_path);
+                    }
+                    else
+                    {
+                        RuntimeResourceCacheEntry *new_entry = get_or_create_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, name);
+                        new_entry->owned_data = std::move(loaded_data);
+                        resource_storage = 0x01000000;
+                        new_entry->size = resource_size;
+                        new_entry->data = new_entry->owned_data.data();
+                        new_entry->flags_and_references = (classify_runtime_media_data(new_entry->data, resource_size) << 16) | 1;
+                        resource_data = new_entry->data;
                     }
                     close_async_file_record(record);
                     deactivate_default_comment_scene(loading_scene);
@@ -1793,19 +1747,17 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
             }
             else
             {
-                const auto [synthesized_data, synthesized_size] = synthesize_resource(runtime_resource_heap, path);
-                if(synthesized_size != 0)
+                std::vector<uint8_t> synthesized_data = synthesize_resource(path);
+                if(!synthesized_data.empty())
                 {
-                    resource_size = synthesized_size;
-                    resource_data = synthesized_data;
-                    resource_storage = 0x01000000;
                     RuntimeResourceCacheEntry *new_entry = get_or_create_runtime_resource_cache_entry(runtime_resource_cache_parent_identity, name);
-                    if(new_entry != nullptr)
-                    {
-                        new_entry->size = resource_size;
-                        new_entry->data = resource_data;
-                        new_entry->flags_and_references = (get_synthesized_resource_type(path) << 16) | 1;
-                    }
+                    new_entry->owned_data = std::move(synthesized_data);
+                    resource_size = (uint32_t)new_entry->owned_data.size();
+                    new_entry->size = resource_size;
+                    new_entry->data = new_entry->owned_data.data();
+                    new_entry->flags_and_references = (get_synthesized_resource_type(path) << 16) | 1;
+                    resource_data = new_entry->data;
+                    resource_storage = 0x01000000;
                 }
             }
         }
@@ -1816,7 +1768,6 @@ void load_runtime_resource(const char *path, void **data, uint32_t *size, int32_
             set_script_runtime_flags(SCRIPT_RUNTIME_STREAMING_ACTIVE, 1);
         ++runtime_resource_streamed_count;
     }
-    unlock_runtime_mutex(&runtime_resource_mutex);
     *data = resource_data;
     *storage = resource_storage;
     *size = resource_size;
@@ -1832,10 +1783,7 @@ bool release_runtime_memory_resource(const char *name)
     {
         --entry->flags_and_references;
         if((entry->flags_and_references & RUNTIME_RESOURCE_REFERENCE_COUNT_MASK) == 0)
-        {
-            result = free_runtime_heap(runtime_resource_heap, 0, entry->data);
-            remove_runtime_named_child_by_identity(runtime_resource_cache_parent_identity, entry->data);
-        }
+            result = remove_runtime_named_child_by_identity(runtime_resource_cache_parent_identity, entry->data) != 0;
     }
     unlock_runtime_mutex(&runtime_resource_mutex);
 
@@ -1852,10 +1800,7 @@ bool release_runtime_memory_resource_by_data(void *data)
     {
         --entry->flags_and_references;
         if((entry->flags_and_references & RUNTIME_RESOURCE_REFERENCE_COUNT_MASK) == 0)
-        {
-            result = free_runtime_heap(runtime_resource_heap, 0, entry->data);
-            remove_runtime_named_child_by_identity(runtime_resource_cache_parent_identity, entry->data);
-        }
+            result = remove_runtime_named_child_by_identity(runtime_resource_cache_parent_identity, entry->data) != 0;
     }
     unlock_runtime_mutex(&runtime_resource_mutex);
 

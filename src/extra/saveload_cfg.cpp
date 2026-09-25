@@ -1,6 +1,4 @@
 #include "saveload_cfg.h"
-#include <cstring>
-#include "runtime_services.h"
 
 
 
@@ -66,15 +64,11 @@ image=i_SAVE /FILE::SL-SAVE.BMP /POS::296,408 /F:NOPAL;
 [END]
 )";
 
-std::pair<void *, uint32_t> synthesize_saveload_cfg(RuntimeHeap *heap)
+std::vector<uint8_t> synthesize_saveload_cfg()
 {
-    constexpr uint32_t size = sizeof(saveload_cfg_data) - 1;
-    void *data = allocate_runtime_heap(heap, 0, size);
-    if(data == nullptr)
-        return {};
-    std::memcpy(data, saveload_cfg_data, size);
+    const auto *data = (const uint8_t *)saveload_cfg_data;
 
-    return { data, size };
+    return { data, data + sizeof(saveload_cfg_data) - 1 };
 }
 
 }

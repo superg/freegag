@@ -1,7 +1,9 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <optional>
+#include <vector>
 #include "audio_types.h"
 #include "runtime_services.h"
 #include "shared_binary_file.h"
@@ -168,69 +170,6 @@ struct AsyncFileRecord
     uint32_t next_offset;
     AsyncFileHost *host;
 };
-
-
-using RuntimeCommandDefinition = RuntimeSceneSlot;
-
-
-struct ScriptRuntimeRoot
-{
-    ScriptRuntimeRoot *self;
-    uint32_t flags;
-    uint32_t palette_flags;
-    uintptr_t event_records[32][16];
-    uint32_t transient_index_1;
-    uint32_t transient_index_2;
-    void (*set_property)(ScriptRuntimeProperty property, RuntimeGenericResourceNode *value);
-    void (*get_property)(ScriptRuntimeProperty property, void **resource_data, void *result);
-    RuntimeHeap *heap;
-    uint32_t volume;
-    uint32_t resource_variant;
-    char language[0x20];
-    char inventory_name[0x20];
-    char exception_text[0x104];
-    char default_auxiliary_names[0x104];
-    uint32_t command_definition_count;
-    RuntimeCommandDefinition command_definitions[32];
-    RuntimeGenericResourceNode *generic_resources;
-    RuntimeTreeNode *runtime_tree;
-    ScriptObjectState *objects;
-    RuntimeVisualObject *visual_objects;
-    RuntimeNamedNode *runtime_nodes;
-    RuntimeFixedNameListNode *fixed_name_nodes;
-    union
-    {
-        RuntimePlanNode *plan_nodes;
-        RuntimeTreePrimaryResourceLink *global_primary_resource_links;
-    };
-    RuntimeTreeLink7C *global_link_007c_head;
-    union
-    {
-        RuntimeTreeLink84 *global_link_0084_head;
-        RuntimePointerRegion *global_pointer_regions;
-    };
-    ScriptObjectContainer *containers;
-    RuntimeTreeLink8C *global_link_008c_head;
-    RuntimeTreeSecondaryResourceLink *global_secondary_resource_links;
-    RuntimeTreeSceneLink *global_scene_links;
-    union
-    {
-        RuntimePlanNode *plan_terminal;
-        RuntimeTreePrimaryResourceLink *global_primary_resource_link_tail;
-    };
-    RuntimeTreeLink7C *global_link_007c_tail;
-    union
-    {
-        RuntimeTreeLink84 *global_link_0084_tail;
-        RuntimePointerRegion *global_pointer_region_tail;
-    };
-    ScriptObjectContainer *container_tail;
-    RuntimeTreeLink8C *global_link_008c_tail;
-    RuntimeTreeSecondaryResourceLink *global_secondary_resource_link_tail;
-    RuntimeTreeSceneLink *global_scene_link_tail;
-    ScriptTextBuffer *serialized_script;
-};
-
 
 
 struct RuntimeTreeParserContext
@@ -403,6 +342,87 @@ struct RuntimeTreeInteractionCriteria
     uint32_t flags;
     uint32_t reserved_00b0;
     const RuntimeTreeLink7C *source_link;
+};
+
+
+using RuntimeCommandDefinition = RuntimeSceneSlot;
+
+struct ScriptRuntimeOwnership
+{
+    std::vector<std::unique_ptr<RuntimeGenericResourceNode>> generic_resources;
+    std::vector<std::unique_ptr<RuntimeTreeParserContext>> parser_contexts;
+    std::vector<std::unique_ptr<RuntimeTreeNode>> trees;
+    std::vector<std::unique_ptr<RuntimeTreeAuxiliaryNode>> auxiliary_nodes;
+    std::vector<std::unique_ptr<RuntimeTreeSceneLink>> scene_links;
+    std::vector<std::unique_ptr<RuntimeTreePrimaryResourceLink>> primary_resource_links;
+    std::vector<std::unique_ptr<RuntimeTreeSecondaryResourceLink>> secondary_resource_links;
+    std::vector<std::unique_ptr<RuntimeTreeLink7C>> links_007c;
+    std::vector<std::unique_ptr<RuntimeTreeLink84>> links_0084;
+    std::vector<std::unique_ptr<RuntimeTreeLink8C>> links_008c;
+    std::vector<std::unique_ptr<ScriptObjectContainer>> containers;
+    std::vector<std::unique_ptr<RuntimeResourceCacheEntry>> resource_cache_entries;
+    std::vector<std::unique_ptr<RuntimeNamedNode>> named_nodes;
+    std::vector<std::unique_ptr<RuntimeVisualObject>> visual_objects;
+    std::vector<std::unique_ptr<ScriptObjectState>> script_objects;
+    std::vector<std::unique_ptr<RuntimeFixedNameListNode>> fixed_name_nodes;
+};
+
+struct ScriptRuntimeRoot
+{
+    ScriptRuntimeRoot *self;
+    uint32_t flags;
+    uint32_t palette_flags;
+    uintptr_t event_records[32][16];
+    uint32_t transient_index_1;
+    uint32_t transient_index_2;
+    void (*set_property)(ScriptRuntimeProperty property, RuntimeGenericResourceNode *value);
+    void (*get_property)(ScriptRuntimeProperty property, void **resource_data, void *result);
+    uint32_t volume;
+    uint32_t resource_variant;
+    char language[0x20];
+    char inventory_name[0x20];
+    char exception_text[0x104];
+    char default_auxiliary_names[0x104];
+    uint32_t command_definition_count;
+    RuntimeCommandDefinition command_definitions[32];
+    RuntimeGenericResourceNode *generic_resources;
+    RuntimeTreeNode *runtime_tree;
+    ScriptObjectState *objects;
+    RuntimeVisualObject *visual_objects;
+    RuntimeNamedNode *runtime_nodes;
+    RuntimeFixedNameListNode *fixed_name_nodes;
+    union
+    {
+        RuntimePlanNode *plan_nodes;
+        RuntimeTreePrimaryResourceLink *global_primary_resource_links;
+    };
+    RuntimeTreeLink7C *global_link_007c_head;
+    union
+    {
+        RuntimeTreeLink84 *global_link_0084_head;
+        RuntimePointerRegion *global_pointer_regions;
+    };
+    ScriptObjectContainer *containers;
+    RuntimeTreeLink8C *global_link_008c_head;
+    RuntimeTreeSecondaryResourceLink *global_secondary_resource_links;
+    RuntimeTreeSceneLink *global_scene_links;
+    union
+    {
+        RuntimePlanNode *plan_terminal;
+        RuntimeTreePrimaryResourceLink *global_primary_resource_link_tail;
+    };
+    RuntimeTreeLink7C *global_link_007c_tail;
+    union
+    {
+        RuntimeTreeLink84 *global_link_0084_tail;
+        RuntimePointerRegion *global_pointer_region_tail;
+    };
+    ScriptObjectContainer *container_tail;
+    RuntimeTreeLink8C *global_link_008c_tail;
+    RuntimeTreeSecondaryResourceLink *global_secondary_resource_link_tail;
+    RuntimeTreeSceneLink *global_scene_link_tail;
+    std::unique_ptr<ScriptTextBuffer> serialized_script;
+    ScriptRuntimeOwnership ownership;
 };
 
 }

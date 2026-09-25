@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+#include <vector>
 #include "media_types.h"
 
 
@@ -22,19 +24,7 @@ enum RuntimeGenericTextSentinel : uint32_t
     RUNTIME_GENERIC_TEXT_INTEGER_INVALID = 0x7fffffff
 };
 
-struct RuntimeGenericBackendChild;
-
-struct RuntimeGenericBackend
-{
-    void *identity;
-    uint32_t flags;
-    RuntimeGenericBackend *next;
-    uint32_t text_size;
-    const char *text;
-    uint32_t child_count;
-    RuntimeGenericBackendChild *children;
-};
-
+struct RuntimeGenericBackend;
 struct RuntimeGenericBackendChild
 {
     void *identity;
@@ -50,6 +40,18 @@ struct RuntimeGenericBackendChild
     DisplaySceneDescriptor descriptor;
     void *font_identity;
     RuntimeGenericBackendChild *next;
+};
+
+struct RuntimeGenericBackend
+{
+    void *identity;
+    uint32_t flags;
+    RuntimeGenericBackend *next;
+    uint32_t text_size;
+    const char *text;
+    uint32_t child_count;
+    RuntimeGenericBackendChild *children;
+    std::vector<std::unique_ptr<RuntimeGenericBackendChild>> owned_children;
 };
 
 

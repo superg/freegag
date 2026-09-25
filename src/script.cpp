@@ -38,15 +38,14 @@ int copy_string(char *destination, const char *source)
 }
 
 
-ScriptTextBuffer *create_script_text_buffer()
+std::unique_ptr<ScriptTextBuffer> create_script_text_buffer()
 {
-    constexpr uint32_t allocation_size = 64000;
-    auto *buffer = (ScriptTextBuffer *)new (std::nothrow) uint8_t[allocation_size]{};
-    if(buffer == nullptr)
-        return nullptr;
+    constexpr uint32_t storage_size = 64000 - sizeof(uint32_t) * 2 - sizeof(char *);
+    auto buffer = std::make_unique<ScriptTextBuffer>();
+    buffer->storage.resize(storage_size);
     buffer->length = 0;
-    buffer->capacity = allocation_size - sizeof(*buffer);
-    buffer->data = (char *)(buffer + 1);
+    buffer->capacity = (uint32_t)buffer->storage.size();
+    buffer->data = buffer->storage.data();
 
     return buffer;
 }
@@ -1298,7 +1297,7 @@ RuntimeTreeNode *update_conditional_runtime_tree(ScriptParserState *parser)
         resource = parser->resource;
     }
 
-    RuntimeTreeNode *node = ((RuntimeTreeNode * (*)(void *, const void *)) find_runtime_tree_descendant_identity_by_name)(owner, tree_name);
+    auto *node = static_cast<RuntimeTreeNode *>(find_runtime_tree_descendant_identity_by_name(owner, tree_name));
     bool saw_condition = false;
     uint8_t conditions_match = 1;
     void *parent_selector = owner;
@@ -1746,12 +1745,9 @@ void copy_runtime_tree_command_name(char *destination, uint32_t command)
 
 ScriptObjectState *create_script_object_state(const void *name)
 {
-    auto *object = (ScriptObjectState *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(ScriptObjectState));
-    if(object != nullptr)
-    {
-        std::memcpy(object->name, name, sizeof(object->name));
-        object->identity = object;
-    }
+    auto *object = add_owned_object(script_runtime_root->ownership.script_objects);
+    std::memcpy(object->name, name, sizeof(object->name));
+    object->identity = object;
 
     return object;
 }
@@ -1772,8 +1768,6 @@ uint32_t parse_script_object_state(ScriptParserState *parser)
     if(object == nullptr)
     {
         object = create_script_object_state(name);
-        if(object == nullptr)
-            return 0;
         if(previous == nullptr)
             script_runtime_root->objects = object;
         else
@@ -2144,9 +2138,7 @@ uint32_t create_or_update_runtime_fixed_name_node(ScriptParserState *parser)
     const bool created = node == nullptr;
     if(created)
     {
-        node = (RuntimeFixedNameListNode *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeFixedNameListNode));
-        if(node == nullptr)
-            return 0;
+        node = add_owned_object(script_runtime_root->ownership.fixed_name_nodes);
         node->identity = node;
         node->resource_flags = SCRIPT_IMAGE_NO_PALETTE;
         std::memcpy(node->name, name, sizeof(name));
@@ -2199,7 +2191,7 @@ void destroy_runtime_fixed_name_list_nodes()
         while(node != nullptr)
         {
             RuntimeFixedNameListNode *next = node->next;
-            free_runtime_heap(script_runtime_root->heap, 0, node);
+            remove_owned_object(script_runtime_root->ownership.fixed_name_nodes, node);
             node = next;
         }
         script_runtime_root->fixed_name_nodes = nullptr;
@@ -2215,7 +2207,7 @@ void destroy_script_object_states()
         while(object != nullptr)
         {
             ScriptObjectState *next = object->next;
-            free_runtime_heap(script_runtime_root->heap, 0, object);
+            remove_owned_object(script_runtime_root->ownership.script_objects, object);
             object = next;
         }
         script_runtime_root->objects = nullptr;
@@ -2239,7 +2231,7 @@ bool remove_runtime_visual_object(void *identity)
     else
         previous->next = object->next;
 
-    return free_runtime_heap(script_runtime_root->heap, 0, object);
+    return remove_owned_object(script_runtime_root->ownership.visual_objects, object);
 }
 
 
@@ -2249,7 +2241,7 @@ void destroy_runtime_visual_objects()
     while(object != nullptr)
     {
         RuntimeVisualObject *next = object->next;
-        free_runtime_heap(script_runtime_root->heap, 0, object);
+        remove_owned_object(script_runtime_root->ownership.visual_objects, object);
         object = next;
     }
     script_runtime_root->visual_objects = nullptr;

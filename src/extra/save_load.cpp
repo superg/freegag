@@ -798,7 +798,7 @@ void on_scripted_save_load_tree_rebuilt(RuntimeTreeNode *tree)
 {
     if(!controller.pending)
         return;
-    if(tree == nullptr || compare_ascii_case_insensitive(tree->name, save_load_screen_section(controller.mode)) != 0)
+    if(tree == nullptr || !strings_equal_case_insensitive(tree->name, save_load_screen_section(controller.mode)))
         return;
     controller.pending = false;
     controller.tree = tree;

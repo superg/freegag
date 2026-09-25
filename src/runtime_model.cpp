@@ -45,7 +45,7 @@ void remove_runtime_generic_resource(void *identity)
             script_runtime_root->generic_resources = node->next;
         else
             previous->next = node->next;
-        free_runtime_heap(script_runtime_root->heap, 0, node);
+        remove_owned_object(script_runtime_root->ownership.generic_resources, node);
     }
 }
 
@@ -140,7 +140,7 @@ void remove_runtime_named_child(RuntimeNamedNode *parent, RuntimeResourceCacheEn
     {
         entry->next->previous = entry->previous;
     }
-    free_runtime_heap(script_runtime_root->heap, 0, entry);
+    remove_owned_object(script_runtime_root->ownership.resource_cache_entries, entry);
     --parent->status;
 }
 
@@ -180,7 +180,7 @@ RuntimeResourceCacheEntry *get_or_create_runtime_resource_cache_entry(void *pare
     RuntimeResourceCacheEntry *entry = find_runtime_resource_cache_entry(parent_identity, name);
     if(entry != nullptr)
         return entry;
-    entry = (RuntimeResourceCacheEntry *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry));
+    entry = add_owned_object(script_runtime_root->ownership.resource_cache_entries);
     const size_t name_length = std::min(std::strlen(name), sizeof(entry->name) - 1);
     std::memcpy(entry->name, name, name_length);
     copy_string(entry->full_name, name);
@@ -207,7 +207,7 @@ RuntimeResourceCacheEntry *get_or_create_runtime_child_by_data(void *parent_iden
             break;
         entry = entry->next;
     }
-    entry = (RuntimeResourceCacheEntry *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry));
+    entry = add_owned_object(script_runtime_root->ownership.resource_cache_entries);
     entry->data = data;
     append_runtime_named_child(parent, entry);
 
@@ -240,7 +240,7 @@ void add_script_object_to_runtime_named_node(const void *node_name, const char *
         entry = entry->next;
     }
 
-    entry = (RuntimeResourceCacheEntry *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry));
+    entry = add_owned_object(script_runtime_root->ownership.resource_cache_entries);
     entry->data = object->identity;
     std::memcpy(entry->name, object->name, sizeof(entry->name));
     append_runtime_named_child(parent, entry);
@@ -262,9 +262,7 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
     }
     if(parent == nullptr)
     {
-        parent = (RuntimeNamedNode *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeNamedNode));
-        if(parent == nullptr)
-            return 0;
+        parent = add_owned_object(script_runtime_root->ownership.named_nodes);
         std::memcpy(parent->name, value, sizeof(parent->name));
         parent->identity = parent;
         if(previous == nullptr)
@@ -320,7 +318,7 @@ uint32_t parse_runtime_named_node(ScriptParserState *parser)
                     entry = entry->next;
                 if(entry == nullptr || entry->data != object->identity)
                 {
-                    entry = (RuntimeResourceCacheEntry *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeResourceCacheEntry));
+                    entry = add_owned_object(script_runtime_root->ownership.resource_cache_entries);
                     entry->data = object->identity;
                     std::memcpy(entry->name, object->name, sizeof(entry->name));
                     append_runtime_named_child(parent, entry);
@@ -459,10 +457,10 @@ void purge_disabled_runtime_named_nodes()
             for(uint32_t index = 0; index < node->status; ++index)
             {
                 RuntimeResourceCacheEntry *next_entry = entry->next;
-                free_runtime_heap(script_runtime_root->heap, 0, entry);
+                remove_owned_object(script_runtime_root->ownership.resource_cache_entries, entry);
                 entry = next_entry;
             }
-            free_runtime_heap(script_runtime_root->heap, 0, node);
+            remove_owned_object(script_runtime_root->ownership.named_nodes, node);
         }
         else
         {
@@ -488,9 +486,7 @@ RuntimeNamedNode *get_or_create_runtime_named_node(const char *name)
         if(strings_equal(name, node->name))
             return (RuntimeNamedNode *)node->identity;
     }
-    auto *node = (RuntimeNamedNode *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeNamedNode));
-    if(node == nullptr)
-        return nullptr;
+    auto *node = add_owned_object(script_runtime_root->ownership.named_nodes);
     int32_t index = 0;
     while(name[index] != '\0')
     {
@@ -568,9 +564,7 @@ uint32_t parse_runtime_visual_object(ScriptParserState *parser)
     }
     if(object == nullptr)
     {
-        object = (RuntimeVisualObject *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeVisualObject));
-        if(object == nullptr)
-            return 0;
+        object = add_owned_object(script_runtime_root->ownership.visual_objects);
         if(previous == nullptr)
             script_runtime_root->visual_objects = object;
         else
@@ -668,9 +662,7 @@ void *create_or_update_runtime_visual_object(const void *name, const void *file_
     }
     else
     {
-        object = (RuntimeVisualObject *)allocate_runtime_heap(script_runtime_root->heap, runtime_heap_zero_memory, sizeof(RuntimeVisualObject));
-        if(object == nullptr)
-            return nullptr;
+        object = add_owned_object(script_runtime_root->ownership.visual_objects);
         if(previous == nullptr)
             script_runtime_root->visual_objects = object;
         else
@@ -1735,7 +1727,7 @@ intptr_t deactivate_runtime_tree_and_visuals(void *identity, void *second)
                 object = object->next;
             }
         }
-        if((node->flags & RUNTIME_TREE_INVENTORY_PACK) != 0 || node->name[0] == 0)
+        if((node->flags & RUNTIME_TREE_INVENTORY_PACK) != 0 || node->name.empty())
         {
             set_script_runtime_flags(SCRIPT_RUNTIME_INVENTORY_OPEN, 0);
             set_script_runtime_flags(SCRIPT_RUNTIME_INVENTORY_CLOSE, 0);
@@ -1749,7 +1741,7 @@ intptr_t deactivate_runtime_tree_and_visuals(void *identity, void *second)
 }
 
 
-void *find_runtime_tree_identity_by_name_recursive(void *start_identity, const void *name)
+void *find_runtime_tree_identity_by_name_recursive(void *start_identity, std::string_view name)
 {
     if(script_runtime_root == nullptr)
         return nullptr;
@@ -1762,7 +1754,7 @@ void *find_runtime_tree_identity_by_name_recursive(void *start_identity, const v
             if(identity != nullptr)
                 return identity;
         }
-        if(fixed_dword_memory_equal(node, name, 0x20))
+        if(node->name == name)
             return node->identity;
         node = node->next;
     }
@@ -1771,7 +1763,7 @@ void *find_runtime_tree_identity_by_name_recursive(void *start_identity, const v
 }
 
 
-void *find_runtime_tree_descendant_identity_by_name(void *root_identity, const void *name)
+void *find_runtime_tree_descendant_identity_by_name(void *root_identity, std::string_view name)
 {
     if(script_runtime_root == nullptr)
         return nullptr;
@@ -1790,12 +1782,12 @@ void *find_runtime_tree_descendant_identity_by_name(void *root_identity, const v
 }
 
 
-void *find_runtime_tree_root_identity_by_name(const void *name)
+void *find_runtime_tree_root_identity_by_name(std::string_view name)
 {
     if(script_runtime_root == nullptr)
         return nullptr;
     for(RuntimeTreeNode *node = script_runtime_root->runtime_tree; node != nullptr; node = node->next)
-        if(fixed_dword_memory_equal(node, name, 0x20))
+        if(node->name == name)
             return node->identity;
 
     return nullptr;

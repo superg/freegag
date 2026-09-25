@@ -13,7 +13,7 @@
 namespace freegag
 {
 
-using SynthesizedResourceBuilder = std::pair<void *, uint32_t> (*)(RuntimeHeap *heap);
+using SynthesizedResourceBuilder = std::vector<uint8_t> (*)();
 
 struct SynthesizedResourceDefinition
 {
@@ -62,13 +62,13 @@ uint32_t get_synthesized_resource_type(const char *name)
 }
 
 
-std::pair<void *, uint32_t> synthesize_resource(RuntimeHeap *heap, const char *name)
+std::vector<uint8_t> synthesize_resource(const char *name)
 {
     const SynthesizedResourceDefinition *definition = find_definition(name);
-    if(heap == nullptr || definition == nullptr)
+    if(definition == nullptr)
         return {};
 
-    return definition->builder(heap);
+    return definition->builder();
 }
 
 }

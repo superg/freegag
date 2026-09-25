@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include "runtime_types.h"
 
 
@@ -9,7 +10,7 @@ namespace freegag
 
 int copy_string(char *destination, const char *source);
 int32_t select_bounded_random_value(int32_t minimum, int32_t maximum);
-ScriptTextBuffer *create_script_text_buffer();
+std::unique_ptr<ScriptTextBuffer> create_script_text_buffer();
 void clear_script_text_buffer(ScriptTextBuffer *buffer);
 void begin_script_text_document(ScriptTextBuffer *buffer);
 void end_script_text_document(ScriptTextBuffer *buffer);

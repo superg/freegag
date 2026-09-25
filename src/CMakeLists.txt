@@ -141,6 +141,28 @@ if(BUILD_TESTING)
   target_include_directories(freegag_cdf_archive_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(freegag_cdf_archive_tests PRIVATE SDL3::Headers freegag_legacy_gzip)
   add_test(NAME freegag_cdf_archive COMMAND freegag_cdf_archive_tests)
+
+  add_executable(freegag_synthesized_resources_tests
+    "extra/gagboy_cfg.cpp"
+    "extra/saveload_cfg.cpp"
+    "extra/sl_left_bmp.cpp"
+    "extra/sl_load_bmp.cpp"
+    "extra/sl_right_bmp.cpp"
+    "extra/sl_save_bmp.cpp"
+    "extra/synthesized_resources.cpp"
+    "extra/synthesized_resources.h"
+    "tests/synthesized_resources_tests.cpp"
+  )
+  target_include_directories(freegag_synthesized_resources_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(freegag_synthesized_resources_tests PRIVATE SDL3::Headers)
+  add_test(NAME freegag_synthesized_resources COMMAND freegag_synthesized_resources_tests)
+
+  add_executable(freegag_runtime_ownership_tests
+    "tests/runtime_ownership_tests.cpp"
+  )
+  target_include_directories(freegag_runtime_ownership_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(freegag_runtime_ownership_tests PRIVATE SDL3::Headers)
+  add_test(NAME freegag_runtime_ownership COMMAND freegag_runtime_ownership_tests)
 endif()
 
 install(TARGETS freegag DESTINATION ".")

@@ -70,8 +70,6 @@ def format_bytes(data):
 
 def create_source(symbol, function, bitmap):
     return f'''#include "{symbol}.h"
-#include <cstring>
-#include "runtime_services.h"
 
 
 
@@ -84,14 +82,9 @@ constexpr uint8_t {symbol}_data[]{{
     // clang-format on
 }};
 
-std::pair<void *, uint32_t> {function}(RuntimeHeap *heap)
+std::vector<uint8_t> {function}()
 {{
-    constexpr uint32_t size = sizeof({symbol}_data);
-    void *data = allocate_runtime_heap(heap, 0, size);
-    if(data == nullptr)
-        return {{}};
-    std::memcpy(data, {symbol}_data, size);
-    return {{ data, size }};
+    return {{ {symbol}_data, {symbol}_data + sizeof({symbol}_data) }};
 }}
 
 }}

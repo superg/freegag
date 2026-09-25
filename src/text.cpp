@@ -1,4 +1,5 @@
 #include "text.h"
+#include <mutex>
 #include "runtime_internal.h"
 
 
@@ -44,28 +45,17 @@ RuntimeGenericBackend *acquire_runtime_generic_backend(void *identity)
 
 RuntimeGenericBackend *create_runtime_generic_backend(uintptr_t text_address, uint32_t text_size)
 {
-    auto *backend = (RuntimeGenericBackend *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeGenericBackend));
-    RuntimeGenericBackend *result = backend;
-    if(backend != nullptr)
-    {
-        backend->identity = backend;
-        backend->text_size = text_size;
-        backend->text = (const char *)text_address;
-        lock_runtime_mutex_forever(runtime_generic_backend_mutex, runtime_infinite_wait);
-        if(runtime_generic_backend_enabled == 0)
-        {
-            result = nullptr;
-            free_runtime_heap(runtime_process_heap(), 0, backend);
-        }
-        else
-        {
-            backend->next = runtime_generic_backend_head;
-            runtime_generic_backend_head = backend;
-        }
-        unlock_runtime_mutex(runtime_generic_backend_mutex);
-    }
+    std::lock_guard backend_lock(*runtime_generic_backend_mutex);
+    if(runtime_generic_backend_enabled == 0)
+        return nullptr;
+    auto *backend = add_owned_object(runtime_generic_backend_owners);
+    backend->identity = backend;
+    backend->text_size = text_size;
+    backend->text = (const char *)text_address;
+    backend->next = runtime_generic_backend_head;
+    runtime_generic_backend_head = backend;
 
-    return result;
+    return backend;
 }
 
 
@@ -230,9 +220,9 @@ RuntimeGenericBackendChild *create_runtime_generic_backend_child(void *backend_i
         }
         if(default_selection != RUNTIME_GENERIC_TEXT_INTEGER_INVALID && parser_position != RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND && text_search_position != RUNTIME_GENERIC_TEXT_POSITION_NOT_FOUND)
         {
-            child = (RuntimeGenericBackendChild *)allocate_runtime_heap(runtime_process_heap(), runtime_heap_zero_memory, sizeof(RuntimeGenericBackendChild));
-            if(child != nullptr)
             {
+                std::lock_guard backend_lock(*runtime_generic_backend_mutex);
+                child = add_owned_object(backend->owned_children);
                 child->identity = child;
                 child->parent = backend;
                 child->font_identity = font_identity;
@@ -242,13 +232,11 @@ RuntimeGenericBackendChild *create_runtime_generic_backend_child(void *backend_i
                 child->flags |= additional_flags | flags;
                 child->context[0] = context[0];
                 child->context[1] = context[1];
-                lock_runtime_mutex_forever(runtime_generic_backend_mutex, runtime_infinite_wait);
                 child->next = backend->children;
                 backend->children = child;
                 ++backend->child_count;
-                unlock_runtime_mutex(runtime_generic_backend_mutex);
-                build_runtime_generic_backend_child_state(child->identity, 0, nullptr, nullptr, nullptr);
             }
+            build_runtime_generic_backend_child_state(child->identity, 0, nullptr, nullptr, nullptr);
         }
         backend->flags &= ~RUNTIME_GENERIC_BACKEND_LOCKED;
     }
@@ -1381,8 +1369,8 @@ void *destroy_runtime_generic_backend_child(void *identity)
     else
         previous->next = child->next;
     --parent->child_count;
+    remove_owned_object(parent->owned_children, child);
     unlock_runtime_mutex(runtime_generic_backend_mutex);
-    free_runtime_heap(runtime_process_heap(), 0, child);
 
     return (void *)1;
 }
@@ -1410,8 +1398,8 @@ uint32_t destroy_runtime_generic_backend(void *identity)
         next = runtime_generic_backend_head;
     }
     runtime_generic_backend_head = next;
+    remove_owned_object(runtime_generic_backend_owners, backend);
     unlock_runtime_mutex(runtime_generic_backend_mutex);
-    free_runtime_heap(runtime_process_heap(), 0, backend);
 
     return 1;
 }

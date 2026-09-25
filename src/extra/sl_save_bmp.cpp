@@ -1,6 +1,4 @@
 #include "sl_save_bmp.h"
-#include <cstring>
-#include "runtime_services.h"
 
 
 
@@ -224,15 +222,9 @@ constexpr uint8_t sl_save_bmp_data[]{
     // clang-format on
 };
 
-std::pair<void *, uint32_t> synthesize_sl_save_bmp(RuntimeHeap *heap)
+std::vector<uint8_t> synthesize_sl_save_bmp()
 {
-    constexpr uint32_t size = sizeof(sl_save_bmp_data);
-    void *data = allocate_runtime_heap(heap, 0, size);
-    if(data == nullptr)
-        return {};
-    std::memcpy(data, sl_save_bmp_data, size);
-
-    return { data, size };
+    return { sl_save_bmp_data, sl_save_bmp_data + sizeof(sl_save_bmp_data) };
 }
 
 }

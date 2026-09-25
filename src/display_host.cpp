@@ -9,7 +9,6 @@
 #include <format>
 #include <iostream>
 #include <mutex>
-#include <new>
 #include <thread>
 #include <vector>
 #include "host_events.h"
@@ -243,9 +242,24 @@ bool initialize_runtime_graphics()
     operate_display_surface(0, 0, runtime_game_host_context.width, runtime_game_host_context.height, 2);
     reset_runtime_display_state();
     initialize_runtime_pointer_state();
-    runtime_display_thread = new (std::nothrow) std::jthread([] { execute_script_commands(&runtime_display_context); });
-    if(runtime_display_thread == nullptr)
-        return false;
+    runtime_display_thread.emplace(
+        []
+        {
+            try
+            {
+                execute_script_commands(&runtime_display_context);
+            }
+            catch(const std::exception &exception)
+            {
+                std::cerr << "script worker failed: " << exception.what() << '\n';
+                post_application_event(HostApplicationCommand::RUNTIME_FAILURE);
+            }
+            catch(...)
+            {
+                std::cerr << "script worker failed with an unknown exception\n";
+                post_application_event(HostApplicationCommand::RUNTIME_FAILURE);
+            }
+        });
     runtime_scene_control_flags |= RUNTIME_HOST_DISPLAY_READY;
 
     return true;

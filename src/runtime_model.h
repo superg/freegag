@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string_view>
 #include "runtime_types.h"
 
 
@@ -53,9 +54,9 @@ RuntimeTreeNode *begin_runtime_tree_enumeration(void *identity);
 RuntimeTreeNode *get_next_runtime_tree_node(RuntimeTreeNode *root);
 int destroy_runtime_comment_trees();
 intptr_t deactivate_runtime_tree_and_visuals(void *identity, void *second);
-void *find_runtime_tree_identity_by_name_recursive(void *start_identity, const void *name);
-void *find_runtime_tree_descendant_identity_by_name(void *root_identity, const void *name);
-void *find_runtime_tree_root_identity_by_name(const void *name);
+void *find_runtime_tree_identity_by_name_recursive(void *start_identity, std::string_view name);
+void *find_runtime_tree_descendant_identity_by_name(void *root_identity, std::string_view name);
+void *find_runtime_tree_root_identity_by_name(std::string_view name);
 bool has_runtime_pointer_inventory_pack();
 
 }

@@ -411,7 +411,7 @@ RuntimeTreeNode *activate_runtime_tree_with_notifications(const char *resource_n
     RuntimeTreeNode *node = create_runtime_tree_node(resource, parent_selector, tree_name, creation_context);
     if(node != nullptr)
     {
-        if((node->flags & RUNTIME_TREE_INVENTORY_PACK) != 0 || node->name[0] == 0)
+        if((node->flags & RUNTIME_TREE_INVENTORY_PACK) != 0 || node->name.empty())
         {
             set_script_runtime_flags(SCRIPT_RUNTIME_INVENTORY_OPEN, 0);
             set_script_runtime_flags(SCRIPT_RUNTIME_INVENTORY_CLOSE, 0);
@@ -622,15 +622,15 @@ RuntimeScriptOpcodeDisposition execute_simple_runtime_script_opcode(RuntimeComma
 
         destroy_runtime_tree_resources(target);
         const bool root_level = target->parent == (void *)(intptr_t)-1;
-        std::memcpy(first, target->name, sizeof(first));
-        std::memcpy(typed_value, parser->owner->name, 0x20);
-        if(root_level || (reset_runtime_tree_parser_contexts(tree), root_level) || find_runtime_tree_descendant_identity_by_name(tree, first) != nullptr)
+        const std::string target_name = target->name;
+        const std::string owner_name = parser->owner->name;
+        if(root_level || (reset_runtime_tree_parser_contexts(tree), root_level) || find_runtime_tree_descendant_identity_by_name(tree, target_name) != nullptr)
             deactivate_runtime_tree_and_visuals(target, nullptr);
         void *continuation;
         if(root_level)
-            continuation = find_runtime_tree_root_identity_by_name(typed_value);
+            continuation = find_runtime_tree_root_identity_by_name(owner_name);
         else
-            continuation = find_runtime_tree_descendant_identity_by_name(tree, typed_value);
+            continuation = find_runtime_tree_descendant_identity_by_name(tree, owner_name);
         if(continuation == nullptr)
             state->active_script_link = nullptr;
         rebuild_runtime_pointer_resources();

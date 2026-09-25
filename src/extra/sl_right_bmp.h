@@ -1,15 +1,13 @@
 #pragma once
 
 #include <cstdint>
-#include <utility>
+#include <vector>
 
 
 
 namespace freegag
 {
 
-class RuntimeHeap;
-
-std::pair<void *, uint32_t> synthesize_sl_right_bmp(RuntimeHeap *heap);
+std::vector<uint8_t> synthesize_sl_right_bmp();
 
 }

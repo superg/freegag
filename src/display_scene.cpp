@@ -1,11 +1,40 @@
 #include "display_scene.h"
-#include <new>
+#include <exception>
+#include <iostream>
+#include <mutex>
+#include "host_events.h"
 #include "runtime_internal.h"
 
 
 
 namespace freegag
 {
+
+std::unique_ptr<uint8_t[]> create_display_scene_buffer(size_t size, bool zeroed = false)
+{
+    return zeroed ? std::make_unique<uint8_t[]>(size) : std::make_unique_for_overwrite<uint8_t[]>(size);
+}
+
+
+void *add_display_scene_buffer(DisplaySceneNode *node, std::unique_ptr<uint8_t[]> buffer)
+{
+    void *result = buffer.get();
+    node->owned_buffers.push_back(std::move(buffer));
+
+    return result;
+}
+
+
+void *add_display_scene_buffer(DisplaySceneNode *node, size_t size, bool zeroed = false)
+{
+    return add_display_scene_buffer(node, create_display_scene_buffer(size, zeroed));
+}
+
+
+bool remove_display_scene_buffer(DisplaySceneNode *node, const void *buffer)
+{
+    return std::erase_if(node->owned_buffers, [buffer](const std::unique_ptr<uint8_t[]> &candidate) { return candidate.get() == buffer; }) != 0;
+}
 
 uint32_t acquire_display_lock(DisplayRectangle *primary_rectangle, DisplayRectangle *secondary_rectangle, uint32_t *rectangle_flags)
 {
@@ -421,7 +450,7 @@ DisplaySceneNode *lock_display_scene_node(intptr_t identifier)
     {
         bool busy = false;
         DisplaySceneNode *result = nullptr;
-        lock_runtime_mutex(display_lock_mutex);
+        std::unique_lock display_lock(*display_lock_mutex);
         for(DisplaySceneNode *node = display_scene_head; node != nullptr; node = node->next)
         {
             if(node->identifier == identifier)
@@ -439,7 +468,7 @@ DisplaySceneNode *lock_display_scene_node(intptr_t identifier)
                 break;
             }
         }
-        unlock_runtime_mutex(display_lock_mutex);
+        display_lock.unlock();
         if(!busy)
             return result;
         runtime_sleep(5);
@@ -653,7 +682,7 @@ uint32_t begin_display_scene_update(intptr_t identifier)
         return DISPLAY_OPERATION_FAILED;
     while(true)
     {
-        lock_runtime_mutex(display_lock_mutex);
+        std::unique_lock display_lock(*display_lock_mutex);
         uint32_t result = display_lock_flags & DISPLAY_SCENE_LOCK_RELEASE_PENDING;
         if(result == DISPLAY_OPERATION_SUCCESS)
         {
@@ -678,7 +707,7 @@ uint32_t begin_display_scene_update(intptr_t identifier)
                 }
             }
         }
-        unlock_runtime_mutex(display_lock_mutex);
+        display_lock.unlock();
         if(result != DISPLAY_OPERATION_RELEASE_PENDING)
             return result;
         wait_runtime_event(display_lock_release_event);
@@ -760,7 +789,7 @@ uint32_t add_display_scene_callback(intptr_t identifier, int (*callback)(Display
         return DISPLAY_OPERATION_FAILED;
     while(true)
     {
-        lock_runtime_mutex(display_lock_mutex);
+        std::unique_lock display_lock(*display_lock_mutex);
         uint32_t result = display_lock_flags & DISPLAY_SCENE_LOCK_RELEASE_PENDING;
         if(result == DISPLAY_OPERATION_SUCCESS)
         {
@@ -773,58 +802,45 @@ uint32_t add_display_scene_callback(intptr_t identifier, int (*callback)(Display
                 DisplaySceneCallbackNode *previous = node->callbacks;
                 for(DisplaySceneCallbackNode *entry = node->callbacks; entry != nullptr; entry = entry->next)
                     previous = entry;
-                RuntimeHeap *heap = runtime_process_heap();
-                auto *entry = (DisplaySceneCallbackNode *)allocate_runtime_heap(heap, 0, context_size + sizeof(DisplaySceneCallbackNode));
-                if(entry != nullptr)
+                auto *entry = add_owned_object(node->owned_callbacks);
+                entry->identity = (uintptr_t)entry;
+                entry->next = nullptr;
+                entry->flags = flags;
+                entry->callback = callback;
+                if(context == nullptr)
                 {
-                    entry->identity = (uintptr_t)entry;
-                    entry->next = nullptr;
-                    entry->flags = flags;
-                    entry->callback = callback;
-                    if(context == nullptr)
-                    {
-                        entry->context = nullptr;
-                    }
+                    entry->context = nullptr;
+                }
+                else
+                {
+                    entry->owned_context.resize(context_size);
+                    std::memcpy(entry->owned_context.data(), context, context_size);
+                    entry->context = entry->owned_context.data();
+                }
+                ++node->state_60;
+                result = DISPLAY_OPERATION_SUCCESS;
+                if((flags & DISPLAY_SCENE_CALLBACK_NO_BUFFER_SWAP) == 0)
+                {
+                    intptr_t *buffer_position;
+                    if(node->callback_current_position == 0)
+                        buffer_position = &node->callback_current_position;
+                    else if(node->callback_alternate_position == 0)
+                        buffer_position = &node->callback_alternate_position;
                     else
+                        buffer_position = nullptr;
+                    if(buffer_position != nullptr)
                     {
-                        entry->context = entry + 1;
-                        std::memcpy(entry->context, context, context_size);
-                    }
-                    ++node->state_60;
-                    result = DISPLAY_OPERATION_SUCCESS;
-                    if((flags & DISPLAY_SCENE_CALLBACK_NO_BUFFER_SWAP) == 0)
-                    {
-                        intptr_t *buffer_position;
-                        if(node->callback_current_position == 0)
-                            buffer_position = &node->callback_current_position;
-                        else if(node->callback_alternate_position == 0)
-                            buffer_position = &node->callback_alternate_position;
-                        else
-                            buffer_position = nullptr;
-                        if(buffer_position != nullptr)
-                        {
-                            const size_t pixel_bytes = (size_t)(node->rectangle_callback_format.bits_per_pixel >> 3);
-                            void *buffer = allocate_runtime_heap(heap, 0, (size_t)node->width * (size_t)node->height * pixel_bytes);
-                            *buffer_position = (intptr_t)buffer;
-                            if(buffer == nullptr)
-                            {
-                                --node->state_60;
-                                free_runtime_heap(heap, 0, entry);
-                                result = DISPLAY_OPERATION_FAILED;
-                            }
-                        }
-                    }
-                    if(result == DISPLAY_OPERATION_SUCCESS)
-                    {
-                        if(previous == nullptr)
-                            node->callbacks = entry;
-                        else
-                            previous->next = entry;
+                        const size_t pixel_bytes = (size_t)(node->rectangle_callback_format.bits_per_pixel >> 3);
+                        *buffer_position = (intptr_t)add_display_scene_buffer(node, (size_t)node->width * (size_t)node->height * pixel_bytes);
                     }
                 }
+                if(previous == nullptr)
+                    node->callbacks = entry;
+                else
+                    previous->next = entry;
             }
         }
-        unlock_runtime_mutex(display_lock_mutex);
+        display_lock.unlock();
         if(result != DISPLAY_OPERATION_RELEASE_PENDING)
             return result;
         wait_runtime_event(display_lock_release_event);
@@ -1433,7 +1449,7 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
             wait_runtime_event(display_lock_release_event);
         if(previous_mode == DISPLAY_SCENE_LOCK_ACQUIRED)
             runtime_sleep(5);
-        lock_runtime_mutex(display_lock_mutex);
+        std::unique_lock display_lock(*display_lock_mutex);
         previous_mode = display_lock_flags & DISPLAY_SCENE_LOCK_MODE_MASK;
         if(previous_mode == 0)
         {
@@ -1476,97 +1492,90 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
             }
             if(!matching_scene)
             {
-                RuntimeHeap *heap = runtime_process_heap();
-                auto *node = (DisplaySceneNode *)allocate_runtime_heap(heap, 8, sizeof(DisplaySceneNode));
-                if(node != nullptr)
+                auto *node = add_owned_object(display_scene_host_state.owned_nodes);
+                uint32_t bytes_per_pixel = format->bits_per_pixel >> 3;
+                uint32_t pixel_bytes;
+                if(requested_index == DISPLAY_SCENE_ROOT_INDEX)
                 {
-                    uint32_t bytes_per_pixel = format->bits_per_pixel >> 3;
-                    uint32_t pixel_bytes;
+                    pixel_bytes = bytes_per_pixel * (uint32_t)display_height * (uint32_t)display_width;
+                    node->callback_first_position = display_scene_root_primary_position;
+                    node->sync_secondary_position = (int32_t)(bytes_per_pixel * display_width);
+                    node->width = display_width;
+                    node->height = display_height;
+                }
+                else
+                {
+                    pixel_bytes = bytes_per_pixel * height * width;
+                    void *pixels = add_display_scene_buffer(node, pixel_bytes);
+                    node->callback_first_position = (intptr_t)pixels;
+                    node->sync_secondary_position = (int32_t)(bytes_per_pixel * width);
+                    node->width = (int32_t)width;
+                    node->height = (int32_t)height;
+                    node->x = requested_x;
+                    node->y = y;
+                    node->previous_x = requested_x;
+                    node->previous_y = y;
+                }
+                if(node->callback_first_position != 0 && requested_storage == DisplaySceneStorage::XRGB_COMPOSITION)
+                {
+                    const size_t indexed_bytes = (size_t)node->width * (size_t)node->height;
+                    node->indexed_backing = (intptr_t)add_display_scene_buffer(node, indexed_bytes, true);
+                }
+                if((node->callback_first_position == 0 && requested_index != DISPLAY_SCENE_ROOT_INDEX) || (requested_storage == DisplaySceneStorage::XRGB_COMPOSITION && node->indexed_backing == 0))
+                {
+                    if(node->callback_first_position != 0 && requested_index != DISPLAY_SCENE_ROOT_INDEX)
+                        remove_display_scene_buffer(node, (void *)(uintptr_t)node->callback_first_position);
+                    remove_owned_object(display_scene_host_state.owned_nodes, node);
+                }
+                else
+                {
+                    if(node->callback_first_position != 0)
+                    {
+                        if((flags & DISPLAY_SCENE_PRIMARY) != 0)
+                            std::memset((void *)(uintptr_t)node->callback_first_position, 0, pixel_bytes);
+                        if(requested_index == DISPLAY_SCENE_ROOT_INDEX)
+                            display_scene_root_secondary_position = node->sync_secondary_position;
+                    }
+                    node->callback_position = node->callback_first_position;
+                    node->storage = requested_storage;
+                    node->identifier = (intptr_t)node;
+                    node->surface = &display_scene_surface_state;
+                    node->flags = (flags & ~(DISPLAY_SCENE_XRGB_COMPOSITION | DISPLAY_SCENE_PRIMARY_OWNER | DISPLAY_SCENE_PRIMARY | DISPLAY_SCENE_INDEXED)) | DISPLAY_SCENE_UPDATE_PENDING;
+                    node->scene_index = requested_index;
+                    node->accumulated_rectangle.left = node->width;
+                    node->accumulated_rectangle.top = node->height;
+                    if(owner != 0)
+                    {
+                        if((flags & DISPLAY_SCENE_PRIMARY_OWNER) != 0 && node->primary_owner == 0)
+                            node->primary_owner = owner;
+                        node->owners[0] = owner;
+                        ++node->owner_count;
+                        node->flags |= flags & ~(DISPLAY_SCENE_PRIMARY_OWNER | DISPLAY_SCENE_PRIMARY | DISPLAY_SCENE_PRESERVE_POSITION | DISPLAY_SCENE_PRESERVE_DIMENSIONS);
+                        descriptor->x = 0;
+                        descriptor->y = 0;
+                        descriptor->width = (int16_t)width;
+                        descriptor->height = (int16_t)height;
+                        descriptor->pixels = node->callback_first_position;
+                        descriptor->bits_per_pixel = format->bits_per_pixel;
+                        descriptor->stride = width;
+                        descriptor->indexed_pixels = node->indexed_backing;
+                        descriptor->indexed_stride = (uint32_t)node->width;
+                    }
                     if(requested_index == DISPLAY_SCENE_ROOT_INDEX)
-                    {
-                        pixel_bytes = bytes_per_pixel * (uint32_t)display_height * (uint32_t)display_width;
                         display_scene_root = node;
-                        node->callback_first_position = display_scene_root_primary_position;
-                        node->sync_secondary_position = (int32_t)(bytes_per_pixel * display_width);
-                        node->width = display_width;
-                        node->height = display_height;
+                    ++display_scene_count;
+                    if(previous == nullptr)
+                    {
+                        node->next = display_scene_head;
+                        display_scene_head = node;
                     }
                     else
                     {
-                        pixel_bytes = bytes_per_pixel * height * width;
-                        void *pixels = allocate_runtime_heap(heap, 0, pixel_bytes);
-                        node->callback_first_position = (intptr_t)pixels;
-                        if(pixels != nullptr)
-                        {
-                            node->sync_secondary_position = (int32_t)(bytes_per_pixel * width);
-                            node->width = (int32_t)width;
-                            node->height = (int32_t)height;
-                            node->x = requested_x;
-                            node->y = y;
-                            node->previous_x = requested_x;
-                            node->previous_y = y;
-                        }
+                        node->next = previous->next;
+                        previous->next = node;
                     }
-                    if(node->callback_first_position != 0 && requested_storage == DisplaySceneStorage::XRGB_COMPOSITION)
-                    {
-                        const size_t indexed_bytes = (size_t)node->width * (size_t)node->height;
-                        node->indexed_backing = (intptr_t)allocate_runtime_heap(heap, runtime_heap_zero_memory, indexed_bytes);
-                    }
-                    if((node->callback_first_position == 0 && requested_index != DISPLAY_SCENE_ROOT_INDEX)
-                        || (requested_storage == DisplaySceneStorage::XRGB_COMPOSITION && node->indexed_backing == 0))
-                    {
-                        if(node->callback_first_position != 0 && requested_index != DISPLAY_SCENE_ROOT_INDEX)
-                            free_runtime_heap(heap, 0, (void *)(uintptr_t)node->callback_first_position);
-                        free_runtime_heap(heap, 0, node);
-                    }
-                    else
-                    {
-                        if(node->callback_first_position != 0)
-                        {
-                            if((flags & DISPLAY_SCENE_PRIMARY) != 0)
-                                std::memset((void *)(uintptr_t)node->callback_first_position, 0, pixel_bytes);
-                            if(requested_index == DISPLAY_SCENE_ROOT_INDEX)
-                                display_scene_root_secondary_position = node->sync_secondary_position;
-                        }
-                        node->callback_position = node->callback_first_position;
-                        node->storage = requested_storage;
-                        node->identifier = (intptr_t)node;
-                        node->surface = &display_scene_surface_state;
-                        node->flags = (flags & ~(DISPLAY_SCENE_XRGB_COMPOSITION | DISPLAY_SCENE_PRIMARY_OWNER | DISPLAY_SCENE_PRIMARY | DISPLAY_SCENE_INDEXED)) | DISPLAY_SCENE_UPDATE_PENDING;
-                        node->scene_index = requested_index;
-                        node->accumulated_rectangle.left = node->width;
-                        node->accumulated_rectangle.top = node->height;
-                        if(owner != 0)
-                        {
-                            if((flags & DISPLAY_SCENE_PRIMARY_OWNER) != 0 && node->primary_owner == 0)
-                                node->primary_owner = owner;
-                            node->owners[0] = owner;
-                            ++node->owner_count;
-                            node->flags |= flags & ~(DISPLAY_SCENE_PRIMARY_OWNER | DISPLAY_SCENE_PRIMARY | DISPLAY_SCENE_PRESERVE_POSITION | DISPLAY_SCENE_PRESERVE_DIMENSIONS);
-                            descriptor->x = 0;
-                            descriptor->y = 0;
-                            descriptor->width = (int16_t)width;
-                            descriptor->height = (int16_t)height;
-                            descriptor->pixels = node->callback_first_position;
-                            descriptor->bits_per_pixel = format->bits_per_pixel;
-                            descriptor->stride = width;
-                            descriptor->indexed_pixels = node->indexed_backing;
-                            descriptor->indexed_stride = (uint32_t)node->width;
-                        }
-                        ++display_scene_count;
-                        if(previous == nullptr)
-                        {
-                            node->next = display_scene_head;
-                            display_scene_head = node;
-                        }
-                        else
-                        {
-                            node->next = previous->next;
-                            previous->next = node;
-                        }
-                        configure_display_scene_format(node, format);
-                        result = node;
-                    }
+                    configure_display_scene_format(node, format);
+                    result = node;
                 }
             }
             else
@@ -1625,9 +1634,11 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                                 void *current;
                                 void *alternate;
                                 void *indexed_backing;
-                                bool allocation_success = true;
+                                std::unique_ptr<uint8_t[]> owned_primary;
+                                std::unique_ptr<uint8_t[]> owned_current;
+                                std::unique_ptr<uint8_t[]> owned_alternate;
+                                std::unique_ptr<uint8_t[]> owned_indexed_backing;
                                 const bool dimensions_changed = existing->width != (int32_t)width || existing->height != (int32_t)height;
-                                RuntimeHeap *heap = runtime_process_heap();
                                 if(!dimensions_changed)
                                 {
                                     primary = (void *)(uintptr_t)existing->callback_first_position;
@@ -1642,87 +1653,77 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
                                     current = nullptr;
                                     alternate = nullptr;
                                     indexed_backing = nullptr;
-                                    primary = allocate_runtime_heap(heap, 0, pixel_bytes);
-                                    allocation_success = primary != nullptr;
-                                    if(had_current && allocation_success)
+                                    owned_primary = create_display_scene_buffer(pixel_bytes);
+                                    primary = owned_primary.get();
+                                    if(had_current)
                                     {
-                                        current = allocate_runtime_heap(heap, 0, pixel_bytes);
-                                        if(current == nullptr)
-                                            allocation_success = false;
+                                        owned_current = create_display_scene_buffer(pixel_bytes);
+                                        current = owned_current.get();
                                     }
-                                    if(had_alternate && allocation_success)
+                                    if(had_alternate)
                                     {
-                                        alternate = allocate_runtime_heap(heap, 0, pixel_bytes);
-                                        if(alternate == nullptr)
-                                            allocation_success = false;
+                                        owned_alternate = create_display_scene_buffer(pixel_bytes);
+                                        alternate = owned_alternate.get();
                                     }
-                                    if(existing->storage == DisplaySceneStorage::XRGB_COMPOSITION && allocation_success)
+                                    if(existing->storage == DisplaySceneStorage::XRGB_COMPOSITION)
                                     {
                                         const size_t indexed_bytes = (size_t)width * (size_t)height;
-                                        indexed_backing = allocate_runtime_heap(heap, runtime_heap_zero_memory, indexed_bytes);
-                                        if(indexed_backing == nullptr)
-                                            allocation_success = false;
+                                        owned_indexed_backing = create_display_scene_buffer(indexed_bytes, true);
+                                        indexed_backing = owned_indexed_backing.get();
                                     }
                                 }
-                                if(allocation_success)
+                                if(dimensions_changed)
                                 {
-                                    if(dimensions_changed)
-                                    {
-                                        if(existing->callback_alternate_position != 0)
-                                            free_runtime_heap(heap, 0, (void *)(uintptr_t)existing->callback_alternate_position);
-                                        if(existing->callback_current_position != 0)
-                                            free_runtime_heap(heap, 0, (void *)(uintptr_t)existing->callback_current_position);
-                                        free_runtime_heap(heap, 0, (void *)(uintptr_t)existing->callback_first_position);
-                                        if(existing->indexed_backing != 0)
-                                            free_runtime_heap(heap, 0, (void *)(uintptr_t)existing->indexed_backing);
-                                    }
-                                    existing->callback_first_position = (intptr_t)primary;
-                                    existing->callback_current_position = (intptr_t)current;
-                                    existing->callback_alternate_position = (intptr_t)alternate;
-                                    existing->indexed_backing = (intptr_t)indexed_backing;
-                                    queue_display_rectangle(&old_rectangle);
-                                    if((flags & DISPLAY_SCENE_PRIMARY_OWNER) != 0 && existing->primary_owner == 0)
-                                        existing->primary_owner = owner;
-                                    if((flags & DISPLAY_SCENE_PRIMARY) != 0)
-                                    {
-                                        std::memset(primary, 0, pixel_bytes);
-                                        if(indexed_backing != nullptr)
-                                            std::memset(indexed_backing, 0, (size_t)width * height);
-                                    }
-                                    existing->owners[0] = owner;
-                                    existing->owner_count = 1;
-                                    existing->reference_count = 0;
-                                    existing->callback_position = (intptr_t)primary;
-                                    existing->sync_secondary_position = (int32_t)((format->bits_per_pixel >> 3) * width);
-                                    existing->width = width;
-                                    existing->height = height;
-                                    existing->x = requested_x;
-                                    existing->y = y;
-                                    existing->previous_x = requested_x;
-                                    existing->previous_y = y;
-                                    existing->flags = flags | DISPLAY_SCENE_UPDATE_PENDING;
-                                    descriptor->x = 0;
-                                    descriptor->y = 0;
-                                    descriptor->width = (int16_t)width;
-                                    descriptor->height = (int16_t)height;
-                                    descriptor->pixels = (intptr_t)primary;
-                                    descriptor->bits_per_pixel = format->bits_per_pixel;
-                                    descriptor->stride = width;
-                                    descriptor->indexed_pixels = existing->indexed_backing;
-                                    descriptor->indexed_stride = (uint32_t)existing->width;
-                                    result = existing;
+                                    add_display_scene_buffer(existing, std::move(owned_primary));
+                                    if(owned_current != nullptr)
+                                        add_display_scene_buffer(existing, std::move(owned_current));
+                                    if(owned_alternate != nullptr)
+                                        add_display_scene_buffer(existing, std::move(owned_alternate));
+                                    if(owned_indexed_backing != nullptr)
+                                        add_display_scene_buffer(existing, std::move(owned_indexed_backing));
+                                    if(existing->callback_alternate_position != 0)
+                                        remove_display_scene_buffer(existing, (void *)(uintptr_t)existing->callback_alternate_position);
+                                    if(existing->callback_current_position != 0)
+                                        remove_display_scene_buffer(existing, (void *)(uintptr_t)existing->callback_current_position);
+                                    remove_display_scene_buffer(existing, (void *)(uintptr_t)existing->callback_first_position);
+                                    if(existing->indexed_backing != 0)
+                                        remove_display_scene_buffer(existing, (void *)(uintptr_t)existing->indexed_backing);
                                 }
-                                else
+                                existing->callback_first_position = (intptr_t)primary;
+                                existing->callback_current_position = (intptr_t)current;
+                                existing->callback_alternate_position = (intptr_t)alternate;
+                                existing->indexed_backing = (intptr_t)indexed_backing;
+                                queue_display_rectangle(&old_rectangle);
+                                if((flags & DISPLAY_SCENE_PRIMARY_OWNER) != 0 && existing->primary_owner == 0)
+                                    existing->primary_owner = owner;
+                                if((flags & DISPLAY_SCENE_PRIMARY) != 0)
                                 {
-                                    if(alternate != nullptr)
-                                        free_runtime_heap(heap, 0, alternate);
-                                    if(current != nullptr)
-                                        free_runtime_heap(heap, 0, current);
-                                    if(primary != nullptr)
-                                        free_runtime_heap(heap, 0, primary);
+                                    std::memset(primary, 0, pixel_bytes);
                                     if(indexed_backing != nullptr)
-                                        free_runtime_heap(heap, 0, indexed_backing);
+                                        std::memset(indexed_backing, 0, (size_t)width * height);
                                 }
+                                existing->owners[0] = owner;
+                                existing->owner_count = 1;
+                                existing->reference_count = 0;
+                                existing->callback_position = (intptr_t)primary;
+                                existing->sync_secondary_position = (int32_t)((format->bits_per_pixel >> 3) * width);
+                                existing->width = width;
+                                existing->height = height;
+                                existing->x = requested_x;
+                                existing->y = y;
+                                existing->previous_x = requested_x;
+                                existing->previous_y = y;
+                                existing->flags = flags | DISPLAY_SCENE_UPDATE_PENDING;
+                                descriptor->x = 0;
+                                descriptor->y = 0;
+                                descriptor->width = (int16_t)width;
+                                descriptor->height = (int16_t)height;
+                                descriptor->pixels = (intptr_t)primary;
+                                descriptor->bits_per_pixel = format->bits_per_pixel;
+                                descriptor->stride = width;
+                                descriptor->indexed_pixels = existing->indexed_backing;
+                                descriptor->indexed_stride = (uint32_t)existing->width;
+                                result = existing;
                             }
                         }
                         else if(owner == 0)
@@ -1762,7 +1763,7 @@ DisplaySceneNode *acquire_display_scene_node(uint32_t index, int32_t x, int32_t 
             if(result != nullptr && (result->scene_index != DISPLAY_SCENE_ROOT_INDEX || result->reference_count == 0))
                 ++result->reference_count;
         }
-        unlock_runtime_mutex(display_lock_mutex);
+        display_lock.unlock();
         if((previous_mode & DISPLAY_SCENE_LOCK_MODE_MASK) != 0)
             continue;
         if(!locked_node)
@@ -1800,25 +1801,12 @@ uint32_t *initialize_display_scene_host(intptr_t primary_position, const Display
     display_scene_root = nullptr;
     display_scene_head = nullptr;
 
-    display_lock_mutex = new (std::nothrow) RuntimeMutex;
-    display_lock_release_event = new (std::nothrow) RuntimeManualResetEvent(true);
-    if(display_lock_mutex == nullptr || display_lock_release_event == nullptr)
-    {
-        delete display_lock_release_event;
-        delete display_lock_mutex;
-        display_lock_release_event = nullptr;
-        display_lock_mutex = nullptr;
-        return nullptr;
-    }
-    display_lock_gate_event = new (std::nothrow) RuntimeManualResetEvent(true);
-    if(display_lock_gate_event == nullptr)
-    {
-        delete display_lock_release_event;
-        delete display_lock_mutex;
-        display_lock_release_event = nullptr;
-        display_lock_mutex = nullptr;
-        return nullptr;
-    }
+    display_scene_host_state.owned_lock_mutex.emplace();
+    display_scene_host_state.owned_lock_release_event.emplace(true);
+    display_scene_host_state.owned_lock_gate_event.emplace(true);
+    display_lock_mutex = &*display_scene_host_state.owned_lock_mutex;
+    display_lock_release_event = &*display_scene_host_state.owned_lock_release_event;
+    display_lock_gate_event = &*display_scene_host_state.owned_lock_gate_event;
 
     display_width = width;
     display_height = height;
@@ -1826,15 +1814,31 @@ uint32_t *initialize_display_scene_host(intptr_t primary_position, const Display
     display_scene_surface_state.height = height;
     display_lock_flags = DISPLAY_SCENE_HOST_INITIALIZED;
     display_scene_root_primary_position = primary_position;
-    display_scene_root = acquire_display_scene_node(0, 0, 0, 0, 0, 1, 0, nullptr, format);
-    if(display_scene_root == nullptr)
+    try
     {
-        delete display_lock_release_event;
-        delete display_lock_gate_event;
-        delete display_lock_mutex;
+        display_scene_root = acquire_display_scene_node(0, 0, 0, 0, 0, 1, 0, nullptr, format);
+    }
+    catch(...)
+    {
+        display_scene_host_state.owned_nodes.clear();
         display_lock_release_event = nullptr;
         display_lock_gate_event = nullptr;
         display_lock_mutex = nullptr;
+        display_scene_host_state.owned_lock_release_event.reset();
+        display_scene_host_state.owned_lock_gate_event.reset();
+        display_scene_host_state.owned_lock_mutex.reset();
+        display_lock_flags = 0;
+        throw;
+    }
+    if(display_scene_root == nullptr)
+    {
+        display_scene_host_state.owned_nodes.clear();
+        display_lock_release_event = nullptr;
+        display_lock_gate_event = nullptr;
+        display_lock_mutex = nullptr;
+        display_scene_host_state.owned_lock_release_event.reset();
+        display_scene_host_state.owned_lock_gate_event.reset();
+        display_scene_host_state.owned_lock_mutex.reset();
         display_lock_flags = 0;
         return nullptr;
     }
@@ -1843,20 +1847,42 @@ uint32_t *initialize_display_scene_host(intptr_t primary_position, const Display
         display_scene_synchronize = synchronize;
         display_scene_sync_context = context;
         display_scene_worker_interval = worker_interval;
-        display_scene_worker_thread = new (std::nothrow) std::jthread([] { run_display_scene_worker(&display_lock_flags); });
-        if(display_scene_worker_thread == nullptr)
+        try
+        {
+            display_scene_host_state.owned_worker_thread.emplace(
+                []
+                {
+                    try
+                    {
+                        run_display_scene_worker(&display_lock_flags);
+                    }
+                    catch(const std::exception &exception)
+                    {
+                        std::cerr << "display worker failed: " << exception.what() << '\n';
+                        post_application_event(HostApplicationCommand::RUNTIME_FAILURE);
+                    }
+                    catch(...)
+                    {
+                        std::cerr << "display worker failed with an unknown exception\n";
+                        post_application_event(HostApplicationCommand::RUNTIME_FAILURE);
+                    }
+                });
+        }
+        catch(...)
         {
             display_lock_flags |= DISPLAY_SCENE_HOST_SHUTDOWN_REQUESTED;
             release_display_scene_node((intptr_t)display_scene_root, 0);
-            delete display_lock_release_event;
-            delete display_lock_gate_event;
-            delete display_lock_mutex;
+            display_scene_host_state.owned_nodes.clear();
             display_lock_release_event = nullptr;
             display_lock_gate_event = nullptr;
             display_lock_mutex = nullptr;
+            display_scene_host_state.owned_lock_release_event.reset();
+            display_scene_host_state.owned_lock_gate_event.reset();
+            display_scene_host_state.owned_lock_mutex.reset();
             display_lock_flags = 0;
-            return nullptr;
+            throw;
         }
+        display_scene_worker_thread = &*display_scene_host_state.owned_worker_thread;
     }
     display_clip_bounds = { 0, 0, width, height };
     display_pending_rectangle.left = width;
@@ -1871,26 +1897,26 @@ uint32_t shutdown_display_scene_host()
     if((display_lock_flags & DISPLAY_SCENE_HOST_INITIALIZED) == 0)
         return DISPLAY_OPERATION_FAILED;
     lock_runtime_mutex(display_lock_mutex);
-    if(display_scene_count != 1)
-    {
-        unlock_runtime_mutex(display_lock_mutex);
-        return DISPLAY_OPERATION_FAILED;
-    }
+    const bool root_is_only_scene = display_scene_count == 1;
     display_lock_flags = (display_lock_flags & ~DISPLAY_SCENE_HOST_INITIALIZED) | DISPLAY_SCENE_HOST_SHUTDOWN_REQUESTED;
     unlock_runtime_mutex(display_lock_mutex);
     if(display_scene_worker_thread != nullptr)
     {
-        display_scene_worker_thread->join();
-        delete display_scene_worker_thread;
+        if(display_scene_worker_thread->joinable())
+            display_scene_worker_thread->join();
         display_scene_worker_thread = nullptr;
+        display_scene_host_state.owned_worker_thread.reset();
     }
+    if(!root_is_only_scene)
+        return DISPLAY_OPERATION_FAILED;
     release_display_scene_node((intptr_t)display_scene_root, 0);
-    delete display_lock_release_event;
-    delete display_lock_gate_event;
-    delete display_lock_mutex;
+    display_scene_host_state.owned_nodes.clear();
     display_lock_release_event = nullptr;
     display_lock_gate_event = nullptr;
     display_lock_mutex = nullptr;
+    display_scene_host_state.owned_lock_release_event.reset();
+    display_scene_host_state.owned_lock_gate_event.reset();
+    display_scene_host_state.owned_lock_mutex.reset();
 
     return DISPLAY_OPERATION_SUCCESS;
 }
@@ -2050,25 +2076,9 @@ uint32_t release_display_scene_node(intptr_t identifier, intptr_t owner)
                                     display_scene_head = next;
                                 else
                                     previous->next = next;
-                                RuntimeHeap *heap = runtime_process_heap();
-                                DisplaySceneCallbackNode *callback = node->callbacks;
-                                while(callback != nullptr)
-                                {
-                                    DisplaySceneCallbackNode *next_callback = callback->next;
-                                    free_runtime_heap(heap, 0, callback);
-                                    callback = next_callback;
-                                }
-                                if(node->callback_alternate_position != 0)
-                                    free_runtime_heap(heap, 0, (void *)(uintptr_t)node->callback_alternate_position);
-                                if(node->callback_current_position != 0)
-                                    free_runtime_heap(heap, 0, (void *)(uintptr_t)node->callback_current_position);
                                 if((int32_t)node->scene_index == DISPLAY_SCENE_ROOT_INDEX)
                                     display_scene_root = nullptr;
-                                else
-                                    free_runtime_heap(heap, 0, (void *)(uintptr_t)node->callback_first_position);
-                                if(node->indexed_backing != 0)
-                                    free_runtime_heap(heap, 0, (void *)(uintptr_t)node->indexed_backing);
-                                free_runtime_heap(heap, 0, node);
+                                remove_owned_object(display_scene_host_state.owned_nodes, node);
                                 retained_node = nullptr;
                             }
                         }

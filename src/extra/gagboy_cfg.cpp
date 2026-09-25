@@ -1,6 +1,4 @@
 #include "gagboy_cfg.h"
-#include <cstring>
-#include "runtime_services.h"
 
 
 
@@ -27,15 +25,11 @@ event=e_RUN /GAME:XTETDLL.DLL:GAGBoy::Score /QUIT;
 [END]
 )";
 
-std::pair<void *, uint32_t> synthesize_gagboy_cfg(RuntimeHeap *heap)
+std::vector<uint8_t> synthesize_gagboy_cfg()
 {
-    constexpr uint32_t size = sizeof(gagboy_cfg_data) - 1;
-    void *data = allocate_runtime_heap(heap, 0, size);
-    if(data == nullptr)
-        return {};
-    std::memcpy(data, gagboy_cfg_data, size);
+    const auto *data = (const uint8_t *)gagboy_cfg_data;
 
-    return { data, size };
+    return { data, data + sizeof(gagboy_cfg_data) - 1 };
 }
 
 }

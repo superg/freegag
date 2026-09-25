@@ -8,7 +8,7 @@
 namespace freegag
 {
 
-RuntimeMediaBackend *create_runtime_bitmap_backend(uint32_t unused, uint32_t extension_bytes, void *bitmap_data);
+RuntimeMediaBackend *create_runtime_bitmap_backend(void *bitmap_data);
 uint32_t configure_runtime_bitmap_backend(void *identity, const DisplaySceneDescriptor *descriptor, void *callback, uint32_t flags);
 uint32_t configure_runtime_animation_backend(void *identity, const DisplaySceneDescriptor *descriptor, const void *comparison_palette, uint32_t flags, RuntimeAnimationCallback callback);
 void configure_runtime_resource_palette(RuntimeResourceObject *resource);
@@ -27,7 +27,8 @@ void decode_runtime_animation_literal(RuntimeMediaBackend *backend);
 void decode_runtime_animation_byte_run(RuntimeMediaBackend *backend);
 void decode_runtime_animation_delta_flc(RuntimeMediaBackend *backend);
 void decode_runtime_animation_mvz(RuntimeMediaBackend *backend, bool packet_counted);
-RuntimeAnimationBackend *create_runtime_animation_backend(uint32_t unused, void *data, uint32_t extension_bytes, uint32_t storage);
+RuntimeAnimationBackend *create_runtime_animation_backend(void *data, uint32_t storage);
+void stop_runtime_media_workers();
 RuntimeMediaBackend *acquire_runtime_media_backend(void *identity);
 uint32_t get_runtime_media_backend_type(void *identity);
 uint8_t classify_runtime_media_data(const void *data, size_t size);
