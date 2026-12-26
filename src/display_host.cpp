@@ -220,7 +220,7 @@ bool initialize_runtime_graphics()
     runtime_game_host_context.bits_per_pixel = 32;
 
     runtime_display_host = initialize_display_scene_host((intptr_t)surface, descriptor, runtime_game_host_context.width, runtime_game_host_context.height,
-        (int (*)(void *, void *, uint32_t)) & update_runtime_target, &runtime_game_host_context, 0x0f);
+        (int (*)(void *, void *, uint32_t))&update_runtime_target, &runtime_game_host_context, 0x0f);
     if(runtime_display_host == nullptr)
         return false;
 

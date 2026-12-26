@@ -2633,7 +2633,8 @@ void apply_encoding_metadata(Animation &animation)
         else
         {
             if(std::any_of(frame.chunks.begin(), frame.chunks.end(),
-                   [](const ChunkPlan &chunk) {
+                   [](const ChunkPlan &chunk)
+                   {
                        return chunk.kind == ChunkKind::Postage || chunk.kind == ChunkKind::Palette || chunk.kind == ChunkKind::ByteRun || chunk.kind == ChunkKind::Delta
                            || chunk.kind == ChunkKind::Copy;
                    }))
