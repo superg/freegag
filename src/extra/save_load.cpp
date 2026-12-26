@@ -4,7 +4,6 @@
 #include <charconv>
 #include <cstring>
 #include <filesystem>
-#include <format>
 #include <limits>
 #include <span>
 #include <string>
@@ -430,7 +429,7 @@ std::optional<std::string> prepare_automatic_save_name()
     if(maximum == std::numeric_limits<uint64_t>::max())
         return std::nullopt;
 
-    return std::format("save{}", maximum + 1);
+    return "save" + std::to_string(maximum + 1);
 }
 
 
@@ -449,7 +448,10 @@ std::optional<std::filesystem::path> prepare_new_save_path()
     uint32_t identifier = controller.saves.next_identifier;
     for(;;)
     {
-        const std::string file_name = std::format("{}{:03}{}", controller.naming.manual_save_prefix, identifier, controller.naming.manual_save_extension);
+        std::string digits = std::to_string(identifier);
+        if(digits.size() < 3)
+            digits.insert(0, 3 - digits.size(), '0');
+        const std::string file_name = std::string(controller.naming.manual_save_prefix) + digits + std::string(controller.naming.manual_save_extension);
         const std::filesystem::path save_path = std::filesystem::path(controller.game_user_directory) / file_name;
         if(!save_file_exists(save_path))
             return save_path;

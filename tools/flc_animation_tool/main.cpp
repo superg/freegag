@@ -6,7 +6,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <format>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -41,7 +40,7 @@ constexpr uint16_t kInitialAudioChunk = 0x200;
 constexpr uint16_t kAudioChunk = 0x300;
 constexpr uint16_t kStopAudioChunk = 0x400;
 constexpr uint16_t kAudioFormatChunk = 0x600;
-constexpr int kFrameNumberWidth = 4;
+constexpr size_t kFrameNumberWidth = 4;
 // MR2403 frame 283 retains a complete authored SS2 delta with these two structural words cleared.
 constexpr uint16_t kDisabledDeltaLineSkip = 0xfffd;
 constexpr uint16_t kDisabledDeltaFirstPacket = 0x1352;
@@ -3626,7 +3625,11 @@ bool supported_extension(const std::filesystem::path &path)
 
 std::string make_bitmap_name(std::string_view component_base, size_t frame_number)
 {
-    return std::format("{}.{:0{}}.BMP", component_base, frame_number, kFrameNumberWidth);
+    std::string digits = std::to_string(frame_number);
+    if(digits.size() < kFrameNumberWidth)
+        digits.insert(0, kFrameNumberWidth - digits.size(), '0');
+
+    return std::string(component_base) + "." + digits + ".BMP";
 }
 
 
@@ -4149,7 +4152,7 @@ int main(int argc, char **argv)
     }
     catch(const std::exception &error)
     {
-        std::cerr << std::format("flc_animation_tool: {}\n", error.what());
+        std::cerr << "flc_animation_tool: " << error.what() << '\n';
         return 1;
     }
 }

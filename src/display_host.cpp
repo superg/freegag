@@ -6,7 +6,6 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
-#include <format>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -129,7 +128,7 @@ void fail_runtime_presentation()
     if(presenter.runtime_failure_reported)
         return;
     presenter.runtime_failure_reported = true;
-    std::cerr << std::format("SDL presenter failed: {}\n", SDL_GetError());
+    std::cerr << "SDL presenter failed: " << SDL_GetError() << '\n';
     post_application_event(HostApplicationCommand::CLOSE_REQUESTED);
 }
 
@@ -292,7 +291,7 @@ uint32_t initialize_sdl_presenter(int32_t width, int32_t height, const char *win
 
     if(!SDL_InitSubSystem(SDL_INIT_VIDEO))
     {
-        std::cerr << std::format("Unable to initialize SDL video: {}\n", SDL_GetError());
+        std::cerr << "Unable to initialize SDL video: " << SDL_GetError() << '\n';
         display_palette_flags = 0;
         return 1;
     }
@@ -306,7 +305,7 @@ uint32_t initialize_sdl_presenter(int32_t width, int32_t height, const char *win
     }
     if(presenter.renderer == nullptr)
     {
-        std::cerr << std::format("Unable to initialize SDL presenter: {}\n", SDL_GetError());
+        std::cerr << "Unable to initialize SDL presenter: " << SDL_GetError() << '\n';
         shutdown_sdl_presenter();
         return 1;
     }
@@ -566,7 +565,7 @@ void *create_display_surface(int32_t width, int32_t height)
     display_palette_pixels = presenter.root_pixels.data();
     if(!create_presenter_texture())
     {
-        std::cerr << std::format("Unable to create SDL presenter texture: {}\n", SDL_GetError());
+        std::cerr << "Unable to create SDL presenter texture: " << SDL_GetError() << '\n';
         teardown_display_palette_surface();
         return nullptr;
     }

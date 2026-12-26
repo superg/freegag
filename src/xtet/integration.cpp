@@ -4,10 +4,10 @@
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
-#include <format>
 #include <map>
 #include <mutex>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include "action_definitions.h"
 #include "api.h"
@@ -155,11 +155,17 @@ bool present_result_screen(std::string_view path)
 }
 
 
+std::string make_level_face_name(uint32_t level, bool excited)
+{
+    return std::string(level < 10 ? "f0" : "f") + std::to_string(level) + (excited ? "!.bmp" : ".bmp");
+}
+
+
 bool present_level_face(uint32_t level, bool excited)
 {
     if(level < 1 || level > 10)
         return false;
-    const std::string path = excited ? std::format("f{:02}!.bmp", level) : std::format("f{:02}.bmp", level);
+    const std::string path = make_level_face_name(level, excited);
     const auto bitmap = g_game.bitmaps.find(path);
     const std::vector<const xtet::SceneNode *> homes = xtet::find_scene_links(g_game.scene, "home_scr");
     if(bitmap == g_game.bitmaps.end() || homes.size() != 1 || homes[0]->children.size() < 2 || !homes[0]->children[1].position)
@@ -181,7 +187,7 @@ bool render_gameplay_frame(const xtet::FallingFigurine *excluded_first, const xt
     const xtet::GameProgress &progress = g_game.gameplay_runtime.progress();
     if(progress.level > 1)
     {
-        const std::string path = g_game.level_effect_active ? std::format("f{:02}!.bmp", progress.level) : std::format("f{:02}.bmp", progress.level);
+        const std::string path = make_level_face_name(progress.level, g_game.level_effect_active);
         const auto face = g_game.bitmaps.find(path);
         const std::vector<const xtet::SceneNode *> homes = xtet::find_scene_links(g_game.scene, "home_scr");
         if(face == g_game.bitmaps.end() || homes.size() != 1 || homes[0]->children.size() < 2 || !homes[0]->children[1].position

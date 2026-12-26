@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <filesystem>
-#include <format>
 #include <fstream>
 #include <iostream>
 #include <stddef.h>
@@ -302,7 +301,7 @@ int main(int argc, char **argv)
     }
     catch(const std::exception &e)
     {
-        std::cerr << std::format("error: {}\n", e.what());
+        std::cerr << "error: " << e.what() << '\n';
 
         return 1;
     }

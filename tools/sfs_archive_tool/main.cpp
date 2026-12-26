@@ -3,7 +3,6 @@
 #include <charconv>
 #include <cstdint>
 #include <filesystem>
-#include <format>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -515,7 +514,7 @@ int main(int argc, char **argv)
     }
     catch(const std::exception &exception)
     {
-        std::cerr << std::format("sfs_archive_tool: {}\n", exception.what());
+        std::cerr << "sfs_archive_tool: " << exception.what() << '\n';
         return 1;
     }
 

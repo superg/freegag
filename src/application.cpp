@@ -1,7 +1,6 @@
 #include "application.h"
 #include <SDL3/SDL.h>
 #include <filesystem>
-#include <format>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -226,7 +225,7 @@ HostEventResult handle_application_host_event(ApplicationState &state, const Hos
                     select_runtime_resource(state.startup_cdf);
             }
             else if(!mount_runtime_archive(pending_runtime_resource_path))
-                throw std::runtime_error(std::format("unable to mount runtime CDF: {}", pending_runtime_resource_path));
+                throw std::runtime_error(std::string("unable to mount runtime CDF: ") + pending_runtime_resource_path);
             synchronize_runtime_subtitle_preference(state);
             construct_runtime_resource(state.startup_config, 0, 0, 0, 0, 0, 0, 0);
             synchronize_runtime_subtitle_preference(state);
@@ -601,7 +600,7 @@ void initialize_gag_application(ApplicationState &state, std::string_view game_u
         throw std::runtime_error("unable to initialize graphics host");
     state.host_event_type = SDL_RegisterEvents(1);
     if(state.host_event_type == 0)
-        throw std::runtime_error(std::format("unable to register SDL host event: {}", SDL_GetError()));
+        throw std::runtime_error(std::string("unable to register SDL host event: ") + SDL_GetError());
     if(preferences.window_rectangle.has_value() && window_rectangle_is_valid(*preferences.window_rectangle, state.width, state.height))
     {
         const PortableRectangle &rectangle = *preferences.window_rectangle;
@@ -615,7 +614,7 @@ void initialize_gag_application(ApplicationState &state, std::string_view game_u
     if((state.flags & APPLICATION_WINDOWED) == 0)
         set_sdl_presenter_fullscreen(true);
     if(!show_sdl_presenter())
-        throw std::runtime_error(std::format("unable to show application window: {}", SDL_GetError()));
+        throw std::runtime_error(std::string("unable to show application window: ") + SDL_GetError());
     initialize_host_events(wake_host_event_loop, &state, handle_host_event, &state);
     state.flags |= APPLICATION_FULLSCREEN_AVAILABLE;
     if(!initialize_runtime_graphics())

@@ -4,7 +4,6 @@
 #include <SDL3/SDL_main.h>
 #include <exception>
 #include <filesystem>
-#include <format>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -75,7 +74,7 @@ struct Arguments
                 continue;
             }
             else
-                throw std::invalid_argument(std::format("unexpected argument: {}", arg));
+                throw std::invalid_argument(std::string("unexpected argument: ") + arg);
 
             if(value_pending)
                 throw std::invalid_argument("--cdf requires a value");
@@ -88,7 +87,7 @@ struct Arguments
             if(!arg.empty())
             {
                 if(s_value == nullptr)
-                    throw std::invalid_argument(std::format("{} does not accept a value", key));
+                    throw std::invalid_argument(std::string(key) + " does not accept a value");
                 else
                 {
                     *s_value = arg;
@@ -260,7 +259,7 @@ SDL_AppResult initialize_startup(void **appstate, int argc, char *argv[])
             {
                 const char *base_path = SDL_GetBasePath();
                 if(base_path == nullptr)
-                    throw std::runtime_error(std::format("unable to get application base path: {}", SDL_GetError()));
+                    throw std::runtime_error(std::string("unable to get application base path: ") + SDL_GetError());
                 game_data_directory = std::filesystem::path(base_path).generic_string();
                 select_startup_archive(startup_cdf, game_data_directory);
             }
